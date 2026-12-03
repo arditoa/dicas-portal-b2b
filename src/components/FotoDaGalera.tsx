@@ -18,7 +18,8 @@ function Caixa({ marcado, onTocar, children, desabilitado }: { marcado: boolean;
   );
 }
 
-export default function FotoDaGalera({ localId, nomeCasa }: { localId: string; nomeCasa: string }) {
+// 03/12/2026 — miniatura: vira a última foto da fileira "Fotos" da casa ("+ Sua foto"), em vez de um card à parte.
+export default function FotoDaGalera({ localId, nomeCasa, miniatura }: { localId: string; nomeCasa: string; miniatura?: boolean }) {
   const router = useRouter();
   const { user } = useAuth();
   const [foto, setFoto] = useState<string | null>(null);
@@ -56,14 +57,22 @@ export default function FotoDaGalera({ localId, nomeCasa }: { localId: string; n
 
   return (
     <>
-      <TouchableOpacity style={s.botao} onPress={() => void tirar()} activeOpacity={0.85} accessibilityRole="button">
-        <View style={s.botaoIcone}><Feather name="camera" size={16} color="#FFF" /></View>
-        <View style={{ flex: 1 }}>
-          <Text style={s.botaoTit}>Foto da galera</Text>
-          <Text style={s.botaoSub}>Guarde em Minhas memórias e, se quiser, envie para a casa</Text>
-        </View>
-        <Feather name="chevron-right" size={16} color="#8E8BA3" />
-      </TouchableOpacity>
+      {miniatura ? (
+        <TouchableOpacity style={s.mini} onPress={() => void tirar()} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel="Foto da galera: tirar uma foto, guardar em Minhas memórias e, se quiser, enviar para a casa">
+          <View style={s.miniIcone}><Feather name="camera" size={18} color="#FFF" /></View>
+          <Text style={s.miniTit}>Sua foto</Text>
+          <Text style={s.miniSub}>Guarde e envie para a casa</Text>
+        </TouchableOpacity>
+      ) : (
+        <TouchableOpacity style={s.botao} onPress={() => void tirar()} activeOpacity={0.85} accessibilityRole="button">
+          <View style={s.botaoIcone}><Feather name="camera" size={16} color="#FFF" /></View>
+          <View style={{ flex: 1 }}>
+            <Text style={s.botaoTit}>Foto da galera</Text>
+            <Text style={s.botaoSub}>Guarde em Minhas memórias e, se quiser, envie para a casa</Text>
+          </View>
+          <Feather name="chevron-right" size={16} color="#8E8BA3" />
+        </TouchableOpacity>
+      )}
 
       <Modal visible={!!foto} transparent animationType="slide" onRequestClose={() => setFoto(null)}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
@@ -92,6 +101,10 @@ export default function FotoDaGalera({ localId, nomeCasa }: { localId: string; n
 }
 
 const s = StyleSheet.create({
+  mini: { width: 120, height: 120, borderRadius: 12, backgroundColor: '#1C1530', borderWidth: 1, borderColor: '#2E2545', borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center', padding: 8 },
+  miniIcone: { width: 36, height: 36, borderRadius: 18, backgroundColor: '#E1306C', alignItems: 'center', justifyContent: 'center' },
+  miniTit: { color: '#FFF', fontSize: 13, fontWeight: '800', marginTop: 8 },
+  miniSub: { color: '#A0A0B2', fontSize: 11, marginTop: 2, textAlign: 'center' },
   botao: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#161520', borderColor: '#232230', borderWidth: 1, borderRadius: 16, padding: 12, marginTop: 12 },
   botaoIcone: { width: 36, height: 36, borderRadius: 10, backgroundColor: '#E1306C', alignItems: 'center', justifyContent: 'center' },
   botaoTit: { color: '#FFF', fontSize: 14, fontWeight: '800' },

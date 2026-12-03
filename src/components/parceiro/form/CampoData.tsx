@@ -82,7 +82,7 @@ export function CampoData({ rotulo, valor, aoMudar, ajuda, erro, min, max, permi
                     onPress={() => { aoMudar(chaveData(x)); setAberto(false); }}
                     accessibilityLabel={`${NOME_DIA[x.getDay()]}, ${ddmm(x)}`}
                   >
-                    <Text style={[c.num, !ok && { color: '#3A3950' }, sel && { color: '#FFF' }]}>{x.getDate()}</Text>
+                    <Text style={[c.num, !ok && { color: '#E5E5EA' }, sel && { color: '#FFF' }]}>{x.getDate()}</Text>
                   </TouchableOpacity>
                 );
               })}

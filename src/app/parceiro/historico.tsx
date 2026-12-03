@@ -14,7 +14,7 @@ import { recursosDaCategoria, useModoParceiro } from '../../lib/modoParceiro';
 import { cancelarVisita, comoFoi, historico, PERIODOS, Visita } from '../../lib/parceiro/fidelidade';
 
 type Filtro = 'todas' | 'confirmado' | 'pendente' | 'cancelado';
-const COR: Record<Visita['situacao'], string> = { confirmado: '#4CAF7D', pendente: '#E1A93A', cancelado: '#A0A0B2' };
+const COR: Record<Visita['situacao'], string> = { confirmado: '#248A3D', pendente: '#A86A00', cancelado: '#6E6E73' };
 const NOME: Record<Visita['situacao'], string> = { confirmado: 'Confirmada', pendente: 'Esperando', cancelado: 'Cancelada' };
 const quando = (iso: string) => {
   const d = new Date(iso);
@@ -135,7 +135,7 @@ const a = StyleSheet.create({
   voltar: { flexDirection: 'row', alignItems: 'center', gap: 2, marginTop: ESP.s, minHeight: 44, alignSelf: 'flex-start' },
   voltarTxt: { color: CP.dim, fontSize: 12, fontWeight: '700' },
   aviso: { color: CP.dim, fontSize: 13, lineHeight: 19, backgroundColor: CP.card, borderRadius: RAIO.m, padding: ESP.m, marginTop: ESP.l },
-  erro: { color: '#FF7A7A', fontSize: 13, backgroundColor: '#FF7A7A14', borderRadius: RAIO.s, padding: ESP.m, marginTop: ESP.m },
+  erro: { color: '#D70015', fontSize: 13, backgroundColor: '#D7001514', borderRadius: RAIO.s, padding: ESP.m, marginTop: ESP.m },
   numeros: { flexDirection: 'row', gap: ESP.s, marginTop: ESP.m },
   numero: { flex: 1, backgroundColor: CP.card, borderColor: CP.borda, borderWidth: 1, borderRadius: RAIO.s, paddingVertical: ESP.m, alignItems: 'center' },
   numeroN: { fontSize: 18, fontWeight: '900' },
@@ -147,7 +147,7 @@ const a = StyleSheet.create({
   ponto: { width: 8, height: 8, borderRadius: 4 },
   titulo: { color: CP.texto, fontSize: 14, fontWeight: '800' },
   sub: { color: CP.dim, fontSize: 12, marginTop: 2, lineHeight: 16 },
-  cupom: { color: '#F2A900', fontSize: 12, fontWeight: '700', marginTop: 3 },
+  cupom: { color: '#A86A00', fontSize: 12, fontWeight: '700', marginTop: 3 },
   cancelar: { width: 44, height: 44, borderRadius: 22, borderWidth: 1, borderColor: CP.borda, alignItems: 'center', justifyContent: 'center' },
   situacao: { fontSize: 11, fontWeight: '800' },
 });

@@ -2,7 +2,8 @@
 import { Feather } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Linking, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Linking, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Alert } from '../../lib/alertaWeb';
 import TopoApp from '../../components/TopoApp';
 import { useAuth } from '../../lib/authContext';
 import { ativarPushNesteAparelho } from '../../lib/push';

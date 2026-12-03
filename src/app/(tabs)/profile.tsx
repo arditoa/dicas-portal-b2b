@@ -1,4 +1,7 @@
-import { Feather } from '@expo/vector-icons';
+import { Feather, Ionicons } from '@expo/vector-icons';
+import BotaoPrincipal from '../../components/publico/BotaoPrincipal';
+import { CampoSenha } from '../../components/CampoSenha';
+import { abrirNoApp } from '../../lib/abrirNoApp';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -6,6 +9,7 @@ import {
   Alert,
   Image,
   Linking,
+  Pressable,
   SafeAreaView,
   ScrollView,
   Share,
@@ -19,18 +23,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../../lib/authContext';
 import ContaAtividade from '../../components/ContaAtividade';
 import MeusProximos from '../../components/MeusProximos';
-import ConviteRelatorio from '../../components/ConviteRelatorio';
-import EnquetePendente from '../../components/EnquetePendente';
-import AvaliacaoSegurancaPendente from '../../components/AvaliacaoSegurancaPendente';
 import PresentesAniversario from '../../components/PresentesAniversario';
-import PesquisaRapida from '../../components/PesquisaRapida';
 import { PassoGostos, PassoSobreVoce, aplicarPendente, guardarPendente, salvarExtras } from '../../components/CadastroExtras';
 import { EXTRAS_VAZIO, ExtrasCadastro } from '../../lib/perfilOpcoes';
-import { TituloTela } from '../../components/CabecalhoTela';
-import TopoApp from '../../components/TopoApp';
-import MarcaApp from '../../components/MarcaApp';
 import FundoCaixaDegrade from '../../components/FundoCaixaDegrade';
-import { AvatarEditavel, StatusRelacionamento } from '../../components/PerfilFotoStatus';
 import { IDIOMAS, useI18n } from '../../lib/i18n';
 
 // Site institucional (landing-dicaslgbt) — política e termos ficam lá e
@@ -40,12 +36,10 @@ import { supabase } from '../../lib/supabase';
 import { traduzErroAuth } from '../../lib/erroAuth';
 import { ehContaWhatsApp, emailDeLogin, pareceWhatsApp } from '../../lib/parceiroAuth';
 import { useModoParceiro } from '../../lib/modoParceiro';
-import CartaoAreaParceiro from '../../components/CartaoAreaParceiro';
 import CartaoEquipeDicas from '../../components/CartaoEquipeDicas';
 import EntradaEquipe from '../../components/EntradaEquipe';
-import AniversarioCasas from '../../components/AniversarioCasas';
-import PrivacidadeComunidade from '../../components/PrivacidadeComunidade';
-import { ativarTodosAvisos } from '../../lib/push';
+import { beneficiosJaVistos, contarLigados, lerBeneficios } from '../../lib/beneficios';
+import CabecalhoAba from '../../components/CabecalhoAba';
 import { useRastrearTela } from '../../lib/usoTelas';
 import { TITULO_SECAO } from '../../constants/theme';
 
@@ -92,10 +86,9 @@ export default function ProfileScreen() {
   // Etapa 6 — sessão anônima é o aparelho da porta: não é conta de cliente (vê o cartão do modo porta).
   const isLogado = !!session && !session.user?.is_anonymous;
   // Rodada 145 — conta de parceiro criada pelo WhatsApp: mostra o nome do local e o WhatsApp, nunca o e-mail interno.
-  const { localAtivo: localParceiro } = useModoParceiro();
+  const { localAtivo: localParceiro, ehParceiro, definirModo, locais: locaisParceiro } = useModoParceiro();
   const contaWhats = ehContaWhatsApp(user?.email);
   const whatsDaConta = contaWhats ? (user?.email || '').replace(/^parceiro\./, '').replace(/@.*$/, '') : '';
-  const [dadosAbertos, setDadosAbertos] = useState(false);
   // Rodada 148 — conta de parceiro (WhatsApp) também é cliente: completa nome e nascimento para usar o app como usuário.
   const [nomeCliente, setNomeCliente] = useState('');
   const [nascCliente, setNascCliente] = useState('');
@@ -109,6 +102,8 @@ export default function ProfileScreen() {
   const [senha, setSenha] = useState('');
   const [aceitaLGPD, setAceitaLGPD] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  // Erro do login escrito na tela (no navegador a janela de aviso nem sempre aparece).
+  const [erroLogin, setErroLogin] = useState<string | null>(null);
   // Cadastro em passos (como a abertura): 1 dados básicos · 2 sobre você · 3 gostos. Os passos 2 e 3 podem ser pulados.
   const [passo, setPasso] = useState<1 | 2 | 3>(1);
   const [extras, setExtras] = useState<ExtrasCadastro>(EXTRAS_VAZIO);
@@ -133,6 +128,18 @@ export default function ProfileScreen() {
     : '';
   const [totalSalvos, setTotalSalvos] = useState(0);
   const [totalCupons, setTotalCupons] = useState(0);
+  // dez/2026 (B5) — "Meus dados compartilhados · N de 4"
+  const [qtdBeneficios, setQtdBeneficios] = useState(0);
+  useFocusEffect(useCallback(() => {
+    if (!user?.id || session?.user?.is_anonymous) return;
+    void lerBeneficios(user.id).then((e) => setQtdBeneficios(contarLigados(e))).catch(() => {});
+  }, [user?.id, session?.user?.is_anonymous]));
+  // Cadastro com confirmação por e-mail: a tela de benefícios abre uma vez no primeiro login (conta de até 7 dias).
+  useEffect(() => {
+    if (!user?.id || session?.user?.is_anonymous || !user.created_at) return;
+    if (Date.now() - new Date(user.created_at).getTime() > 7 * 864e5) return;
+    void beneficiosJaVistos(user.id).then((visto) => { if (!visto) router.push('/beneficios' as any); });
+  }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Formata enquanto digita: o teclado é numérico (nunca deveria ter barra
   // pra digitar) mas o campo pede DD/MM/AAAA -- sem isso, quem digitasse só
@@ -217,7 +224,8 @@ export default function ProfileScreen() {
 
   // Valida o passo 1; devolve a data ISO se estiver tudo certo.
   const validarBasico = (): string | null => {
-    if (!nomeSocial || !email || !telefone || !dataNascimento || !senha) {
+    // 03/12/2026 (Apple 5.1.1(ii)): telefone é opcional; nascimento continua obrigatório (app 18+).
+    if (!nomeSocial || !email || !dataNascimento || !senha) {
       Alert.alert('Campos obrigatórios', 'Por favor, preencha todos os campos.');
       return null;
     }
@@ -253,7 +261,7 @@ export default function ProfileScreen() {
           data: {
             full_name: nomeSocial,
             social_name: nomeSocial,
-            phone: telefone,
+            phone: telefone.trim() || null,
             birth_date: dataISO,
           },
         },
@@ -264,14 +272,9 @@ export default function ProfileScreen() {
       if (data.session) {
         const novoId = data.session.user.id;
         salvarExtras(novoId, extras).catch(() => {});
-        Alert.alert(
-          'Conta criada!',
-          `Seja bem-vinde, ${nomeSocial}! Quer receber avisos de festas, cupons, lembretes e novidades? Você pode mudar isso em Conta > Notificações.`,
-          [
-            { text: 'Agora não', style: 'cancel' },
-            { text: 'Ativar todos', onPress: () => { ativarTodosAvisos(novoId).catch(() => {}); } },
-          ]
-        );
+        // dez/2026 (B5) — logo depois do cadastro abre UMA vez "Benefícios em 1 toque" (nada vem ligado antes do toque).
+        // Os avisos de festas, lembretes e novidades continuam em Conta › Notificações.
+        router.push('/beneficios' as any);
       } else {
         guardarPendente(extras).catch(() => {});
         Alert.alert(
@@ -287,7 +290,9 @@ export default function ProfileScreen() {
   };
 
   const handleEntrar = async () => {
+    setErroLogin(null);
     if (!email || !senha) {
+      setErroLogin('Informe e-mail (ou WhatsApp, se você é parceiro) e senha.');
       Alert.alert('Atenção', 'Informe e-mail (ou WhatsApp, se você é parceiro) e senha.');
       return;
     }
@@ -300,12 +305,11 @@ export default function ProfileScreen() {
       if (error) throw error;
     } catch (err: any) {
       const msg = traduzErroAuth(err);
-      Alert.alert(
-        'Não foi possível entrar',
-        viaWhatsApp && msg === 'E-mail ou senha incorretos.'
-          ? 'WhatsApp ou senha incorretos. Confira o número com DDD. Se for o primeiro acesso, use a senha que a equipe Dicas enviou.'
-          : msg
-      );
+      const texto = viaWhatsApp && msg === 'E-mail ou senha incorretos.'
+        ? 'WhatsApp ou senha incorretos. Confira o número com DDD. Se for o primeiro acesso, use a senha que a equipe Dicas enviou.'
+        : msg;
+      setErroLogin(texto);
+      Alert.alert('Não foi possível entrar', texto);
     } finally {
       setSubmitting(false);
     }
@@ -439,21 +443,11 @@ export default function ProfileScreen() {
     <View style={styles.container}>
       <SafeAreaView style={[styles.safeArea, { paddingTop: insets.top }]}>
         
-        {/* Cabeçalho no mesmo padrão de Início/Eventos/Trip */}
-        <TopoApp comInsets={false} />
-        <TituloTela
-          titulo={t('conta.titulo')}
-          discreto
-          tituloMenu="Ir para"
-          opcoes={[
-            { id: '/favorites', label: 'Locais salvos', icone: 'heart' },
-            { id: '/coupons', label: 'Cupons', icone: 'tag' },
-            { id: '/onboarding', label: 'Nossa missão e objetivo', icone: 'flag' },
-          ]}
-          onEscolher={(id) => (id === '/onboarding' ? router.push('/onboarding' as any) : handleCliqueExigente(id))}
-        />
+        {/* dez/2026 (B5) — Conta enxuta: só o título. */}
+        {/* 01/12/2026 — cabeçalho único das abas (a área segura já vem do contêiner) */}
+        <CabecalhoAba comInsets={false} />
 
-        <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+        <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
           
           {authLoading ? (
             <View style={styles.authBox}>
@@ -519,7 +513,7 @@ export default function ProfileScreen() {
               {isModoCadastro && (
                 <>
                   <View style={styles.inputGroup}>
-                    <Text style={styles.label}>Telefone (WhatsApp) *</Text>
+                    <Text style={styles.label}>Telefone (WhatsApp) <Text style={{ fontWeight: '400' }}>(opcional)</Text></Text>
                     <View style={styles.inputContainer}>
                       <Feather name="phone" size={16} color={COLORS.textMuted} />
                       <TextInput
@@ -555,13 +549,16 @@ export default function ProfileScreen() {
                 <Text style={styles.label}>Senha *</Text>
                 <View style={styles.inputContainer}>
                   <Feather name="lock" size={16} color={COLORS.textMuted} />
-                  <TextInput
+                  <CampoSenha
+                    tipo={isModoCadastro ? 'nova' : 'entrar'}
+                    estiloCampo={{ flex: 1, alignSelf: 'stretch' }}
                     style={styles.input}
+                    corIcone={COLORS.textMuted}
                     placeholder="••••••••"
                     placeholderTextColor={COLORS.textMuted}
-                    secureTextEntry
                     value={senha}
                     onChangeText={setSenha}
+                    accessibilityLabel="Senha"
                   />
                 </View>
               </View>
@@ -576,13 +573,13 @@ export default function ProfileScreen() {
                     {aceitaLGPD && <Feather name="check" size={12} color="#FFF" />}
                   </View>
                   <Text style={styles.lgpdText}>
-                    Autorizo a coleta do <Text style={styles.bold}>Telefone</Text> e{' '}
+                    Autorizo a coleta do <Text style={styles.bold}>Telefone (se informado)</Text> e{' '}
                     <Text style={styles.bold}>Data de Nascimento</Text> conforme a LGPD para
                     personalização de ofertas e contato da comunidade, e li a{' '}
-                    <Text style={styles.link} onPress={() => Linking.openURL(`${URL_SITE}/privacidade`)}>
+                    <Text style={styles.link} onPress={() => void abrirNoApp(`${URL_SITE}/privacidade`)}>
                       Política de Privacidade
                     </Text>{' '}e os{' '}
-                    <Text style={styles.link} onPress={() => Linking.openURL(`${URL_SITE}/termos-de-uso`)}>
+                    <Text style={styles.link} onPress={() => void abrirNoApp(`${URL_SITE}/termos-de-uso`)}>
                       Termos de Uso
                     </Text>
                     .
@@ -593,25 +590,20 @@ export default function ProfileScreen() {
                 </>
               )}
 
-              <TouchableOpacity
-                style={[styles.actionBtn, submitting && { opacity: 0.6 }]}
+              {/* 03/12/2026 — mesmo modelo do botão "Fazer check-in" (BotaoPrincipal) */}
+              <BotaoPrincipal
+                style={{ marginTop: 8 }}
+                carregando={submitting}
+                icone={!isModoCadastro ? 'log-in' : passo === 3 ? 'user-check' : 'arrow-right'}
+                titulo={!isModoCadastro ? 'Entrar na conta' : passo === 3 ? 'Criar minha conta' : 'Continuar'}
+                subtitulo={!isModoCadastro ? undefined : passo === 1 ? 'Próximo: como você se identifica (opcional)' : passo === 2 ? 'Próximo: seus gostos (opcional)' : 'Pronto! Já pode salvar lugares e usar cupons'}
                 onPress={() => {
                   if (!isModoCadastro) return handleEntrar();
                   if (passo === 1) { if (validarBasico()) setPasso(2); return; }
                   if (passo === 2) return setPasso(3);
                   return handleCadastrar();
                 }}
-                activeOpacity={0.85}
-                disabled={submitting}
-              >
-                {submitting ? (
-                  <ActivityIndicator color="#FFF" />
-                ) : (
-                  <Text style={styles.actionBtnText}>
-                    {!isModoCadastro ? 'Entrar na Conta' : passo === 1 ? 'Continuar' : passo === 2 ? 'Continuar' : 'Criar minha conta'}
-                  </Text>
-                )}
-              </TouchableOpacity>
+              />
 
               {isModoCadastro && passo > 1 && (
                 <View style={styles.passosLinks}>
@@ -628,6 +620,12 @@ export default function ProfileScreen() {
                   >
                     <Text style={styles.switchAuthText}>{passo === 2 ? 'Pular' : 'Pular e criar conta'}</Text>
                   </TouchableOpacity>
+                </View>
+              )}
+
+              {!isModoCadastro && !!erroLogin && (
+                <View style={{ marginTop: 12, padding: 12, borderRadius: 12, backgroundColor: 'rgba(239,68,68,0.12)', borderWidth: 1, borderColor: 'rgba(239,68,68,0.5)' }} accessibilityRole="alert">
+                  <Text style={{ color: '#FCA5A5', fontSize: 14, fontWeight: '600', lineHeight: 20 }}>{erroLogin}</Text>
                 </View>
               )}
 
@@ -656,311 +654,126 @@ export default function ProfileScreen() {
             </View>
           ) : (
             <>
-            {/* Troca Cliente ↔ Área do parceiro no topo da Conta (só para quem é de alguma casa) */}
-            <CartaoEquipeDicas />
-            <CartaoAreaParceiro />
-            <View style={styles.profileCard}>
-              {/* Rodada 141 — cabeçalho em linha (foto à esquerda, nome e e-mail ao lado): mais proporcional. */}
-              <View style={styles.heroTopo}>
-                <FundoCaixaDegrade id="conta-hero" cores={['#3A1A6E', '#8A1A55']} />
-                {user?.id ? (
-                  <AvatarEditavel compacto userId={user.id} iniciais={iniciaisConta} />
-                ) : (
-                  <View style={styles.avatarCircle}>
-                    <Text style={styles.avatarInitials}>
-                      {iniciaisConta}
-                    </Text>
-                  </View>
-                )}
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text style={styles.userName} numberOfLines={1}>{nomeConta}</Text>
-                  <View style={styles.heroLinha2}>
-                    {(!contaWhats || !!perfil?.birth_date) && (
-                      <View style={styles.heroChip}><Text style={styles.heroChipTxt}>Cliente</Text></View>
-                    )}
-                    {contaWhats && <View style={styles.heroChip}><Text style={styles.heroChipTxt}>Parceiro</Text></View>}
-                    <Text style={styles.userEmail} numberOfLines={1}>
-                      {!contaWhats ? user?.email : desdeConta ? `desde ${desdeConta}` : ''}
-                    </Text>
-                  </View>
+              {/* dez/2026 (B5) — Conta enxuta. Cartão do perfil: o resto (status, nascimento, gostos, bairro) fica lá dentro. */}
+              <Pressable
+                style={({ pressed }) => [styles.perfilCartao, pressed && { opacity: 0.85 }]}
+                onPress={() => router.push('/meu-perfil' as any)}
+                accessibilityRole="button"
+                accessibilityLabel={`${nomeConta}. Ver e editar meu perfil`}
+              >
+                <View style={styles.perfilAvatar}>
+                  <FundoCaixaDegrade id="conta-avatar" cores={['#A855F7', '#FF4FA3']} />
+                  <Text style={styles.perfilIniciais}>{iniciaisConta}</Text>
                 </View>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={styles.perfilNome} numberOfLines={1}>{nomeConta}</Text>
+                  <Text style={[styles.perfilSub, perfil !== null && !perfil?.birth_date && { color: '#FF4FA3' }]} numberOfLines={1}>
+                    {perfil !== null && !perfil?.birth_date ? 'Complete para usar como cliente' : 'Ver e editar meu perfil'}
+                  </Text>
+                </View>
+                <Feather name="chevron-right" size={18} color="#8E86A3" />
+              </Pressable>
+
+              {/* 02/12/2026: o cartão "<casa> · Abrir Modo Parceiro" desceu para o fim da Conta */}
+
+              {/* 4 atalhos */}
+              <View style={styles.atalhos}>
+                {[
+                  { rota: '/ingressos', icone: 'credit-card', cor: '#FF4FA3', txt: 'Ingressos' },
+                  { rota: '/minhas-reservas', icone: 'calendar', cor: '#34D399', txt: 'Reservas' },
+                  { rota: '/coupons', icone: 'tag', cor: '#F59E0B', txt: totalCupons ? `Cupons · ${totalCupons}` : 'Cupons' },
+                  { rota: '/favorites', icone: 'heart', cor: '#A855F7', txt: totalSalvos ? `Salvos · ${totalSalvos}` : 'Salvos' },
+                ].map((a) => (
+                  <Pressable key={a.rota} style={({ pressed }) => [styles.atalho, pressed && { opacity: 0.8 }]} onPress={() => handleCliqueExigente(a.rota)} accessibilityRole="button" accessibilityLabel={a.txt}>
+                    <Feather name={a.icone as any} size={22} color={a.cor} />
+                    <Text style={styles.atalhoTxt} numberOfLines={1} adjustsFontSizeToFit>{a.txt}</Text>
+                  </Pressable>
+                ))}
               </View>
 
-              <TouchableOpacity style={styles.dadosResumo} onPress={() => setDadosAbertos((v) => !v)} activeOpacity={0.7} accessibilityRole="button" accessibilityState={{ expanded: dadosAbertos }}>
-                <Feather name="user" size={14} color={COLORS.textMuted} />
-                <Text style={styles.dadosResumoTxt}>Meus dados</Text>
-                <Text style={[styles.dadosResumoSub, !perfil?.birth_date && { color: COLORS.pink }]} numberOfLines={1}>{perfil?.birth_date ? 'Telefone, aniversário e status' : 'Complete para usar como cliente'}</Text>
-                <Feather name={dadosAbertos ? 'chevron-up' : 'chevron-down'} size={16} color={COLORS.textMuted} />
-              </TouchableOpacity>
-              {dadosAbertos && (
-              <View style={styles.heroBase}>
-                {user?.id && !perfil?.birth_date && (
-                  <View style={styles.completarBox}>
-                    <Text style={styles.completarTitulo}>Use o app também como cliente</Text>
-                    <Text style={styles.completarSub}>Com seu nome e data de nascimento você guarda cupons, faz check-in, entra em listas e usa o Eu vou. O nascimento não aparece para ninguém.</Text>
-                    <TextInput
-                      style={styles.completarInput}
-                      placeholder="Seu nome ou nome social"
-                      placeholderTextColor={COLORS.textMuted}
-                      value={nomeCliente}
-                      onChangeText={setNomeCliente}
-                      autoCapitalize="words"
-                    />
-                    <TextInput
-                      style={styles.completarInput}
-                      placeholder="Data de nascimento (DD/MM/AAAA)"
-                      placeholderTextColor={COLORS.textMuted}
-                      value={nascCliente}
-                      onChangeText={(t) => setNascCliente(formatarDataNascimento(t))}
-                      keyboardType="number-pad"
-                      maxLength={10}
-                    />
-                    <TouchableOpacity
-                      style={[styles.completarBtn, salvandoCliente && { opacity: 0.6 }]}
-                      disabled={salvandoCliente}
-                      accessibilityRole="button"
-                      onPress={async () => {
-                        const nome = nomeCliente.trim();
-                        const iso = paraDataISO(nascCliente);
-                        if (nome.length < 2) return Alert.alert('Nome', 'Digite seu nome ou nome social.');
-                        if (!iso) return Alert.alert('Data inválida', 'Informe a data no formato DD/MM/AAAA.');
-                        if (!temMaisDe18(iso)) return Alert.alert('Idade mínima', 'O app é para maiores de 18 anos.');
-                        setSalvandoCliente(true);
-                        const { error } = await supabase.from('profiles').update({ social_name: nome, birth_date: iso }).eq('id', user.id);
-                        setSalvandoCliente(false);
-                        if (error) return Alert.alert('Meus dados', 'Não deu para salvar agora. Tente de novo em instantes.');
-                        setPerfil((p) => (p ? { ...p, display_name: nome, birth_date: iso } : p));
-                        Alert.alert('Pronto!', 'Agora você também usa o app como cliente.');
-                      }}
-                    >
-                      {salvandoCliente ? <ActivityIndicator color="#FFF" /> : <Text style={styles.completarBtnTxt}>Salvar</Text>}
-                    </TouchableOpacity>
-                    <View style={styles.infoDivider} />
-                  </View>
-                )}
-                <View style={styles.dadosLinha}>
-                  <View style={styles.dadoItem}>
-                    <Feather name="phone" size={14} color={COLORS.textMuted} />
-                    <Text style={styles.infoText} numberOfLines={1}>{formatarTelefoneConta(perfil?.phone || whatsDaConta)}</Text>
-                  </View>
-                  <View style={styles.dadoItem}>
-                    <Feather name="calendar" size={14} color={COLORS.textMuted} />
-                    <Text style={styles.infoText} numberOfLines={1}>{formatarDataConta(perfil?.birth_date)}</Text>
-                  </View>
-                </View>
-                {user?.id && (
-                  <>
-                    <View style={styles.infoDivider} />
-                    <StatusRelacionamento userId={user.id} />
-                    {!!perfil?.birth_date && (
-                      <>
-                        <View style={styles.infoDivider} />
-                        <AniversarioCasas userId={user.id} temNascimento />
-                      </>
-                    )}
-                  </>
-                )}
-              </View>
-              )}
-            </View>
+              {/* Só aparecem quando há algo: presente de aniversário das casas e os próximos programas (QR da Lista VIP) */}
+              <PresentesAniversario />
+              <MeusProximos userId={user?.id ?? null} />
             </>
           )}
-
-          {isLogado && (
-          <View style={styles.statsRow}>
-            <TouchableOpacity
-              style={styles.statBox}
-              onPress={() => handleCliqueExigente('/favorites')}
-              activeOpacity={0.8}
-            >
-              {/* Rodada 57 — era "bookmark" (ícone de fita/bandeirinha):
-                  Andrea reportou confusão porque salvar um local em
-                  qualquer card da Home usa o coração (handleToggleFavorito),
-                  então o stat de "Locais Salvos" aqui devia usar o MESMO
-                  ícone do resto do app — um só símbolo pro mesmo conceito. */}
-              <View style={[styles.statIcone, { backgroundColor: '#E1306C26' }]}><Feather name="heart" size={15} color="#F06292" /></View>
-              <Text style={styles.statNum}>{isLogado ? totalSalvos : 0}</Text>
-              <Text style={styles.statLabel} numberOfLines={1}>Locais salvos</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.statBox}
-              onPress={() => handleCliqueExigente('/coupons')}
-              activeOpacity={0.8}
-            >
-              <View style={[styles.statIcone, { backgroundColor: '#F2A90026' }]}><Feather name="tag" size={15} color="#F2A900" /></View>
-              <Text style={styles.statNum}>{isLogado ? totalCupons : 0}</Text>
-              <Text style={styles.statLabel} numberOfLines={1}>Meus cupons</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.statBox}
-              onPress={() => router.push('/minhas-reservas' as any)}
-              activeOpacity={0.8}
-            >
-              <View style={[styles.statIcone, { backgroundColor: '#7E57C226' }]}><Feather name="calendar" size={15} color="#B39DDB" /></View>
-              <Text style={styles.statNum}> </Text>
-              <Text style={styles.statLabel} numberOfLines={1}>Reservas</Text>
-            </TouchableOpacity>
-          </View>
-          )}
-
-          {/* Nova versão — a caixa de entrada saiu da barra inferior e mora aqui,
-              junto das últimas ações (check-ins, cupons, listas VIP). Fica no topo pra o
-              atalho da caixa de entrada na Home cair direto nela. */}
-          {/* Rodada 148 — lista VIP (QR pronto), reservas e Eu vou dos próximos dias */}
-          {isLogado && <MeusProximos userId={user?.id ?? null} />}
-          {/* Migração 131 — ingressos comprados no app */}
-          {/* Segurança, bairro, ingressos e memórias: um grupo só, no mesmo padrão de Comunidade/Preferências */}
-          <Text style={styles.grupoTitulo}>MEU DICAS</Text>
-          <View style={styles.grupoCard}>
-            {[
-              { rota: '/seguranca', icone: 'shield', cor: '#34D399', txt: 'Segurança e Cheguei bem', sub: 'Emergência, volta para casa e contatos', sempre: true },
-              { rota: '/meu-bairro', icone: 'home', cor: '#E1306C', txt: 'Onde você mora', sub: 'Só o bairro, para dicas perto de você' },
-              { rota: '/ingressos', icone: 'credit-card', cor: '#B39DDB', txt: 'Meus ingressos', sub: 'QR para mostrar na porta' },
-              { rota: '/memorias', icone: 'image', cor: '#F2A900', txt: 'Minhas memórias', sub: 'Fotos que você tirou nas casas' },
-            ].filter((l) => l.sempre || isLogado).map((l, i, arr) => (
-              <TouchableOpacity key={l.rota} style={[styles.linha, i < arr.length - 1 && styles.linhaBorda]} onPress={() => router.push(l.rota as any)} activeOpacity={0.7} accessibilityRole="button">
-                <View style={[styles.menuIconBg, { backgroundColor: l.cor + '26' }]}>
-                  <Feather name={l.icone as any} size={16} color={l.cor} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.menuItemText}>{l.txt}</Text>
-                  <Text style={styles.menuItemSub}>{l.sub}</Text>
-                </View>
-                <Feather name="chevron-right" size={16} color={COLORS.textMuted} />
-              </TouchableOpacity>
-            ))}
-          </View>
-          {isLogado && <PesquisaRapida />}
-          {isLogado && <EnquetePendente />}
-          {isLogado && <PresentesAniversario />}
-          {isLogado && <AvaliacaoSegurancaPendente />}
-          {isLogado && !!user?.id && <ConviteRelatorio userId={user.id} />}
-
-          <ContaAtividade userId={user?.id ?? null} abaInicial={aba === 'inbox' ? 'inbox' : undefined} />
-
 
           {/* Etapa 6 — no aparelho da porta (sessão anônima) o cartão do modo porta fica no topo */}
           {!!session?.user?.is_anonymous && <EntradaEquipe />}
 
-          <Text style={styles.grupoTitulo}>COMUNIDADE</Text>
-          <View style={styles.grupoCard}>
-            <TouchableOpacity style={[styles.linha, styles.linhaBorda]} onPress={handleIndicarAmigos} activeOpacity={0.7} accessibilityRole="button">
-              <View style={[styles.menuIconBg, { backgroundColor: '#7E57C226' }]}>
-                <Feather name="share-2" size={16} color="#7E57C2" />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.menuItemText]}>Indicar a Amigos</Text>
-                <Text style={styles.menuItemSub}>Compartilhe o app com mensagens acolhedoras</Text>
-              </View>
-              <Feather name="chevron-right" size={16} color={COLORS.textMuted} />
-            </TouchableOpacity>
-            <TouchableOpacity style={[styles.linha, styles.linhaBorda]} onPress={handleIndicarParceiroWhatsApp} activeOpacity={0.7} accessibilityRole="button">
-              <View style={[styles.menuIconBg, { backgroundColor: '#4CAF7D26' }]}>
-                <Feather name="message-circle" size={16} color="#4CAF7D" />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.menuItemText]}>Indicar Parceiro / Espaço</Text>
-                <Text style={styles.menuItemSub}>WhatsApp: (11) 94294-2028</Text>
-              </View>
-              <Feather name="external-link" size={16} color={COLORS.textMuted} />
-            </TouchableOpacity>
-            <TouchableOpacity style={[styles.linha, styles.linhaBorda]} onPress={() => Linking.openURL('https://camaralgbt.com.br/')} activeOpacity={0.7} accessibilityRole="button">
-              <View style={[styles.menuIconBg, { backgroundColor: '#FFD54F26' }]}>
-                <Feather name="briefcase" size={16} color="#FFD54F" />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.menuItemText]}>Câmara de Comércio LGBT+</Text>
-                <Text style={styles.menuItemSub}>Parceira oficial de desenvolvimento</Text>
-              </View>
-              <Feather name="external-link" size={16} color={COLORS.textMuted} />
-            </TouchableOpacity>
-            <TouchableOpacity style={[styles.linha, styles.linhaBorda]} onPress={() => router.push('/onboarding' as any)} activeOpacity={0.7} accessibilityRole="button">
-              <View style={[styles.menuIconBg, { backgroundColor: '#E1306C26' }]}>
-                <Feather name="heart" size={16} color="#E1306C" />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.menuItemText]}>Nossa missão e objetivo</Text>
-                <Text style={styles.menuItemSub}>Rever a abertura do Dicas LGBT+</Text>
-              </View>
-              <Feather name="chevron-right" size={16} color={COLORS.textMuted} />
-            </TouchableOpacity>
-            <TouchableOpacity style={[styles.linha, styles.linhaUltima]} onPress={() => router.push('/denunciar')} activeOpacity={0.7} accessibilityRole="button">
-              <View style={[styles.menuIconBg, { backgroundColor: '#FF525226' }]}>
-                <Feather name="shield" size={16} color="#FF5252" />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.menuItemText]}>Denunciar Ocorrência</Text>
-                <Text style={styles.menuItemSub}>Canal seguro contra discriminação</Text>
-              </View>
-              <Feather name="chevron-right" size={16} color={COLORS.textMuted} />
-            </TouchableOpacity>
+          {/* Privacidade e segurança */}
+          <Text style={styles.grupoTituloNovo}>PRIVACIDADE E SEGURANÇA</Text>
+          <View style={styles.grupoNovo}>
+            {[
+              ...(isLogado ? [{ rota: '/beneficios', icone: 'shield', cor: '#3B82F6', txt: 'Meus dados compartilhados', det: `${qtdBeneficios} de 4` }] : []),
+              { rota: '/seguranca', icone: 'home', cor: '#34C759', txt: 'Cheguei bem e contatos', det: '' },
+              ...(isLogado ? [
+                { rota: '/memorias', icone: 'camera', cor: '#FF4FA3', txt: 'Minhas memórias', det: '' },
+                // 03/12/2026 — o que a pessoa publicou e denunciou, fácil de achar
+                { rota: '/minhas-avaliacoes', icone: 'star', cor: '#F5C451', txt: 'Minhas avaliações', det: '' },
+                { rota: '/minhas-denuncias', icone: 'flag', cor: '#E5484D', txt: 'Minhas denúncias', det: '' },
+                // 03/12/2026 (Apple 1.2 e 5.1.1(v)): pessoas bloqueadas e excluir conta, fáceis de achar.
+                { rota: '/bloqueados', icone: 'slash', cor: '#8E8E93', txt: 'Pessoas bloqueadas', det: '' },
+                { rota: '/excluir-conta', icone: 'trash-2', cor: '#FF3B30', txt: 'Excluir minha conta', det: '', perigo: true },
+                // 02/12/2026: "Onde você mora" saiu daqui — fica no perfil (Ver e editar meu perfil), com o consentimento do bairro
+              ] : []),
+            ].map((l, i, arr) => (
+              <Pressable key={l.rota} style={({ pressed }) => [styles.linhaNova, i < arr.length - 1 && styles.linhaNovaBorda, pressed && { backgroundColor: '#2A2142' }]} onPress={() => router.push(l.rota as any)} accessibilityRole="button" accessibilityLabel={l.det ? `${l.txt}, ${l.det}` : l.txt}>
+                <View style={[styles.iconeNovo, { backgroundColor: l.cor }]}><Feather name={l.icone as any} size={15} color="#FFF" /></View>
+                <Text style={[styles.linhaNovaTxt, (l as { perigo?: boolean }).perigo && { color: '#FF6B6B', fontWeight: '600' }]}>{l.txt}</Text>
+                {!!l.det && <Text style={styles.linhaNovaDet}>{l.det}</Text>}
+                <Feather name="chevron-right" size={16} color="#8E86A3" />
+              </Pressable>
+            ))}
           </View>
 
-          <Text style={styles.grupoTitulo}>PREFERÊNCIAS</Text>
-          <View style={styles.grupoCard}>
-            <TouchableOpacity style={[styles.linha, styles.linhaBorda]} onPress={proximoIdioma} activeOpacity={0.7} accessibilityRole="button">
-              <View style={[styles.menuIconBg, { backgroundColor: '#FFFFFF1F' }]}>
-                <Feather name="globe" size={16} color={COLORS.textPrimary} />
-              </View>
-              <Text style={[styles.menuItemText, { flex: 1 }]}>{t('conta.idioma')}</Text>
-              <View style={styles.valorPilula}><Text style={styles.valorPilulaTxt}>{idiomaAtual.nome}</Text></View>
-            </TouchableOpacity>
-            <TouchableOpacity style={[styles.linha, styles.linhaUltima]} onPress={() => router.push('/notificacoes')} activeOpacity={0.7} accessibilityRole="button">
-              <View style={[styles.menuIconBg, { backgroundColor: '#FFFFFF26' }]}>
-                <Feather name="bell" size={16} color="#FFFFFF" />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.menuItemText]}>Notificações</Text>
-
-              </View>
-              <Feather name="chevron-right" size={16} color={COLORS.textMuted} />
-            </TouchableOpacity>
+          {/* App */}
+          <Text style={styles.grupoTituloNovo}>APP</Text>
+          <View style={styles.grupoNovo}>
+            {[
+              // 02/12/2026 — Modo Parceiro como linha do grupo App (antes era um cartão branco grande)
+              ...(isLogado && ehParceiro && localParceiro ? [{ chave: 'parceiro', icone: 'briefcase', cor: '#D0206F', txt: 'Modo Parceiro', det: `${localParceiro.nome}${(locaisParceiro?.length || 0) > 1 ? ` +${locaisParceiro.length - 1}` : ''}`, onPress: () => { definirModo('parceiro'); router.push('/parceiro' as any); } }] : []),
+              // 03/12/2026: "Entrar em outra casa com código" saiu daqui — a entrada de equipe fica só no rodapé (Acesso da equipe)
+              ...(isLogado ? [{ chave: 'notif', icone: 'bell', cor: '#FF3B30', txt: 'Notificações', det: '', onPress: () => router.push('/notificacoes') }] : []),
+              { chave: 'idioma', icone: 'globe', cor: '#8E8E93', txt: t('conta.idioma'), det: idiomaAtual.nome, onPress: proximoIdioma },
+              { chave: 'ajuda', icone: 'help-circle', cor: '#5E5CE6', txt: 'Ajuda e como usar', det: '', onPress: () => router.push('/ajuda-app' as any) },
+            ].map((l, i, arr) => (
+              <Pressable key={l.chave} style={({ pressed }) => [styles.linhaNova, i < arr.length - 1 && styles.linhaNovaBorda, pressed && { backgroundColor: '#2A2142' }]} onPress={l.onPress} accessibilityRole="button" accessibilityLabel={l.det ? `${l.txt}, ${l.det}` : l.txt}>
+                <View style={[styles.iconeNovo, { backgroundColor: l.cor }]}><Feather name={l.icone as any} size={15} color="#FFF" /></View>
+                <Text style={styles.linhaNovaTxt}>{l.txt}</Text>
+                {!!l.det && <Text style={styles.linhaNovaDet}>{l.det}</Text>}
+                <Feather name="chevron-right" size={16} color="#8E86A3" />
+              </Pressable>
+            ))}
+            {/* Equipe Dicas (admin): uma linha só, com o código do autenticador quando precisar */}
+            {isLogado && <CartaoEquipeDicas naLista />}
           </View>
 
-          <Text style={styles.grupoTitulo}>PRIVACIDADE E CONTA (LGPD)</Text>
-          <View style={styles.grupoCard}>
-            <TouchableOpacity style={[styles.linha, styles.linhaBorda]} onPress={() => Linking.openURL(`${URL_SITE}/privacidade`)} activeOpacity={0.7} accessibilityRole="button">
-              <View style={[styles.menuIconBg, { backgroundColor: '#FFFFFF26' }]}>
-                <Feather name="lock" size={16} color="#FFFFFF" />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.menuItemText]}>{t('conta.privacidade')}</Text>
+          {/* Caixa de entrada (comunicados) e últimas ações — o atalho de avisos da Home pode abrir aqui (?aba=inbox) */}
+          {isLogado && <View style={{ marginTop: 24 }}><ContaAtividade userId={user?.id ?? null} abaInicial={aba === 'inbox' ? 'inbox' : undefined} /></View>}
 
-              </View>
-              <Feather name="external-link" size={16} color={COLORS.textMuted} />
-            </TouchableOpacity>
-            <TouchableOpacity style={[styles.linha, styles.linhaBorda]} onPress={() => Linking.openURL(`${URL_SITE}/termos-de-uso`)} activeOpacity={0.7} accessibilityRole="button">
-              <View style={[styles.menuIconBg, { backgroundColor: '#FFFFFF26' }]}>
-                <Feather name="file-text" size={16} color="#FFFFFF" />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.menuItemText]}>{t('conta.termos')}</Text>
+          {/* 03/12/2026: a seção "Trabalha em uma casa parceira?" saiu da Conta (confundia clientes).
+              Quem é de equipe entra pelo link discreto do rodapé, que abre /acesso-equipe. */}
+          {!session?.user?.is_anonymous && (
+            <Pressable onPress={() => router.push('/acesso-equipe' as any)} accessibilityRole="link" accessibilityLabel="Acesso da equipe de casas parceiras" style={styles.rodapeEquipe}>
+              <Ionicons name="id-card-outline" size={14} color="#8E86A3" />
+              <Text style={styles.rodapeEquipeTxt}>Acesso da equipe de casas parceiras</Text>
+            </Pressable>
+          )}
 
-              </View>
-              <Feather name="external-link" size={16} color={COLORS.textMuted} />
-            </TouchableOpacity>
-            {isLogado && !!user?.id && <PrivacidadeComunidade userId={user.id} />}
+          {/* Rodapé: Privacidade · Termos · Sair */}
+          <View style={styles.rodapeConta}>
+            <Pressable onPress={() => void abrirNoApp(`${URL_SITE}/privacidade`)} accessibilityRole="link" style={styles.rodapeLink}>
+              <Text style={styles.rodapeTxt}>{t('conta.privacidade')}</Text>
+            </Pressable>
+            <Pressable onPress={() => void abrirNoApp(`${URL_SITE}/termos-de-uso`)} accessibilityRole="link" style={styles.rodapeLink}>
+              <Text style={styles.rodapeTxt}>{t('conta.termos')}</Text>
+            </Pressable>
             {isLogado && (
-              <TouchableOpacity style={[styles.linha, styles.linhaUltima]} onPress={handleExcluirConta} activeOpacity={0.7} accessibilityRole="button">
-                <View style={[styles.menuIconBg, { backgroundColor: '#FF52521F' }]}>
-                  <Feather name="trash-2" size={16} color={COLORS.danger} />
-                </View>
-                <Text style={[styles.menuItemText, { flex: 1, color: COLORS.danger }]}>Excluir minha conta</Text>
-              </TouchableOpacity>
+              <Pressable onPress={handleLogout} accessibilityRole="button" style={styles.rodapeLink}>
+                <Text style={[styles.rodapeTxt, { color: '#FF6B81', fontWeight: '600' }]}>Sair</Text>
+              </Pressable>
             )}
           </View>
-
-          {/* Rodada 148 — "Trabalha em uma casa parceira?" fica no fim da Conta, antes de sair (é para poucos). */}
-          {!session?.user?.is_anonymous && <EntradaEquipe />}
-
-          {isLogado && (
-            <TouchableOpacity style={styles.logoutBtn} onPress={handleLogout} activeOpacity={0.8}>
-              <Feather name="log-out" size={16} color={COLORS.textMuted} />
-              <Text style={styles.logoutBtnText}>Sair da Conta</Text>
-            </TouchableOpacity>
-          )}
 
         </ScrollView>
       </SafeAreaView>
@@ -969,9 +782,32 @@ export default function ProfileScreen() {
 }
 
 const styles = StyleSheet.create({
+  // dez/2026 (B5) — Conta enxuta (cores do app do público)
+  contaTitulo: { color: '#FFFFFF', fontSize: 32, lineHeight: 38, fontWeight: '800', paddingHorizontal: 18, paddingTop: 8, paddingBottom: 10 },
+  perfilCartao: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 18, backgroundColor: '#1C1530' },
+  perfilAvatar: { width: 50, height: 50, borderRadius: 25, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  perfilIniciais: { color: '#FFFFFF', fontSize: 17, fontWeight: '800' },
+  perfilNome: { color: '#FFFFFF', fontSize: 18, fontWeight: '700' },
+  perfilSub: { color: '#B8B0C8', fontSize: 13, marginTop: 1 },
+  atalhos: { flexDirection: 'row', gap: 8, marginTop: 12 },
+  atalho: { flex: 1, height: 74, borderRadius: 18, backgroundColor: '#1C1530', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 4 },
+  atalhoTxt: { color: '#DCD5E8', fontSize: 12, fontWeight: '600' },
+  // 02/12/2026: mesmo título de seção do app todo e espaçamento igual entre os grupos (28 antes, 10 depois)
+  grupoTituloNovo: { ...TITULO_SECAO, marginTop: 28, marginBottom: 10, marginHorizontal: 4 },
+  grupoNovo: { backgroundColor: '#1C1530', borderRadius: 18, overflow: 'hidden' },
+  linhaNova: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, minHeight: 52 },
+  linhaNovaBorda: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#2E2545' },
+  iconeNovo: { width: 28, height: 28, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+  linhaNovaTxt: { flex: 1, color: '#FFFFFF', fontSize: 15 },
+  linhaNovaDet: { color: '#B8B0C8', fontSize: 14 },
+  rodapeConta: { flexDirection: 'row', justifyContent: 'center', gap: 18, marginTop: 20 },
+  rodapeEquipe: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 44, alignSelf: 'center', paddingHorizontal: 8, marginTop: 20, marginBottom: -20 }, // fica logo acima de Privacidade · Termos
+  rodapeEquipeTxt: { color: '#8E86A3', fontSize: 12 },
+  rodapeLink: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 4 },
+  rodapeTxt: { color: '#B8B0C8', fontSize: 13 },
   linhaReservas: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#161520', borderColor: '#232230', borderWidth: 1, borderRadius: 14, paddingHorizontal: 14, minHeight: 52, marginBottom: 8 },
   linhaReservasTxt: { flex: 1, color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
-  container: { flex: 1, backgroundColor: COLORS.background },
+  container: { flex: 1, backgroundColor: '#0F0A1A' },
   safeArea: { flex: 1 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 8, marginBottom: 16 },
   logo: { width: 140, height: 34 },
@@ -1003,7 +839,7 @@ const styles = StyleSheet.create({
     padding: 16,
     borderWidth: 1,
     borderColor: COLORS.border,
-    marginBottom: 20,
+    marginBottom: 0, // 02/12/2026 — o espaço até "Privacidade e segurança" vem do título (28), igual entre todos os grupos
   },
   passosBarra: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 14 },
   passoTraco: { flex: 1, height: 4, borderRadius: 2, backgroundColor: '#2A2A38' },

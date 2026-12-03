@@ -76,7 +76,7 @@ export default function Clientes() {
         <View style={c.lista}>
           {lista.map((cl, i) => (
             <View key={cl.user_id} style={[c.linha, i > 0 && c.borda]}>
-              <View style={[c.avatar, cl.vip && { backgroundColor: '#3A2A14' }]}>
+              <View style={[c.avatar, cl.vip && { backgroundColor: '#FFF4D6' }]}>
                 <Text style={[c.avatarTxt, cl.vip && { color: DOURADO }]}>{inicial(cl.nome)}</Text>
               </View>
               <View style={{ flex: 1 }}>
@@ -132,7 +132,7 @@ const c = StyleSheet.create({
   avatar: { width: 38, height: 38, borderRadius: 19, backgroundColor: '#24223A', alignItems: 'center', justifyContent: 'center' },
   avatarTxt: { color: '#B9A6FF', fontSize: 15, fontWeight: '800' },
   nome: { color: CP.texto, fontSize: 14, fontWeight: '700', flexShrink: 1 },
-  seloVip: { backgroundColor: '#3A2A14', borderRadius: 6, paddingHorizontal: 5, paddingVertical: 1 },
+  seloVip: { backgroundColor: '#FFF4D6', borderRadius: 6, paddingHorizontal: 5, paddingVertical: 1 },
   seloVipTxt: { color: DOURADO, fontSize: 9, fontWeight: '800' },
   linhaSub: { color: CP.dim, fontSize: 11, marginTop: 2 },
   niver: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: '#3A2034', borderRadius: 10, paddingHorizontal: 8, paddingVertical: 5 },

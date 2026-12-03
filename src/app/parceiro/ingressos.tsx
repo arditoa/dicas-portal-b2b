@@ -206,7 +206,7 @@ export default function IngressosDoParceiro() {
           <CampoData rotulo="Para de vender (opcional)" valor={form.fim || null} aoMudar={(v) => setForm({ ...form, fim: v })} min={form.inicio || hojeBR()} />
           <View style={e.linhaSwitch}>
             <View style={{ flex: 1 }}><Text style={e.itemTit}>Meia-entrada</Text><Text style={e.itemSub}>Metade do preço. A porta confere o documento (lei 12.933/2013).</Text></View>
-            <Switch value={form.permite_meia} onValueChange={(v) => setForm({ ...form, permite_meia: v })} trackColor={{ true: CP.verde, false: '#3A3950' }} thumbColor="#FFF" />
+            <Switch value={form.permite_meia} onValueChange={(v) => setForm({ ...form, permite_meia: v })} trackColor={{ true: CP.verde, false: '#E5E5EA' }} thumbColor="#FFF" />
           </View>
           <BarraSalvar rotulo="Salvar lote" salvando={salvando} aoSalvar={() => void salvarLote()} />
         </View>
@@ -223,11 +223,11 @@ export default function IngressosDoParceiro() {
         <View style={e.card}>
           <View style={e.linhaSwitch}>
             <View style={{ flex: 1 }}><Text style={e.itemTit}>Vender ingressos pelo app</Text><Text style={e.itemSub}>{sel.ingressos_ativos ? 'À venda na página da festa.' : 'Desligado: ninguém vê os lotes.'}</Text></View>
-            <Switch value={sel.ingressos_ativos} disabled={!podeEditar} onValueChange={(v) => void mudarFesta({ ingressos_ativos: v })} trackColor={{ true: CP.verde, false: '#3A3950' }} thumbColor="#FFF" />
+            <Switch value={sel.ingressos_ativos} disabled={!podeEditar} onValueChange={(v) => void mudarFesta({ ingressos_ativos: v })} trackColor={{ true: CP.verde, false: '#E5E5EA' }} thumbColor="#FFF" />
           </View>
           <View style={e.linhaSwitch}>
             <View style={{ flex: 1 }}><Text style={e.itemTit}>Virada automática de lote</Text><Text style={e.itemSub}>Vende um lote de cada vez, na ordem. Quando esgota (ou acaba o prazo), abre o próximo.</Text></View>
-            <Switch value={!!sel.ingresso_virada_automatica} disabled={!podeEditar} onValueChange={(v) => void mudarFesta({ ingresso_virada_automatica: v })} trackColor={{ true: CP.verde, false: '#3A3950' }} thumbColor="#FFF" />
+            <Switch value={!!sel.ingresso_virada_automatica} disabled={!podeEditar} onValueChange={(v) => void mudarFesta({ ingresso_virada_automatica: v })} trackColor={{ true: CP.verde, false: '#E5E5EA' }} thumbColor="#FFF" />
           </View>
           <Chips rotulo={`Quem paga a taxa do app (${pct}%, mínimo R$ 2)?`} opcoes={[{ valor: 'comprador', rotulo: 'O comprador' }, { valor: 'casa', rotulo: 'A casa' }] as any}
             valor={sel.ingresso_taxa_paga_por} aoMudar={(v) => void mudarFesta({ ingresso_taxa_paga_por: v as Festa['ingresso_taxa_paga_por'] })} />
@@ -249,7 +249,7 @@ export default function IngressosDoParceiro() {
                 <Text style={e.itemSub}>{l.preco_centavos ? reais(l.preco_centavos) : 'Grátis'}{l.permite_meia && l.preco_centavos ? ' · com meia' : ''} · {vendidosDo(l.id)} de {l.quantidade}</Text>
                 {(l.inicio_venda || l.fim_venda) && <Text style={e.itemSub}>{l.inicio_venda ? `de ${br(l.inicio_venda)} ` : ''}{l.fim_venda ? `até ${br(l.fim_venda)}` : ''}</Text>}
               </View>
-              <Switch value={l.ativo} disabled={!podeEditar} onValueChange={(v) => void ligarLote(l, v)} trackColor={{ true: CP.verde, false: '#3A3950' }} thumbColor="#FFF" />
+              <Switch value={l.ativo} disabled={!podeEditar} onValueChange={(v) => void ligarLote(l, v)} trackColor={{ true: CP.verde, false: '#E5E5EA' }} thumbColor="#FFF" />
             </TouchableOpacity>
           ))}
         </View>
@@ -279,7 +279,7 @@ export default function IngressosDoParceiro() {
                       <Text style={[e.itemTit, !c.ativo && { color: CP.fraco }]}>{c.codigo}</Text>
                       <Text style={e.itemSub}>{c.tipo === 'pct' ? `${c.valor}% off` : `${reais(c.valor)} off`}{c.limite_usos ? ` · até ${c.limite_usos} usos` : ''}</Text>
                     </View>
-                    <Switch value={c.ativo} disabled={!podeEditar} onValueChange={(v) => void ligarCupom(c, v)} trackColor={{ true: CP.verde, false: '#3A3950' }} thumbColor="#FFF" />
+                    <Switch value={c.ativo} disabled={!podeEditar} onValueChange={(v) => void ligarCupom(c, v)} trackColor={{ true: CP.verde, false: '#E5E5EA' }} thumbColor="#FFF" />
                   </View>
                 ))}
               </View>
@@ -375,7 +375,7 @@ export default function IngressosDoParceiro() {
                 <Text style={e.itemTit} numberOfLines={1}>{f.titulo}</Text>
                 <Text style={e.itemSub}>{dia(f.data_inicio)}</Text>
               </View>
-              <Text style={[e.status, { color: f.ingressos_ativos ? '#34D399' : CP.fraco }]}>{f.ingressos_ativos ? 'À venda' : 'Sem venda'}</Text>
+              <Text style={[e.status, { color: f.ingressos_ativos ? '#248A3D' : CP.fraco }]}>{f.ingressos_ativos ? 'À venda' : 'Sem venda'}</Text>
               <Feather name="chevron-right" size={16} color={CP.dim} />
             </TouchableOpacity>
           ))}
@@ -408,5 +408,5 @@ const e = StyleSheet.create({
   areaNomes: { minHeight: 110, borderWidth: 1, borderColor: CP.borda, borderRadius: 12, color: CP.texto, padding: 10, fontSize: 14, textAlignVertical: 'top' },
   pedido: { padding: ESP.m, gap: 6 },
   pedidoLinha: { flexDirection: 'row', alignItems: 'center', gap: ESP.s },
-  reembolsar: { color: '#F87171', fontSize: 12.5, fontWeight: '800' },
+  reembolsar: { color: '#D70015', fontSize: 12.5, fontWeight: '800' },
 });

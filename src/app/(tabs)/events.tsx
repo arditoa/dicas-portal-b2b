@@ -1,5 +1,8 @@
 import { BotaoMenuTela } from '../../components/CabecalhoTela';
+import BotaoPrincipal from '../../components/publico/BotaoPrincipal';
+import { tituloBonito } from '../../lib/nomeBonito';
 import TopoApp from '../../components/TopoApp';
+import { useCidadeAtual } from '../../hooks/useCidadeAtual';
 import SubcategoriaBanners, { GrupoSub } from '../../components/SubcategoriaBanners';
 import VitrineCategoria, { LocalVitrine } from '../../components/VitrineCategoria';
 import { CAMPOS_LOCAL } from '../../components/ListaPadrao';
@@ -8,12 +11,13 @@ import { EstadoSubcategorias, buscarEstadoSubcategorias, buscarSubcategoriasDesl
 import MarcaApp from '../../components/MarcaApp';
 import { EuVouCompacto } from '../../components/EuVou';
 import FaixaMarcas from '../../components/FaixaMarcas';
-import { useMarcasAtivas } from '../../lib/marcas';
+import { marcaDoItem, useMarcasAtivas } from '../../lib/marcas';
+import * as Location from 'expo-location';
 import SeloMarca from '../../components/SeloMarca';
 import { AlvoEuVou, chaveDoAlvo, contar, Contagem } from '../../lib/euVou';
 import { Feather } from '@expo/vector-icons';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import FiltrosPilulas from '../../components/FiltrosPilulas';
+import FiltrosPilulas, { FiltroDef } from '../../components/FiltrosPilulas';
 import { useLocation } from '../../hooks/useLocation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
@@ -69,6 +73,11 @@ const TIPOS_EVENTO_CHIPS: { id: string; rotulo: string; tags: string[]; musica: 
   { id: 'danca', rotulo: 'Aulas de dança', tags: ['aula_de_danca', 'workshop'], musica: false },
   { id: 'cultura', rotulo: 'Cultura e encontros', tags: ['exposicao', 'cinema', 'feira', 'parada', 'encontro', 'networking', 'congresso', 'conferencia', 'gastronomia'], musica: false },
 ];
+
+// 23/11: no carrossel "Em destaque" de Eventos, eventos do plano de casas de outras categorias (bares etc.) ocupam no máximo 4 vagas.
+const MAX_OUTRAS_CATEGORIAS = 4;
+// 23/11: agenda dos bares fica numa faixa separada, depois das festas, com 6 por vez e "Ver mais".
+const AGENDA_POR_VEZ = 6;
 
 // Filtro "Perto" da entrada (mesmos raios das categorias).
 // Filtros do topo da aba Eventos (nov/2026)
@@ -143,7 +152,7 @@ interface AgendaBar {
   horario?: string | null;
   foto_url: string | null;
   link: string | null;
-  locais: { nome: string; bairro: string | null; cidade: string; plano_comercial?: string | null; plano_comercial_status?: string | null } | null;
+  locais: { nome: string; bairro: string | null; cidade: string; lat?: number | null; lng?: number | null; plano_comercial?: string | null; plano_comercial_status?: string | null } | null;
 }
 
 const pad2 = (n: number) => String(n).padStart(2, '0');
@@ -166,10 +175,12 @@ function segundaDestaSemana(): Date {
 }
 
 // Fundador e Premium (ativos) aparecem primeiro dentro do dia.
+// 03/12/2026 (Andrea) — ordem da agenda dos bares: Fundador e Premium juntos na frente, depois Intermediário, depois o resto.
+// Dentro do mesmo nível a ordem gira de tempos em tempos (ordenarAgenda), para todo mundo do nível ter a vez na frente.
 function rankPlanoAgenda(a: AgendaBar): number {
   if (a.locais?.plano_comercial_status !== 'ativo') return 2;
-  if (a.locais?.plano_comercial === 'fundador') return 0;
-  if (a.locais?.plano_comercial === 'premium') return 1;
+  if (a.locais?.plano_comercial === 'fundador' || a.locais?.plano_comercial === 'premium') return 0;
+  if (a.locais?.plano_comercial === 'intermediario') return 1;
   return 2;
 }
 
@@ -209,7 +220,7 @@ interface EventoRow {
   entrada_centavos?: number | null;
   ingressos_ativos?: boolean | null;
   link_ingresso?: string | null;
-  locais: { nome: string; bairro: string | null; cidade: string; lat?: number | null; lng?: number | null; plano_comercial?: string | null; plano_comercial_status?: string | null } | null;
+  locais: { nome: string; bairro: string | null; cidade: string; lat?: number | null; lng?: number | null; categoria?: string | null; plano_comercial?: string | null; plano_comercial_status?: string | null } | null;
   listas_vip: ListaVip[] | null;
 }
 
@@ -264,12 +275,20 @@ export default function EventsScreen() {
   useRastrearTela('eventos');
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const cidadeAtual = useCidadeAtual();
   const { user, session } = useAuth();
   const isUserLogged = !!session;
 
-  const { tipo: tipoInicial } = useLocalSearchParams<{ tipo?: string }>();
+  const { tipo: tipoInicial, agenda: agendaParam } = useLocalSearchParams<{ tipo?: string; agenda?: string }>();
   void tipoInicial;
   const [dateFilter, setDateFilter] = useState<FiltroData>('hoje');
+  // 02/12/2026 — bolinha "Agenda dos bares": mostra só a programação dos bares (sem as festas).
+  const [soAgenda, setSoAgenda] = useState(false);
+  // Vindo de Bares › "Agenda dos bares": abre só com a programação dos bares.
+  useEffect(() => { if (agendaParam === '1') { setSoAgenda(true); setVerTodaAgenda(true); } }, [agendaParam]);
+  // 03/12/2026 — Termômetro › "Ver o que tem hoje": abre a aba já em "Hoje" (t muda a cada toque, para valer de novo)
+  const { quando: quandoParam, t: toqueParam } = useLocalSearchParams<{ quando?: string; t?: string }>();
+  useEffect(() => { if (quandoParam === 'hoje') { setDateFilter('hoje'); setVerTodaAgenda(false); } }, [quandoParam, toqueParam]);
   const [selectedTipo, setSelectedTipo] = useState<string | null>(null);
   const [selectedMusic, setSelectedMusic] = useState<string | null>(null);
   // Entrada: 'gratis' | 'ate30' | 'vip' (filtro do topo)
@@ -292,6 +311,15 @@ export default function EventsScreen() {
   const [selectedSub, setSelectedSub] = useState<string | null>(tipoParam ? decodeURIComponent(String(tipoParam)) : null);
   // Locais de festa/noite: alimentam o banner rotativo Premium da vitrine.
   const [locaisVitrine, setLocaisVitrine] = useState<LocalVitrine[]>([]);
+  // 02/12/2026 — Agenda dos bares tem vitrine própria (dos BARES), sem os banners/patrocínio de Festas.
+  const [locaisBares, setLocaisBares] = useState<LocalVitrine[]>([]);
+  useEffect(() => {
+    if (!soAgenda || locaisBares.length > 0) return;
+    let vivo = true;
+    (supabase.from('locais') as any).select(CAMPOS_LOCAL).eq('status', 'aprovado').eq('categoria', 'lugares').limit(500)
+      .then((r: any) => { if (vivo && r?.data) setLocaisBares(r.data as LocalVitrine[]); });
+    return () => { vivo = false; };
+  }, [soAgenda, locaisBares.length]);
   const [subDesligadas, setSubDesligadas] = useState<Set<string>>(new Set());
   const [estadoSub, setEstadoSub] = useState<EstadoSubcategorias>({ breve: new Set(), ativas: new Set() });
   useEffect(() => {
@@ -313,15 +341,9 @@ export default function EventsScreen() {
             if (extras) lista.push(...(extras as LocalVitrine[]));
           }
         } catch { /* segue só com os locais de Festas */ }
-        // Casa de outra categoria que tem Festas como categoria extra (ex.: bar Fundador que faz festa) também entra.
-        try {
-          const { data: ex } = await (supabase.from('local_categorias_extra') as any).select('local_id').eq('categoria', 'eventos');
-          const ids = ((ex as { local_id: string }[]) || []).map((x) => x.local_id).filter((id) => !lista.some((l) => l.id === id));
-          if (ids.length) {
-            const { data: outros } = await (supabase.from('locais') as any).select(CAMPOS_LOCAL).eq('status', 'aprovado').in('id', ids);
-            if (outros) lista.push(...(outros as LocalVitrine[]));
-          }
-        } catch { /* sem a 072, segue */ }
+        // 02/12/2026 — regra da Andrea: destaque (banners da vitrine) só na categoria PRINCIPAL. Casas que têm Festas
+        // como categoria extra não entram mais aqui sozinhas; continuam aparecendo pelas festas que publicam.
+        // (Quem a equipe FIXOU numa vaga de Festas continua entrando — bloco acima.)
         if (vivo) setLocaisVitrine(lista);
       });
     buscarSubcategoriasDesligadas('festas').then((x) => { if (vivo) setSubDesligadas(x); });
@@ -329,9 +351,32 @@ export default function EventsScreen() {
     return () => { vivo = false; };
   }, []);
   const [showFiltrosModal, setShowFiltrosModal] = useState(false);
+  // dez/2026 (B3) — pílula "Prove grátis": só festas com ação de marca no ar.
+  const [soProve, setSoProve] = useState(false);
+  const acoesMarca = useMarcasAtivas();
+  // Distância nas listas: só com a localização que o celular já liberou (não pede permissão ao abrir a aba).
+  const [posSilenciosa, setPosSilenciosa] = useState<{ latitude: number; longitude: number } | null>(null);
+  useEffect(() => {
+    let vivo = true;
+    (async () => {
+      try {
+        const p = await Location.getForegroundPermissionsAsync();
+        if (p.status !== 'granted') return;
+        const u = await Location.getLastKnownPositionAsync();
+        if (vivo && u) setPosSilenciosa({ latitude: u.coords.latitude, longitude: u.coords.longitude });
+      } catch {}
+    })();
+    return () => { vivo = false; };
+  }, []);
 
   // Agenda dos bares (portal B2B e Modo parceiro): "Essa semana", e também "Hoje"/"Amanhã" (13/11).
-  const [agendaBares, setAgendaBares] = useState<AgendaBar[]>([]);
+  const [agendaBaresTodos, setAgendaBares] = useState<AgendaBar[]>([]);
+  // 02/12/2026 — Eventos segue a cidade do usuário (ou a escolhida na Home). Sem cidade conhecida, mostra tudo.
+  const alvoCidadeEv = normCidadeEv(cidadeAtual.cidade);
+  const daCidade = (c?: string | null) => !alvoCidadeEv || !c || normCidadeEv(c) === alvoCidadeEv;
+  const agendaBares = useMemo(() => agendaBaresTodos.filter((a: any) => daCidade(a.locais?.cidade)), [agendaBaresTodos, alvoCidadeEv]);
+  const [diasAbertos, setDiasAbertos] = useState<Set<string>>(new Set()); // 03/12/2026: dias da agenda com "Ver todos" aberto
+  const [verTodaAgenda, setVerTodaAgenda] = useState(false); // 23/11: "Nos bares" mostra 6 por vez
   const [cartazAberto, setCartazAberto] = useState<AgendaBar | null>(null);
   // Recarrega sempre que a aba Eventos ganha foco: o bar sobe a programação e ela aparece sem fechar o app.
   useFocusEffect(useCallback(() => {
@@ -339,7 +384,7 @@ export default function EventsScreen() {
     (async () => {
       const seg = segundaDestaSemana();
       const dom = new Date(seg.getFullYear(), seg.getMonth(), seg.getDate() + 6);
-      const BASE = 'id, local_id, dia_semana, titulo, descricao, foto_url, link, locais(nome, bairro, cidade, plano_comercial, plano_comercial_status)';
+      const BASE = 'id, local_id, dia_semana, titulo, descricao, foto_url, link, locais(nome, bairro, cidade, lat, lng, plano_comercial, plano_comercial_status, publico_tags)';
       const tabela = () => supabase.from('agenda_semanal') as any;
       let { data, error } = await tabela()
         .select(`${BASE}, data, tipo, horario`)
@@ -353,7 +398,8 @@ export default function EventsScreen() {
     return () => { vivo = false; };
   }, []));
 
-  const [events, setEvents] = useState<EventItem[]>([]);
+  const [eventsTodos, setEvents] = useState<EventItem[]>([]);
+  const events = useMemo(() => eventsTodos.filter((ev: any) => daCidade(ev.locais?.cidade)), [eventsTodos, alvoCidadeEv]);
   const [loadingEvents, setLoadingEvents] = useState(true);
   const [minhasSolicitacoes, setMinhasSolicitacoes] = useState<Record<string, string>>({});
 
@@ -370,7 +416,7 @@ export default function EventsScreen() {
       inicioHoje.setHours(0, 0, 0, 0);
 
       const CAMPOS =
-        'id, titulo, descricao, data_inicio, data_fim, estilos_musicais, publico_tags, foto_capa_url, plano_destaque, destaque_secao_fixada, destaque_secoes, destaque_ate, local_id, locais(nome, bairro, cidade, lat, lng, plano_comercial, plano_comercial_status), listas_vip(id, titulo, vagas_limite, vagas_ocupadas, ativa)';
+        'id, titulo, descricao, data_inicio, data_fim, estilos_musicais, publico_tags, foto_capa_url, plano_destaque, destaque_secao_fixada, destaque_secoes, destaque_ate, local_id, locais(nome, bairro, cidade, lat, lng, categoria, plano_comercial, plano_comercial_status), listas_vip(id, titulo, vagas_limite, vagas_ocupadas, ativa)';
       const consultar = (campos: string) =>
         supabase
           .from('eventos')
@@ -499,6 +545,8 @@ export default function EventsScreen() {
       if (selectedEntrada === 'vip' && !ev.listaVipAtiva) return false;
       if (selectedEntrada === 'gratis' && !(ev.entrada_centavos === 0 || eventoTem(ev, 'entrada_gratuita'))) return false;
       if (selectedEntrada === 'ate30') { const v = precoDoEvento(ev); if (v === null || v > 3000) return false; }
+      if (selectedEntrada === 'gratisvip' && !(ev.listaVipAtiva || ev.entrada_centavos === 0 || eventoTem(ev, 'entrada_gratuita'))) return false;
+      if (soProve && !marcaDoItem(acoesMarca, 'festa', ev.id)) return false;
       if (selectedPublic && !eventoTem(ev, selectedPublic)) return false;
       if (selectedBairro && ev.locais?.bairro !== selectedBairro) return false;
       if (maxDistancia !== 999 && coords) {
@@ -528,7 +576,7 @@ export default function EventsScreen() {
   useEffect(() => { buscarIdsFundadores().then((ids) => setIdsFundadorEv(new Set(ids))).catch(() => {}); }, []);
   // Etapa 3 — destaques da agenda (migração 101) entram na mesma faixa, logo depois das festas do plano:
   // o dia destacado fica no ar até o fim do dia; o cartaz, a semana toda. Ao tocar, abre a página da casa.
-  type DestaqueAgenda = { id: string; local_id: string; titulo: string; foto_url: string | null };
+  type DestaqueAgenda = { id: string; local_id: string; titulo: string; foto_url: string | null; inicio?: string | null };
   const [destaquesAgenda, setDestaquesAgenda] = useState<DestaqueAgenda[]>([]);
   useEffect(() => {
     let vivo = true;
@@ -543,8 +591,8 @@ export default function EventsScreen() {
       if (!vivo || error || !data) return; // sem a 101, a faixa segue só com as festas
       setDestaquesAgenda((data as { id: string; local_id: string; agenda_semanal: { titulo: string; foto_url: string | null }; locais: { nome: string } }[])
         .map((d) => ({
-          id: d.id, local_id: d.local_id, foto_url: d.agenda_semanal?.foto_url || null,
-          titulo: d.agenda_semanal?.titulo && d.agenda_semanal.titulo !== 'Programação da semana' ? d.agenda_semanal.titulo : d.locais?.nome || 'Agenda',
+          id: d.id, local_id: d.local_id, foto_url: d.agenda_semanal?.foto_url || null, inicio: (d as any).data_inicio || null,
+          titulo: d.agenda_semanal?.titulo && !/^Programação d[ao] (semana|dia)$/.test(d.agenda_semanal.titulo) ? d.agenda_semanal.titulo : d.locais?.nome || 'Agenda',
         })));
     })();
     return () => { vivo = false; };
@@ -574,7 +622,12 @@ export default function EventsScreen() {
       .filter((ev) => !idsPlano.has(ev.id) && (ev.destaque_secoes || []).includes('patrocinado') && noAr(ev, vespera(ev)))
       .sort(porData)
       .slice(0, 24);
-    return [...doPlano, ...doIntermediario, ...avulsas];
+    // 23/11: quem paga para aparecer em Festas vem antes. Eventos que vêm de graça no plano de bares e outras
+    // categorias entram por último, no máximo 4 por vez, e nunca passam do total de 24.
+    const ehDeFestas = (ev: EventItem) => !ev.locais?.categoria || ev.locais.categoria === 'eventos';
+    const planoFestas = doPlano.filter(ehDeFestas);
+    const planoOutras = doPlano.filter((ev) => !ehDeFestas(ev)).slice(0, MAX_OUTRAS_CATEGORIAS);
+    return [...planoFestas, ...doIntermediario, ...avulsas, ...planoOutras].slice(0, 24);
   }, [events, idsFundadorEv]);
 
   // A faixa de festas pagas acompanha o ícone escolhido (só as desse tipo).
@@ -726,90 +779,87 @@ export default function EventsScreen() {
     }
   };
 
-  // Rodada 142 — linha de agenda compacta (pedido da Andrea: categoria mais bonita).
-  // O card inteiro abre a festa; o nome do local não é mais link sublinhado.
-  // Nov/2026 — linha no estilo dos apps de festa: flyer em pé grande à esquerda; à direita nome, "22h · R$50",
-  // casa · bairro e até 2 estilos. Festa destacada ganha um contorno.
+  // dez/2026 (B3) — distância nas listas (localização já liberada, ou a do filtro "Perto de mim").
+  const posicaoLista = coords || posSilenciosa;
+  const distancia = (lat?: number | null, lng?: number | null): string | null => {
+    if (!posicaoLista || lat == null || lng == null) return null;
+    const km = distanciaKm(posicaoLista.latitude, posicaoLista.longitude, lat, lng);
+    if (km >= 200) return null; // outra cidade: não mostra
+    return km < 1 ? `${Math.max(50, Math.round((km * 1000) / 50) * 50)} m` : `${km.toFixed(1).replace('.', ',')} km`;
+  };
+  const horaH = (iso: string) => { const d = new Date(iso); return `${d.getHours()}h${d.getMinutes() ? pad2(d.getMinutes()) : ''}`; };
+  // "19:00" → "19h"; texto livre fica como veio.
+  const horaAgenda = (h?: string | null) => {
+    const m = /^(\d{1,2}):(\d{2})/.exec((h || '').trim());
+    return m ? `${Number(m[1])}h${m[2] !== '00' ? m[2] : ''}` : (h || '—');
+  };
+
+  // dez/2026 (B3) — "Festas hoje": flyer pequeno, hora em rosa, nome, casa · bairro · distância e etiquetas
+  // (Lista VIP, Prove grátis, Ingresso no app). Festa destacada ganha contorno no flyer.
   const estilosDe = (ev: EventItem) => (opcoesFiltrar.estilos as string[]).filter((t) => eventoTem(ev, t)).slice(0, 2);
+  void estilosDe;
   const renderEventCard = (item: EventItem) => {
     const destacada = (item.destaque_secoes || []).some((x) => x === 'plano_festa' || x === 'patrocinado');
     const preco = textoPreco(item);
+    const noApp = !!item.ingressos_ativos || precoMin[item.id] !== undefined;
+    const prove = !!marcaDoItem(acoesMarca, 'festa', item.id);
+    const casa = item.locais
+      ? [item.locais.nome.trim().toLowerCase() === item.titulo.trim().toLowerCase() ? null : item.locais.nome, item.locais.bairro || item.locais.cidade, distancia(item.locais.lat, item.locais.lng)].filter(Boolean).join(' · ')
+      : 'Local a confirmar';
+    const perfilPublico = (item as any).publico_tags?.length ? `Público ${rotuloTag((item as any).publico_tags[0])}` : null;
+    const perfilMusica = (item as any).estilos_musicais?.length ? (item as any).estilos_musicais.slice(0, 2).map((x: string) => rotuloTag(x)).join(', ') : null;
+    const etiquetas: { t: string; bg: string; cor: string }[] = [
+      // 02/12/2026: sem etiqueta "Destaque" na lista — quem está em destaque já aparece no topo
+      ...(item.listaVipAtiva ? [{ t: 'Lista VIP', bg: 'rgba(52,211,153,0.16)', cor: '#34D399' }] : []),
+      ...(prove ? [{ t: 'Prove grátis', bg: 'rgba(255,79,163,0.16)', cor: '#FF8AC4' }] : []),
+      ...(noApp ? [{ t: 'Ingresso no app', bg: '#241B38', cor: '#DCD5E8' }] : item.link_ingresso ? [{ t: 'Ingresso', bg: '#241B38', cor: '#DCD5E8' }] : []),
+    ];
     return (
-      <View key={item.id} style={styles.agCard}>
-        <TouchableOpacity
-          style={styles.agTopo}
-          onPress={() => router.push(`/evento/${item.id}` as any)}
-          activeOpacity={0.85}
-          accessibilityRole="button"
-          accessibilityLabel={`${item.titulo}, ${formatarDataEvento(item.data_inicio, item.dateTag)}`}
-        >
-          <View style={[styles.agFlyer, destacada && styles.agFlyerDestaque]}>
-            {item.foto_capa_url ? (
-              <Image source={{ uri: item.foto_capa_url }} style={StyleSheet.absoluteFill} resizeMode="cover" />
-            ) : (
-              <Feather name="music" size={24} color="#B39DDB" />
-            )}
-            {!!item.listaVipAtiva && <View style={styles.vipSelo}><Text style={styles.vipSeloTxt}>LISTA VIP</Text></View>}
-          </View>
-          <View style={{ flex: 1, minWidth: 0, paddingTop: 2 }}>
-            <Text style={styles.agTitulo} numberOfLines={2}>{item.titulo}</Text>
-            <Text style={styles.agHoraPreco} numberOfLines={1}>
-              {horaCurta(item.data_inicio)}{preco ? ` · ${preco}` : ''}{destacada ? '  ★' : ''}
+      <TouchableOpacity
+        key={item.id}
+        style={styles.festaLinha}
+        onPress={() => router.push(`/evento/${item.id}` as any)}
+        activeOpacity={0.85}
+        accessibilityRole="button"
+        accessibilityLabel={[item.titulo, formatarDataEvento(item.data_inicio, item.dateTag), casa, ...etiquetas.map((e) => e.t)].join('. ')}
+      >
+        <View style={[styles.festaFlyer, destacada && styles.agFlyerDestaque]}>
+          {item.foto_capa_url ? <Image source={{ uri: item.foto_capa_url }} style={StyleSheet.absoluteFill} resizeMode="cover" /> : <Feather name="music" size={20} color="#B39DDB" />}
+        </View>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={styles.festaHora} numberOfLines={1}>{horaH(item.data_inicio)}<Text style={preco === 'Grátis' ? styles.festaGratis : styles.festaPreco}>{preco ? `  ·  ${preco}` : item.listaVipAtiva ? '  ·  Lista VIP' : ''}</Text></Text>
+          <Text style={styles.festaNome} numberOfLines={2}>{tituloBonito(item.titulo)}</Text>
+          <Text style={styles.festaCasa} numberOfLines={1}>{casa}</Text>
+          {/* 02/12/2026 — o que a pessoa quer saber antes de ir: público predominante e estilo musical. */}
+          {(perfilPublico || perfilMusica) && (
+            <Text style={styles.festaPerfil} numberOfLines={1}>
+              {perfilPublico ? <Text style={styles.festaPublico}>{perfilPublico}</Text> : null}
+              {perfilPublico && perfilMusica ? '  ·  ' : ''}
+              {perfilMusica || ''}
             </Text>
-            <Text style={styles.agLocal} numberOfLines={1}>
-              {item.locais ? `${item.locais.nome} · ${item.locais.bairro || item.locais.cidade}` : 'Local a confirmar'}
-            </Text>
-            {(() => {
-              // Nov/2026 (18/11) — ajudar a decidir: público predominante, estilo, entrada grátis/paga e nome na lista.
-              const pub = PUBLICO_FESTA_CADASTRO.find((p) => eventoTem(item, p.slug));
-              const pago = precoMin[item.id] !== undefined || (item.entrada_centavos ?? 0) > 0 || !!item.ingressos_ativos || !!item.link_ingresso;
-              const gratis = !pago && item.entrada_centavos === 0;
-              const chips: { k: string; ic: keyof typeof Feather.glyphMap; txt: string; cor?: string }[] = [
-                ...(pub ? [{ k: 'pub', ic: 'users' as const, txt: pub.rotulo }] : []),
-                ...estilosDe(item).slice(0, pub ? 1 : 2).map((t) => ({ k: t, ic: 'music' as const, txt: rotuloTag(t) })),
-                ...(gratis ? [{ k: 'gratis', ic: 'gift' as const, txt: 'Entrada grátis', cor: '#34D399' }] : pago ? [{ k: 'pago', ic: 'tag' as const, txt: 'Pago' }] : []),
-                ...(item.listaVipAtiva ? [{ k: 'lista', ic: 'user-check' as const, txt: 'Nome na lista', cor: '#C084FC' }] : []),
-              ];
-              if (!chips.length) return null;
-              return (
-                <View style={styles.agChips}>
-                  {chips.map((c) => (
-                    <View key={c.k} style={[styles.agChip, c.cor && { borderColor: `${c.cor}66` }]}>
-                      <Feather name={c.ic} size={10} color={c.cor || COLORS.textSecondary} />
-                      <Text style={[styles.agChipTxt, c.cor && { color: c.cor }]}>{c.txt}</Text>
-                    </View>
-                  ))}
-                </View>
-              );
-            })()}
-            <SeloMarca tipo="festa" id={item.id} />
-            {(() => {
-              // Chamada para a ação: ingresso no app (com valor), ingresso em outro site ou Lista VIP.
-              const noApp = !!item.ingressos_ativos || precoMin[item.id] !== undefined;
-              const txt = noApp ? `Comprar ingresso${precoMin[item.id] !== undefined ? ` · R$${(precoMin[item.id] / 100).toFixed(0)}` : ''}`
-                : item.link_ingresso ? 'Ingressos' : item.listaVipAtiva ? 'Entrar na Lista VIP' : null;
-              if (!txt) return null;
-              return (
-                <View style={[styles.agCta, noApp && styles.agCtaForte]}>
-                  <Feather name={noApp ? 'credit-card' : item.link_ingresso ? 'external-link' : 'user-plus'} size={12} color={noApp ? '#FFF' : COLORS.pink} />
-                  <Text style={[styles.agCtaTxt, noApp && { color: '#FFF' }]}>{txt}</Text>
-                </View>
-              );
-            })()}
-          </View>
-        </TouchableOpacity>
-      </View>
+          )}
+          {etiquetas.length > 0 && (
+            <View style={styles.festaTags}>
+              {etiquetas.map((e) => (
+                <View key={e.t} style={[styles.festaTag, { backgroundColor: e.bg }]}><Text style={[styles.festaTagTxt, { color: e.cor }]}>{e.t}</Text></View>
+              ))}
+            </View>
+          )}
+        </View>
+      </TouchableOpacity>
     );
   };
 
   // ---- "Essa semana" ----
-  const filtroSoDeEvento = !!(selectedTipo || selectedMusic || selectedPublic || selectedSub || tipoChip || selectedEntrada || filtrosExtras.length);
+  const filtroSoDeEvento = !!(selectedTipo || selectedMusic || selectedPublic || selectedSub || tipoChip || selectedEntrada || soProve || filtrosExtras.length);
   const passaFiltroAgenda = (a: AgendaBar) => {
     if (selectedBairro && a.locais?.bairro !== selectedBairro) return false;
     const q = busca.trim().toLowerCase();
     if (q && ![a.titulo, a.locais?.nome, a.locais?.bairro].some((t) => (t || '').toLowerCase().includes(q))) return false;
     return true;
   };
+  // 23/11: a agenda destacada pelo plano (4 por mês) vem primeiro em "Nos bares", com o selo DESTAQUE.
+  const agendaDestacada = (a: AgendaBar, chave: string) => destaquesAgenda.some((x) => x.local_id === a.local_id && (!x.inicio || x.inicio.slice(0, 10) <= chave));
   const agendaDoDia = (d: Date): AgendaBar[] => {
     if (filtroSoDeEvento) return [];
     const chave = chaveDia(d);
@@ -817,19 +867,33 @@ export default function EventsScreen() {
     const doDia = agendaBares.filter((a) => a.tipo !== 'semana');
     const datados = doDia.filter((a) => a.data === chave);
     const fixos = doDia.filter((a) => !a.data && a.dia_semana === dow && !datados.some((x) => x.local_id === a.local_id));
-    return [...datados, ...fixos].filter(passaFiltroAgenda).sort((a, b) => rankPlanoAgenda(a) - rankPlanoAgenda(b));
+    // 23/11: a agenda destacada pelo plano (4 por mês) vem primeiro em "Nos bares" — antes ficava em Bares › Agenda.
+    const destacado = (a: AgendaBar) => agendaDestacada(a, chave);
+    return ordenarAgenda([...datados, ...fixos].filter(passaFiltroAgenda), (a) => (destacado(a) ? -1 : rankPlanoAgenda(a)), dow);
   };
-  const cartazesSemana: AgendaBar[] = filtroSoDeEvento
+  // 03/12/2026 — ordena por grupo (destaque pago → Fundador/Premium → Intermediário → demais) e gira a ordem dentro
+  // de cada grupo a cada 10 min (mesmo relógio das festas em destaque); o dia entra na conta para variar entre os dias.
+  function ordenarAgenda(lista: AgendaBar[], grupo: (a: AgendaBar) => number, extra = 0): AgendaBar[] {
+    const grupos = new Map<number, AgendaBar[]>();
+    lista.forEach((a) => { const g = grupo(a); grupos.set(g, [...(grupos.get(g) || []), a]); });
+    return [...grupos.keys()].sort((x, y) => x - y).flatMap((g) => {
+      const l = (grupos.get(g) || []).sort((x, y) => x.local_id.localeCompare(y.local_id));
+      if (l.length < 2) return l;
+      const ini = (slotFestas + extra) % l.length;
+      return [...l.slice(ini), ...l.slice(0, ini)];
+    });
+  }
+  const cartazesSemanaBase: AgendaBar[] = filtroSoDeEvento
     ? []
     : agendaBares
         .filter((a) => a.tipo === 'semana' && a.data === chaveDia(segundaDestaSemana()))
-        .filter(passaFiltroAgenda)
-        .sort((a, b) => rankPlanoAgenda(a) - rankPlanoAgenda(b));
+        .filter(passaFiltroAgenda);
+  const cartazesSemana: AgendaBar[] = ordenarAgenda(cartazesSemanaBase, rankPlanoAgenda);
   const blocosSemana = diasSemana
     .map((d, i) => ({
       d,
       i,
-      evs: filteredEvents.filter((ev) => diaDoEvento(ev) === chaveDia(d)),
+      evs: (soAgenda ? [] : filteredEvents).filter((ev) => diaDoEvento(ev) === chaveDia(d)),
       ag: agendaDoDia(d),
     }))
     .filter((b) => b.evs.length + b.ag.length > 0);
@@ -838,6 +902,12 @@ export default function EventsScreen() {
   const amanha = new Date(); amanha.setDate(amanha.getDate() + 1);
   const agendaDaLista: AgendaBar[] = dateFilter === 'hoje' ? agendaDoDia(new Date()) : dateFilter === 'amanha' ? agendaDoDia(amanha) : [];
   const diaDaLista = chaveDia(dateFilter === 'amanha' ? amanha : new Date());
+  // 02/12/2026 — o cartaz da semana (arte com a programação inteira) também aparece em Hoje e Amanhã, para o bar
+  // que não preencheu aquele dia. Antes só aparecia em "Essa semana" e a aba Hoje ficava "0" mesmo com o cartaz no ar.
+  const fimDaSemana = chaveDia(new Date(segundaDestaSemana().getFullYear(), segundaDestaSemana().getMonth(), segundaDestaSemana().getDate() + 6));
+  const cartazesDoDia: AgendaBar[] = dateFilter === 'hoje' || (dateFilter === 'amanha' && diaDaLista <= fimDaSemana)
+    ? cartazesSemana.filter((c) => !agendaDaLista.some((a) => a.local_id === c.local_id))
+    : [];
 
   // Comunidade — "Eu vou" nos cartões da agenda (migração 113): uma contagem só para todos os cartões na tela.
   const [euVou, setEuVou] = useState<Record<string, Contagem>>({});
@@ -854,51 +924,109 @@ export default function EventsScreen() {
     return () => { vivo = false; };
   }, [chavesEuVou, user?.id]);
 
-  // Rodada 147 — cartão da agenda do bar mais limpo: foto maior, selo discreto e o "Eu vou" num rodapé separado.
-  const renderAgendaBar = (a: AgendaBar, dia: string) => (
-    <View key={a.id} style={styles.agCard}>
-      <TouchableOpacity style={styles.agTopo} onPress={() => router.push(`/business/${a.local_id}` as any)} activeOpacity={0.85} accessibilityRole="button">
-        <View style={styles.agThumb}>
-          {a.foto_url ? (
-            <Image source={{ uri: a.foto_url }} style={styles.agThumbImg} />
-          ) : (
-            <Feather name="music" size={22} color="#B39DDB" />
-          )}
-        </View>
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <View style={styles.agLinhaHora}>
-            <Feather name="clock" size={12} color={COLORS.pink} />
-            <Text style={styles.agHora} numberOfLines={1}>{a.horario || 'Programação do dia'}</Text>
-            <View style={styles.agSelo}><Text style={styles.agSeloTxt}>Agenda do bar</Text></View>
+  // dez/2026 (B3) — "Nos bares": lista COMPACTA sem flyer — hora em rosa · atração · casa · bairro · distância.
+  // Agenda destacada pelo plano vem primeiro (agendaDoDia) com o selo DESTAQUE. O "Eu vou" (migração 113) continua.
+  const renderAgendaBar = (a: AgendaBar, dia: string, ultimo = false) => {
+    const destaque = agendaDestacada(a, dia);
+    const casa = a.locais ? [a.locais.nome, a.locais.bairro || a.locais.cidade, distancia(a.locais.lat, a.locais.lng)].filter(Boolean).join(' · ') : 'Local a confirmar';
+    return (
+      <View key={a.id} style={[styles.barLinha, !ultimo && styles.barSeparador]}>
+        <TouchableOpacity
+          style={styles.barToque}
+          onPress={() => router.push(`/business/${a.local_id}` as any)}
+          activeOpacity={0.85}
+          accessibilityRole="button"
+          accessibilityLabel={`${horaAgenda(a.horario)}, ${a.titulo}. ${casa}${destaque ? '. Destaque' : ''}`}
+        >
+          {/* 03/12/2026: sem horário cadastrado, a coluna da hora some (antes aparecia um traço e espremia o texto) */}
+          {!!a.horario && <Text style={styles.barHora} numberOfLines={1}>{horaAgenda(a.horario)}</Text>}
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={styles.barAtracao} numberOfLines={1}>{a.titulo === 'Programação do dia' ? a.locais?.nome || a.titulo : tituloBonito(a.titulo)}</Text>
+            <Text style={styles.barCasa} numberOfLines={1}>{casa}</Text>
+            {!!(a.locais as any)?.publico_tags?.length && <Text style={styles.barPublico} numberOfLines={1}>{`Público ${rotuloTag((a.locais as any).publico_tags[0])}`}</Text>}
           </View>
-          <Text style={styles.agTitulo} numberOfLines={2}>{a.titulo}</Text>
-          <View style={styles.agLocalLinha}>
-            <Feather name="map-pin" size={12} color={COLORS.textMuted} />
-            <Text style={styles.agLocal} numberOfLines={1}>
-              {a.locais ? `${a.locais.nome} · ${a.locais.bairro || a.locais.cidade}` : 'Local a confirmar'}
-            </Text>
-          </View>
-          {!!a.descricao && <Text style={styles.agDesc} numberOfLines={2}>{a.descricao}</Text>}
-          {!!a.link && (
-            <TouchableOpacity onPress={() => Linking.openURL(urlSegura(a.link!))} hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}>
-              <Text style={styles.agendaLink}>Ver mais</Text>
-            </TouchableOpacity>
-          )}
-          <View style={styles.agRodape}>
-            <EuVouCompacto
-              alvo={{ agenda: a.id, data: dia }}
-              contagem={euVou[`a:${a.id}:${dia}`]}
-              aoMudar={(c) => setEuVou((x) => ({ ...x, [`a:${a.id}:${dia}`]: c }))}
-            />
-          </View>
-        </View>
-      </TouchableOpacity>
-    </View>
+          {destaque && <Text style={styles.barDestaque}>DESTAQUE</Text>}
+        </TouchableOpacity>
+        <EuVouCompacto
+          alvo={{ agenda: a.id, data: dia }}
+          contagem={euVou[`a:${a.id}:${dia}`]}
+          aoMudar={(c) => setEuVou((x) => ({ ...x, [`a:${a.id}:${dia}`]: c }))}
+        />
+      </View>
+    );
+  };
+  // 03/12/2026 (Andrea) — dia da agenda com flyer aparece como flyer (mesmo cartão das festas em destaque),
+  // com "Eu vou" embaixo; sem flyer continua na lista compacta.
+  const quandoAgenda = (a: AgendaBar, dia: string) => {
+    const [y, m, d] = dia.split('-').map(Number);
+    const data = new Date(y, (m || 1) - 1, d || 1);
+    const hoje = new Date();
+    const amanha = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() + 1);
+    const rotulo = chaveDia(data) === chaveDia(hoje) ? 'HOJE' : chaveDia(data) === chaveDia(amanha) ? 'AMANHÃ' : `${DIAS_CURTOS[data.getDay()]} ${pad2(data.getDate())}/${pad2(data.getMonth() + 1)}`;
+    return a.horario ? `${rotulo} · ${horaAgenda(a.horario)}` : rotulo;
+  };
+  const temFlyerAgenda = (a: AgendaBar) => !!a.foto_url && a.tipo !== 'semana';
+  const FLYERS_POR_DIA = 8;
+  // 03/12/2026 — festas: na semana, as festas do dia entram na mesma fileira de flyers (antes: linha com foto pequena
+  // em cima e flyers dos bares embaixo, dois formatos misturados).
+  const blocoBares = (lista: AgendaBar[], dia: string, festas: EventItem[] = []) => {
+    const aberto = diasAbertos.has(dia);
+    const comFlyerTodos = lista.filter(temFlyerAgenda);
+    const comFlyer = aberto ? comFlyerTodos : comFlyerTodos.slice(0, FLYERS_POR_DIA);
+    const sobraFlyer = comFlyerTodos.length - comFlyer.length;
+    const semFlyerTodos = lista.filter((a) => !temFlyerAgenda(a));
+    const semFlyer = aberto ? semFlyerTodos : semFlyerTodos.slice(0, 3);
+    const sobraLista = semFlyerTodos.length - semFlyer.length;
+    const abrirDia = () => setDiasAbertos((x) => new Set(x).add(dia));
+    return (
+      <>
+        {(comFlyer.length > 0 || festas.length > 0) && (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingRight: 16 }} style={{ marginTop: 4, marginBottom: 12, marginRight: -16 }}>
+            {festas.map((ev) => <CartaoDestaque key={`fe-${ev.id}`} it={itemDaFesta(ev)} />)}
+            {comFlyer.map((a) => (
+              <View key={`fa-${a.id}-${dia}`} style={{ width: 124 }}>
+                <CartaoDestaque it={{
+                  chave: `fa-${a.id}-${dia}`, foto: a.foto_url, titulo: a.titulo === 'Programação do dia' ? a.locais?.nome || a.titulo : a.titulo,
+                  casa: a.locais?.nome || '', festaId: null, inicio: null, plano: false, vip: false, quandoTxt: quandoAgenda(a, dia), encaixe: 'cover',
+                  abrir: () => router.push(`/business/${a.local_id}` as any),
+                }} />
+                <EuVouCompacto
+                  estreito
+                  alvo={{ agenda: a.id, data: dia }}
+                  contagem={euVou[`a:${a.id}:${dia}`]}
+                  aoMudar={(c) => setEuVou((x) => ({ ...x, [`a:${a.id}:${dia}`]: c }))}
+                />
+              </View>
+            ))}
+            {sobraFlyer > 0 && (
+              <TouchableOpacity style={styles.flyerMais} onPress={abrirDia} accessibilityRole="button" accessibilityLabel={`Ver mais ${sobraFlyer} programações nos bares`}>
+                <Text style={styles.flyerMaisNum}>+{sobraFlyer}</Text>
+                <Text style={styles.flyerMaisTxt}>Ver todos</Text>
+              </TouchableOpacity>
+            )}
+          </ScrollView>
+        )}
+        {semFlyer.length > 0 && <View style={styles.barBloco}>{semFlyer.map((a, i) => renderAgendaBar(a, dia, i === semFlyer.length - 1))}</View>}
+        {sobraLista > 0 && (
+          <TouchableOpacity onPress={abrirDia} style={styles.nosBaresMais} accessibilityRole="button">
+            <Text style={styles.nosBaresMaisTxt}>Ver mais {sobraLista} nos bares</Text>
+          </TouchableOpacity>
+        )}
+      </>
+    );
+  };
+  const cabecalhoBares = (titulo: string) => (
+    <>
+      <View style={styles.baresCab}>
+        <Text style={styles.listaTitulo}>{titulo}</Text>
+        <Text style={styles.baresEtiqueta}>AGENDA DO BAR</Text>
+      </View>
+    </>
   );
 
   const renderCartaz = (c: AgendaBar) => (
     <TouchableOpacity key={c.id} style={styles.cartazCard} onPress={() => setCartazAberto(c)} activeOpacity={0.9}>
-      {!!c.foto_url && <Image source={{ uri: c.foto_url }} style={styles.cartazImg} resizeMode="cover" />}
+      {!!c.foto_url && <Image source={{ uri: c.foto_url }} style={styles.cartazImg} resizeMode="contain" />}
       <View style={{ padding: 12 }}>
         <View style={styles.eventHeaderRow}>
           <Text style={styles.eventDate}>PROGRAMAÇÃO DA SEMANA</Text>
@@ -912,6 +1040,19 @@ export default function EventsScreen() {
         <Text style={styles.agendaLink}>Toque para ver a programação completa</Text>
       </View>
     </TouchableOpacity>
+  );
+
+  // 02/12/2026 — cartaz da semana no tamanho de um flyer de festa (mesmo cartão do "Em destaque"), lado a lado.
+  // Tocar abre o cartaz inteiro.
+  const renderCartazes = (lista: AgendaBar[]) => lista.length === 0 ? null : (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingRight: 16 }} style={{ marginTop: 6, marginBottom: 10, marginRight: -16 }}>
+      {lista.map((c) => (
+        <CartaoDestaque key={`cz-${c.id}`} it={{
+          chave: `cz-${c.id}`, foto: c.foto_url || null, titulo: c.locais?.nome || 'Bar', casa: c.locais ? c.locais.bairro || c.locais.cidade || '' : '',
+          festaId: null, inicio: null, plano: false, vip: false, quandoTxt: 'AGENDA DA SEMANA', encaixe: 'contain', abrir: () => setCartazAberto(c),
+        }} />
+      ))}
+    </ScrollView>
   );
 
   const renderSemana = () => {
@@ -928,12 +1069,12 @@ export default function EventsScreen() {
     }
     return (
       <>
-        {cartazesSemana.map(renderCartaz)}
+        {renderCartazes(cartazesSemana)}
         {blocosSemana.map((b) => (
           <View key={chaveDia(b.d)} style={{ marginBottom: 6 }}>
             <Text style={styles.diaSemanaTitulo}>{rotuloDiaSemana(b.d, b.i)}</Text>
-            {b.evs.map(renderEventCard)}
-            {b.ag.map((a) => renderAgendaBar(a, chaveDia(b.d)))}
+            {/* 03/12/2026 (Andrea: "confuso") — festas e agenda dos bares do dia numa fileira só de flyers, no mesmo formato */}
+            {blocoBares(b.ag, chaveDia(b.d), b.evs)}
           </View>
         ))}
       </>
@@ -947,7 +1088,7 @@ export default function EventsScreen() {
   // dentro de cada grupo a fila anda a cada 10 min — quem abre o carrossel reveza.
   // Cartão menor: 3 por tela e um pedaço do 4º (mostra que dá para arrastar).
   const larguraCard = Math.floor((Math.min(larguraTela, 600) - 32 - 20) / 3.2);
-  type ItemFaixa = { chave: string; foto: string | null; titulo: string; casa: string; festaId: string | null; inicio: string | null; plano: boolean; vip: boolean; hoje?: boolean; entrada?: number | null; publico?: string | null; acao?: { selo: string; ate: string; cor: string | null; logo: string | null }; abrir: () => void };
+  type ItemFaixa = { quandoTxt?: string; encaixe?: 'cover' | 'contain'; chave: string; foto: string | null; titulo: string; casa: string; festaId: string | null; inicio: string | null; plano: boolean; vip: boolean; hoje?: boolean; entrada?: number | null; publico?: string | null; acao?: { selo: string; ate: string; cor: string | null; logo: string | null }; abrir: () => void };
   const itemDaFesta = (ev: EventItem): ItemFaixa => ({
     chave: ev.id, foto: ev.foto_capa_url, titulo: ev.titulo, casa: ev.locais?.nome || '', festaId: ev.id, inicio: ev.data_inicio,
     plano: (ev.destaque_secoes || []).includes('plano_festa'), vip: !!ev.listaVipAtiva, hoje: ev.dateTag === 'hoje', entrada: ev.entrada_centavos ?? null,
@@ -956,7 +1097,6 @@ export default function EventsScreen() {
     abrir: () => router.push(`/evento/${ev.id}` as any),
   });
   const itemDaAgenda = (d: DestaqueAgenda): ItemFaixa => ({ chave: `ag-${d.id}`, foto: d.foto_url, titulo: d.titulo, casa: 'Agenda do bar', festaId: null, inicio: null, plano: true, vip: false, abrir: () => router.push(`/business/${d.local_id}` as any) });
-  const acoesMarca = useMarcasAtivas();
   const ddmm = (iso: string) => { const d = new Date(`${iso.slice(0, 10)}T12:00:00`); return `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}`; };
   const itensAcao: ItemFaixa[] = selectedSub || subDesligadas.has('__festas') ? [] : acoesMarca.map((a) => ({
     chave: `acao-${a.id}`, foto: a.moldura_url || null, titulo: a.brinde || a.chamada || a.nome, casa: '', festaId: null, inicio: null, plano: true, vip: false,
@@ -966,11 +1106,12 @@ export default function EventsScreen() {
   const girar = <T,>(lista: T[]) => (lista.length < 2 ? lista : lista.map((_, k) => lista[(((slotFestas * 3) % lista.length) + k) % lista.length]));
   const ehHoje = (ev: EventItem) => ev.dateTag === 'hoje';
   // 0 = do plano (Fundador/Premium) · 1 = Intermediário Festas · 2 = avulsa
-  const grupoDe = (ev: EventItem) => (!(ev.destaque_secoes || []).includes('plano_festa') ? 2 : ev.locais?.plano_comercial === 'intermediario' ? 1 : 0);
+  const grupoDe = (ev: EventItem) => (!(ev.destaque_secoes || []).includes('plano_festa') ? 2 : ev.locais?.plano_comercial === 'intermediario' ? 1 : ev.locais?.categoria && ev.locais.categoria !== 'eventos' ? 3 : 0);
   const destaquesHoje: ItemFaixa[] = subDesligadas.has('__festas') ? [] : [
     ...girar(festasPaginadas.filter((ev) => ehHoje(ev) && grupoDe(ev) === 0).map(itemDaFesta)),
     ...girar(festasPaginadas.filter((ev) => ehHoje(ev) && grupoDe(ev) === 1).map(itemDaFesta)),
     ...girar(festasPaginadas.filter((ev) => ehHoje(ev) && grupoDe(ev) === 2).map(itemDaFesta)),
+    ...girar(festasPaginadas.filter((ev) => ehHoje(ev) && grupoDe(ev) === 3).map(itemDaFesta)),
   ];
   // Próximas: tudo que é destaque e ainda não é hoje. A do plano fica aqui da ativação até o dia (mesmo se faltar mais de 7 dias);
   // no dia, passa para "Em destaque hoje". A avulsa entra aqui na véspera.
@@ -980,79 +1121,107 @@ export default function EventsScreen() {
     ...girar(festasPaginadas.filter((ev) => daSemana(ev) && grupoDe(ev) === 0).map(itemDaFesta)).sort(porDia),
     ...girar(festasPaginadas.filter((ev) => daSemana(ev) && grupoDe(ev) === 1).map(itemDaFesta)).sort(porDia),
     ...girar(festasPaginadas.filter((ev) => daSemana(ev) && grupoDe(ev) === 2).map(itemDaFesta)).sort(porDia),
+    ...girar(festasPaginadas.filter((ev) => daSemana(ev) && grupoDe(ev) === 3).map(itemDaFesta)).sort(porDia),
   ];
   const DIAS_CURTOS = ['DOM', 'SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB'];
-  const CartaoDestaque = ({ it, comDia }: { it: ItemFaixa; comDia: boolean }) => {
+  // dez/2026 (B3) — "Em destaque": cartões grandes com o flyer; embaixo, data, nome, casa e a forma de entrar.
+  const CartaoDestaque = ({ it }: { it: ItemFaixa }) => {
     const d = it.inicio ? new Date(it.inicio) : null;
     const preco = it.festaId ? textoPreco({ id: it.festaId, entrada_centavos: it.entrada ?? null }) : null;
     const hoje = !!it.hoje || (!!d && chaveDia(d) === chaveDia(new Date()));
+    const quando = it.quandoTxt
+      ? it.quandoTxt
+      : it.acao
+      ? it.acao.ate.toUpperCase()
+      : d ? `${hoje ? 'HOJE' : `${DIAS_CURTOS[d.getDay()]} ${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}`} · ${d.getHours()}h${d.getMinutes() ? pad2(d.getMinutes()) : ''}` : 'PROGRAMAÇÃO';
+    const entrar = it.acao || it.quandoTxt ? null : it.vip ? `Lista VIP${it.entrada === 0 ? ' grátis' : ''}` : preco || (it.festaId ? null : 'Agenda do bar');
+    const casa = it.casa && it.casa.trim().toLowerCase() !== it.titulo.trim().toLowerCase() && it.casa !== 'Agenda do bar' ? it.casa : null;
+    const linha = [casa, entrar].filter(Boolean).join(' · ');
     return (
-      <TouchableOpacity activeOpacity={0.9} style={{ width: larguraCard }} onPress={it.abrir} accessibilityRole="button" accessibilityLabel={it.titulo}>
-        <View style={[styles.festaPagaCard, { width: larguraCard, height: Math.round(larguraCard * 1.33) }]}>
+      <TouchableOpacity activeOpacity={0.9} style={styles.destCartao} onPress={it.abrir} accessibilityRole="button" accessibilityLabel={[it.titulo, quando, linha, it.acao?.selo].filter(Boolean).join('. ')}>
+        {/* 01/12/2026 — flyer 4:5 menor e o texto EMBAIXO (antes ficava por cima do flyer e cobria a arte). */}
+        <View style={styles.destGrande}>
           {it.foto ? (
-            <Image source={{ uri: it.foto }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+            <Image source={{ uri: it.foto }} style={[StyleSheet.absoluteFill, it.encaixe === 'contain' && { backgroundColor: '#0B0B0E' }]} resizeMode={it.encaixe || 'cover'} />
+          ) : it.acao ? (
+            <View style={[StyleSheet.absoluteFill, { backgroundColor: it.acao.cor || '#B0153F', alignItems: 'center', justifyContent: 'center', padding: 16 }]}>
+              {it.acao.logo ? <Image source={{ uri: it.acao.logo }} style={{ width: '60%', height: 60 }} resizeMode="contain" /> : <Feather name="gift" size={28} color="rgba(255,255,255,0.8)" />}
+            </View>
           ) : (
-            <View style={styles.festaSemFlier}>
-              <Feather name={it.festaId ? 'music' : 'calendar'} size={20} color="rgba(255,255,255,0.5)" />
-              <Text style={styles.festaSemFlierTxt} numberOfLines={3}>{it.titulo}</Text>
-            </View>
+            <View style={[StyleSheet.absoluteFill, styles.destSemFlyer]}><Feather name={it.festaId ? 'music' : 'calendar'} size={28} color="rgba(255,255,255,0.45)" /></View>
           )}
-          {!it.foto && it.acao && (
-            <View style={[StyleSheet.absoluteFill, { backgroundColor: it.acao.cor || '#B0153F', alignItems: 'center', justifyContent: 'center', padding: 10 }]}>
-              {it.acao.logo ? <Image source={{ uri: it.acao.logo }} style={{ width: '60%', height: 60 }} resizeMode="contain" /> : <Feather name="gift" size={24} color="rgba(255,255,255,0.8)" />}
-              <Text style={[styles.festaSemFlierTxt, { fontSize: 12, marginTop: 8 }]} numberOfLines={3}>{it.titulo}</Text>
-            </View>
-          )}
-          {it.acao ? (
-            <View style={[styles.diaSelo, { backgroundColor: '#E1306C' }]}><Text style={styles.diaSeloTxt} numberOfLines={1}>{it.acao.selo}</Text></View>
-          ) : comDia && d ? (
-            <View style={[styles.diaSelo, hoje && { backgroundColor: '#E1306C' }]}><Text style={styles.diaSeloTxt}>{hoje ? 'HOJE' : `${DIAS_CURTOS[d.getDay()]} ${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}`}</Text></View>
-          ) : null}
-          {it.vip && <View style={styles.vipSelo}><Text style={styles.vipSeloTxt}>LISTA VIP</Text></View>}
+          {it.acao && <View style={styles.destSelo}><Text style={styles.destSeloTxt} numberOfLines={1}>{it.acao.selo}</Text></View>}
         </View>
-        <Text style={styles.destHora} numberOfLines={1}>{it.acao ? it.acao.ate : d ? `${hoje ? 'Hoje · ' : ''}${d.getHours()}h${d.getMinutes() ? pad2(d.getMinutes()) : ''}` : 'Programação'}{preco ? ` · ${preco}` : ''}</Text>
-        <Text style={styles.destTitulo} numberOfLines={2}>{it.titulo}</Text>
-        {/* 18/11: nome da casa em até 2 linhas; some quando é igual ao título (ex.: MEU GAROTO / MEU GAROTO). */}
-        {!!it.casa && it.casa.trim().toLowerCase() !== it.titulo.trim().toLowerCase() && <Text style={styles.destCasa} numberOfLines={2}>{it.casa}</Text>}
-        {!!it.publico && <Text style={[styles.destCasa, { opacity: 0.75 }]} numberOfLines={1}>{it.publico}</Text>}
+        <Text style={styles.destQuando} numberOfLines={1}>{quando}</Text>
+        <Text style={styles.destNome} numberOfLines={2}>{tituloBonito(it.titulo)}</Text>
+        {!!linha && <Text style={styles.destLinha} numberOfLines={1}>{linha}</Text>}
       </TouchableOpacity>
     );
   };
-  const Carrossel = ({ titulo, itens, comDia }: { titulo: string; itens: ItemFaixa[]; comDia: boolean }) => (
+  const Carrossel = ({ titulo, itens }: { titulo: string; itens: ItemFaixa[]; comDia?: boolean }) => (
     itens.length === 0 ? null : (
-      <View style={{ marginTop: 16 }}>
+      <View style={{ marginTop: 18 }}>
         <View style={styles.destCab}>
-          <Text style={[styles.festasPagasTitulo, { marginBottom: 0 }]}>{titulo}</Text>
+          <Text style={styles.listaTitulo}>{titulo}</Text>
           <Text style={styles.destQtd}>{itens.length}</Text>
         </View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingRight: 16 }} style={{ marginTop: 10, marginRight: -16 }}>
-          {itens.map((it) => <CartaoDestaque key={it.chave} it={it} comDia={comDia} />)}
+          {itens.map((it) => <CartaoDestaque key={it.chave} it={it} />)}
         </ScrollView>
       </View>
     )
   );
   // A agenda abaixo mostra todas as festas do dia (destacadas também), com mais informação.
-  const eventosDaLista = filteredEvents;
+  // 02/12/2026: a lista não repete as festas que já estão no "Em destaque"
+  const idsNoDestaque = new Set(modoTipo || soAgenda ? [] : [...itensAcao, ...destaquesHoje, ...destaquesSemana].map((i) => i.festaId).filter(Boolean) as string[]);
+  const eventosDaLista = soAgenda ? [] : filteredEvents.filter((ev) => !idsNoDestaque.has(ev.id));
 
   const faixaPagas = (
     <>
       {/* Um carrossel só: ações de marca na frente (fora do rodízio), depois hoje, depois os próximos dias.
-          Festas e agendas dos bares destacadas pelo plano (Fundador/Premium) e as avulsas, com o dia em cima do flyer. */}
-      <Carrossel titulo="Em destaque nessa semana" itens={[...itensAcao, ...destaquesHoje, ...destaquesSemana]} comDia />
+          Festas e agendas dos bares destacadas pelo plano (Fundador/Premium) e as avulsas. */}
+      <Carrossel titulo="Em destaque" itens={[...itensAcao, ...destaquesHoje, ...destaquesSemana]} comDia />
     </>
   );
   return (
     <View style={styles.container}>
-      <TopoApp />
+      {/* 01/12/2026 — aba Eventos com o cabeçalho único das abas (logo igual à Home) + título e cidade.
+          A página do tipo (/eventos/[tipo]) é tela interna: voltar + cidade. */}
+      {modoTipo ? (
+        <TopoApp comCidade />
+      ) : (
+        /* 02/12/2026 — mesmo topo das categorias: voltar + busca na mesma linha */
+        <View style={[styles.topoBusca, { paddingTop: insets.top + 6 }]}>
+          <TouchableOpacity
+            style={styles.topoVoltar}
+            onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)' as any))}
+            accessibilityRole="button"
+            accessibilityLabel="Voltar"
+          >
+            <Feather name="chevron-left" size={24} color={COLORS.textPrimary} />
+          </TouchableOpacity>
+          <View style={styles.topoCampo}>
+            <Feather name="search" size={18} color="#B8B0C8" />
+            <TextInput
+              style={styles.searchInput}
+              placeholder={agendaParam === '1' ? 'Buscar na agenda dos bares' : `Buscar eventos em ${cidadeAtual.cidade || 'sua cidade'}`}
+              placeholderTextColor="#B8B0C8"
+              value={busca}
+              onChangeText={setBusca}
+              returnKeyType="search"
+            />
+          </View>
+        </View>
+      )}
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-
-        {/* BUSCA — pílula igual à da Home */}
+        {/* BUSCA — pílula igual à da Home (só na página do tipo; na aba, a busca fica no topo ao lado do voltar) */}
+        {modoTipo && (
         <View style={styles.searchContainer}>
           <Feather name="search" size={20} color={COLORS.textPrimary} />
           <TextInput
             style={styles.searchInput}
-            placeholder={`Buscar em ${modoTipo ? (defsFestas.find((d) => d.chave === selectedSub)?.rotulo || 'Eventos') : 'Eventos'}...`}
+            placeholder={modoTipo ? `Buscar em ${defsFestas.find((d) => d.chave === selectedSub)?.rotulo || 'Eventos'}...` : `Buscar eventos em ${cidadeAtual.cidade || 'sua cidade'}...`}
             placeholderTextColor={COLORS.textSecondary}
             value={busca}
             onChangeText={setBusca}
@@ -1066,6 +1235,7 @@ export default function EventsScreen() {
             />
           )}
         </View>
+        )}
 
         {/* QUANDO + FILTROS (só dentro do tipo, como na Dicas Trip): Hoje / Essa semana / calendário / Filtros numa linha só */}
         {modoTipo && (
@@ -1102,13 +1272,31 @@ export default function EventsScreen() {
             <TouchableOpacity activeOpacity={1} style={styles.filtrarSheet}>
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
                 <Text style={styles.filtrarTitulo}>Mais filtros</Text>
-                {totalFiltros > 0 && (
-                  <TouchableOpacity onPress={() => { setSelectedBairro(null); setSelectedTipo(null); setSelectedMusic(null); setSelectedPublic(null); }} accessibilityRole="button">
+                {(totalFiltros > 0 || !!selectedEntrada || !!pertoSel || soProve) && (
+                  <TouchableOpacity onPress={() => { setSelectedBairro(null); setSelectedTipo(null); setSelectedMusic(null); setSelectedPublic(null); setSelectedEntrada(null); setPertoSel(undefined); setSoProve(false); }} accessibilityRole="button">
                     <Text style={styles.filtrarLimpar}>Limpar</Text>
                   </TouchableOpacity>
                 )}
               </View>
               <ScrollView style={{ maxHeight: 420 }} showsVerticalScrollIndicator={false}>
+                <Text style={styles.filtrarSecao}>Entrada</Text>
+                <View style={styles.filtrarChips}>
+                  {Object.keys(ENTRADA).map((k) => (
+                    <TouchableOpacity key={k} style={[styles.chip, selectedEntrada === ENTRADA[k] && styles.chipAtivo]} onPress={() => setSelectedEntrada((a) => (a === ENTRADA[k] ? null : ENTRADA[k]))}>
+                      <Text style={[styles.chipTxt, selectedEntrada === ENTRADA[k] && { color: '#FFF' }]}>{k}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+                {!modoTipo && (<>
+                  <Text style={styles.filtrarSecao}>Distância</Text>
+                  <View style={styles.filtrarChips}>
+                    {Object.keys(RAIOS_KM).map((k) => (
+                      <TouchableOpacity key={k} style={[styles.chip, pertoSel === k && styles.chipAtivo]} onPress={() => setPertoSel((a) => (a === k ? undefined : k))}>
+                        <Text style={[styles.chipTxt, pertoSel === k && { color: '#FFF' }]}>{k}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                </>)}
                 <Text style={styles.filtrarSecao}>Para quem</Text>
                 <View style={styles.filtrarChips}>
                   {PUBLICO_FESTA_CADASTRO.map((p) => (
@@ -1157,29 +1345,7 @@ export default function EventsScreen() {
         </Modal>
 
         {/* VITRINE (mesma lógica das categorias): patrocinador master, banner Premium rotativo, subcategorias em ícones e até 6 ofertas. */}
-        {!modoTipo && (
-          <View style={{ marginBottom: 6 }}>
-            <FiltrosPilulas
-              compacto
-              filtros={[
-                { id: 'quando', label: 'Quando', icone: 'calendar', opcoes: Object.keys(QUANDO), valor: Object.keys(QUANDO).find((k) => QUANDO[k] === dateFilter) },
-                { id: 'publico', label: 'Público', titulo: 'Predominância de público', icone: 'users', opcoes: PUBLICO_FESTA_CADASTRO.map((p) => p.rotulo), valor: PUBLICO_FESTA_CADASTRO.find((p) => p.slug === selectedPublic)?.rotulo },
-                { id: 'estilo', label: 'Estilo musical', curto: 'Estilo', icone: 'music', opcoes: (opcoesFiltrar.estilos as string[]).slice(0, 14).map(rotuloTag), valor: selectedMusic ? rotuloTag(selectedMusic) : undefined },
-                { id: 'entrada', label: 'Entrada', icone: 'tag', opcoes: Object.keys(ENTRADA), valor: Object.keys(ENTRADA).find((k) => ENTRADA[k] === selectedEntrada) },
-                { id: 'perto', label: 'Perto de mim', curto: 'Perto', icone: 'navigation', opcoes: Object.keys(RAIOS_KM), valor: pertoSel },
-              ]}
-              onSelecionar={(id, v) => {
-                if (id === 'perto') setPertoSel(v);
-                else if (id === 'quando') setDateFilter((v && QUANDO[v]) || 'hoje');
-                else if (id === 'estilo') setSelectedMusic((opcoesFiltrar.estilos as string[]).find((t) => rotuloTag(t) === v) ?? null);
-                else if (id === 'entrada') setSelectedEntrada((v && ENTRADA[v]) || null);
-                else setSelectedPublic(PUBLICO_FESTA_CADASTRO.find((p) => p.rotulo === v)?.slug ?? null);
-              }}
-              onLimpar={() => { setPertoSel(undefined); setSelectedPublic(null); setSelectedMusic(null); setSelectedEntrada(null); setDateFilter('hoje'); }}
-            />
-            {carregandoLocal && maxDistancia !== 999 && <ActivityIndicator size="small" color={COLORS.pink} style={{ marginTop: 6 }} />}
-          </View>
-        )}
+        {/* Filtros em pílulas: Perto de mim · Prove grátis · Grátis/Lista VIP · estilos · Filtros (público, formato, bairro…) */}
         {modoTipo && (
           <View style={{ paddingHorizontal: 16 }}>
             {/* Vitrine da subcategoria (Festas › Drag shows…): patrocinador e banners próprios; sem eles, os de Festas. */}
@@ -1201,7 +1367,61 @@ export default function EventsScreen() {
             {faixaPagas}
           </View>
         )}
-        {!modoTipo && !busca.trim() && (
+        {/* 02/12/2026 — filtros no MESMO componente das categorias: cada pílula abre a sua lista (sem a folha "Mais filtros",
+            sem pílulas repetidas). Ordem (igual às categorias): busca → filtros → banner → destaque → Hoje/Amanhã/Semana → lista. */}
+        {!modoTipo && (() => {
+          const rotEntrada = Object.keys(ENTRADA).find((k) => ENTRADA[k] === selectedEntrada);
+          const publicos = PUBLICO_FESTA_CADASTRO.filter((p) => p.slug !== 'para_todes');
+          const defs: FiltroDef[] = [
+            ...(agendaParam === '1' ? [] : [{ id: 'tipo', label: 'Tipo de evento', curto: 'Tipo', icone: 'star', opcoes: [...gruposSub.map((g) => (defsFestas || []).find((d) => d.chave === g.chave)?.rotulo || g.rotulo), 'Agenda dos bares'], valor: soAgenda ? 'Agenda dos bares' : selectedSub ? (defsFestas || []).find((d) => d.chave === selectedSub)?.rotulo || undefined : undefined } as FiltroDef]),
+            { id: 'perto', label: 'Perto de mim', curto: 'Perto', icone: 'navigation', opcoes: Object.keys(RAIOS_KM), valor: pertoSel },
+            { id: 'entrada', label: 'Entrada', icone: 'tag', opcoes: [...Object.keys(ENTRADA), ...(acoesMarca.length > 0 ? ['Prove grátis'] : [])], valor: soProve ? 'Prove grátis' : rotEntrada },
+            { id: 'publico', label: 'Para quem', curto: 'Público', icone: 'users', opcoes: publicos.map((p) => p.rotulo), valor: publicos.find((p) => p.slug === selectedPublic)?.rotulo },
+            { id: 'estilo', label: 'Estilo musical', curto: 'Estilo', icone: 'music', opcoes: opcoesFiltrar.estilos.map((t) => rotuloTag(t)), valor: selectedMusic ? rotuloTag(selectedMusic) : undefined },
+            { id: 'bairro', label: 'Bairro', icone: 'home', opcoes: opcoesFiltrar.bairros, valor: selectedBairro || undefined },
+          ];
+          const escolher = (id: string, v?: string) => {
+            if (id === 'tipo' && v === 'Agenda dos bares') { setSelectedSub(null); setSoAgenda(true); setVerTodaAgenda(true); return; }
+            if (id === 'tipo') setSoAgenda(false);
+            if (id === 'tipo') setSelectedSub(v ? (gruposSub.find((g) => ((defsFestas || []).find((d) => d.chave === g.chave)?.rotulo || g.rotulo) === v)?.chave ?? null) : null);
+            if (id === 'perto') setPertoSel(v);
+            if (id === 'entrada') { setSoProve(v === 'Prove grátis'); setSelectedEntrada(v && v !== 'Prove grátis' ? ENTRADA[v] : null); }
+            if (id === 'publico') setSelectedPublic(publicos.find((p) => p.rotulo === v)?.slug || null);
+            if (id === 'estilo') setSelectedMusic(opcoesFiltrar.estilos.find((t) => rotuloTag(t) === v) || null);
+            if (id === 'bairro') setSelectedBairro(v || null);
+          };
+          return (
+            <View style={{ marginTop: 4, marginBottom: 14 }}>
+              <FiltrosPilulas
+                filtros={defs}
+                onSelecionar={escolher}
+                onLimpar={() => { setSoAgenda(agendaParam === '1'); setSelectedSub(null); setPertoSel(undefined); setSoProve(false); setSelectedEntrada(null); setSelectedPublic(null); setSelectedMusic(null); setSelectedBairro(null); }}
+                compacto
+              />
+              {carregandoLocal && maxDistancia !== 999 && <ActivityIndicator size="small" color={COLORS.pink} style={{ marginTop: 6 }} />}
+            </View>
+          );
+        })()}
+        {!modoTipo && !busca.trim() && soAgenda && (
+          <View style={{ paddingHorizontal: 16 }}>
+            {/* Agenda dos bares: patrocínio e banners de Bares & Vida Noturna (página "agenda-bares", que herda de "bares"
+                até ganhar configuração própria no /admin). Nada de Festas aqui. */}
+            <VitrineCategoria
+              key="agenda-bares"
+              slug="agenda-bares"
+              slugPai="bares"
+              titulo="Agenda dos bares"
+              categoriaReal={['lugares']}
+              semOfertas
+              locais={locaisBares}
+              locaisPai={locaisBares}
+              telaBanners="cat:agenda-bares"
+              telaPai="cat:bares"
+              tituloLista={null}
+            />
+          </View>
+        )}
+        {!modoTipo && !busca.trim() && !soAgenda && (
           <View style={{ paddingHorizontal: 16 }}>
             <VitrineCategoria
               slug="festas"
@@ -1210,41 +1430,75 @@ export default function EventsScreen() {
               semOfertas
               locais={locaisVitrine}
               tituloLista={null}
-              aposOfertas={
+              aposPatrocinio={
                 <View>
                   {/* Rodada 142 — ícones de subcategoria mantidos (mesmo layout das outras categorias, pedido da Andrea). */}
-                  {gruposSub.length > 0 && (
-                    <SubcategoriaBanners
-                      grupos={gruposSub}
-                      defs={defsFestas}
-                      estado={estadoSub}
-                      selecionada={null}
-                      compacto
-                      cor={CATEGORIAS.festas.color}
-                      onAbrir={(chave) => router.push({ pathname: '/eventos/[tipo]' as any, params: { tipo: chave } })}
-                    />
-                  )}
-                  {faixaPagas}
+                  {/* 02/12/2026 — sem bolinhas em Eventos: a tela é Festas e, abaixo, Agenda dos bares. O tipo (Festas, Drag shows…) virou filtro. */}
                 </View>
               }
             />
           </View>
         )}
+        {!modoTipo && !soAgenda && <View style={{ paddingHorizontal: 16 }}>{faixaPagas}</View>}
+        {/* 03/12/2026 (Andrea: "melhorar esse hoje, amanhã") — 3 cartões com o dia e quantas programações tem em cada um
+            (festas + agenda dos bares), selecionado em rosa. Antes: controle cinza sem data nem número. */}
+        {!modoTipo && (() => {
+          const hojeD = new Date();
+          const amanhaD = new Date(hojeD.getFullYear(), hojeD.getMonth(), hojeD.getDate() + 1);
+          const SEM = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+          const doDia = (d: Date) => (soAgenda ? 0 : filteredEvents.filter((ev) => diaDoEvento(ev) === chaveDia(d)).length) + agendaDoDia(d).length;
+          const opcoes: [FiltroData, string, string, number][] = [
+            ['hoje', 'Hoje', `${SEM[hojeD.getDay()]} ${pad2(hojeD.getDate())}`, doDia(hojeD) + cartazesSemana.length],
+            ['amanha', 'Amanhã', `${SEM[amanhaD.getDay()]} ${pad2(amanhaD.getDate())}`, doDia(amanhaD)],
+            ['semana', 'Semana', 'até domingo', totalSemana],
+          ];
+          return (
+            <View style={styles.dias} accessibilityRole="tablist">
+              {opcoes.map(([k, rotulo, sub, n]) => {
+                const on = dateFilter === k;
+                return (
+                  <TouchableOpacity
+                    key={k}
+                    style={[styles.diaBtn, on && styles.diaBtnOn]}
+                    onPress={() => { setDateFilter(k); setVerTodaAgenda(false); }}
+                    activeOpacity={0.85}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: on }}
+                    accessibilityLabel={`${rotulo}, ${sub}, ${n} ${n === 1 ? 'programação' : 'programações'}`}
+                  >
+                    <View style={styles.diaTopo}>
+                      <Text style={[styles.diaTxt, on && styles.diaTxtOn]}>{rotulo}</Text>
+                      {n > 0 && <View style={[styles.diaNum, on && styles.diaNumOn]}><Text style={[styles.diaNumTxt, on && { color: '#FFF' }]}>{n}</Text></View>}
+                    </View>
+                    <Text style={[styles.diaSub, on && { color: '#FFD3E8' }]}>{sub}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          );
+        })()}
+
 
         {/* LISTA DE EVENTOS */}
         <View style={styles.listArea}>
+          {(modoTipo || soAgenda || dateFilter === 'semana' || eventosDaLista.length > 0) && (
           <View style={styles.listHeaderRow}>
             {!modoTipo && (
               <Text style={styles.sectionTitle}>
-                {dateFilter === 'hoje' ? 'Agenda de hoje' : dateFilter === 'semana' ? 'Agenda · próximos 7 dias' : (CALENDAR_DATES.find((d) => d.id === dateFilter)?.label) || 'Agenda'}
+                {soAgenda ? (dateFilter === 'amanha' ? 'Nos bares amanhã' : dateFilter === 'semana' ? 'Nos bares na semana' : 'Nos bares hoje') : dateFilter === 'hoje' ? 'Festas hoje' : dateFilter === 'amanha' ? 'Festas amanhã' : dateFilter === 'semana' ? 'Essa semana' : (CALENDAR_DATES.find((d) => d.id === dateFilter)?.label) || 'Agenda'}
               </Text>
             )}
             <Text style={styles.eventCount}>
               {dateFilter === 'semana'
                 ? `${totalSemana} ${totalSemana === 1 ? 'programação' : 'programações'}`
-                : `${eventosDaLista.length + agendaDaLista.length} ${eventosDaLista.length + agendaDaLista.length === 1 ? 'programação' : 'programações'}`}
+                : modoTipo
+                  ? `${eventosDaLista.length + agendaDaLista.length} ${eventosDaLista.length + agendaDaLista.length === 1 ? 'programação' : 'programações'}`
+                  : soAgenda
+                    ? String(agendaDaLista.length + cartazesDoDia.length)
+                    : String(eventosDaLista.length)}
             </Text>
           </View>
+          )}
 
           {loadingEvents ? (
             <View style={styles.emptyBox}>
@@ -1252,11 +1506,16 @@ export default function EventsScreen() {
             </View>
           ) : dateFilter === 'semana' ? (
             renderSemana()
-          ) : eventosDaLista.length === 0 && agendaDaLista.length === 0 ? (
+          ) : eventosDaLista.length === 0 && agendaDaLista.length === 0 && cartazesDoDia.length === 0 && filteredEvents.length > 0 && !soAgenda ? (
+            // 02/12/2026: todas as festas do dia já estão no destaque — só uma linha discreta, sem cartão vazio
+            <Text style={[styles.semFestas, { marginTop: 4 }]}>As festas desse dia estão em destaque logo acima.</Text>
+          ) : eventosDaLista.length === 0 && agendaDaLista.length === 0 && cartazesDoDia.length === 0 ? (
             <View style={styles.emptyBox}>
               <Feather name="calendar" size={32} color={COLORS.textMuted} />
               <Text style={styles.emptyText}>
-                {filteredEvents.length > 0
+                {soAgenda
+                  ? `Nenhum bar subiu programação para ${dateFilter === 'amanha' ? 'amanhã' : 'hoje'} ainda. Veja "Essa semana".`
+                  : filteredEvents.length > 0
                   ? 'As festas desse dia estão em destaque logo acima.'
                   : 'Nenhum evento aprovado encontrado para esse filtro ainda. Novos eventos aparecem aqui assim que forem aprovados.'}
               </Text>
@@ -1264,7 +1523,26 @@ export default function EventsScreen() {
           ) : (
             <>
               {eventosDaLista.map(renderEventCard)}
-              {agendaDaLista.map((a) => renderAgendaBar(a, diaDaLista))}
+              {eventosDaLista.length === 0 && !soAgenda && filteredEvents.length === 0 && <Text style={styles.semFestas}>Nenhuma festa com esses filtros. Veja o que rola nos bares.</Text>}
+              {/* 23/11: agenda dos bares numa faixa própria, depois das festas, para não competir com quem paga. */}
+              {agendaDaLista.length > 0 && (
+                <>
+                  {!soAgenda && cabecalhoBares(dateFilter === 'amanha' ? 'Nos bares amanhã' : 'Nos bares hoje')}
+                  {blocoBares(verTodaAgenda ? agendaDaLista : agendaDaLista.slice(0, AGENDA_POR_VEZ), diaDaLista)}
+                  {agendaDaLista.length > AGENDA_POR_VEZ && (
+                    <TouchableOpacity onPress={() => setVerTodaAgenda((v) => !v)} style={styles.nosBaresMais} accessibilityRole="button">
+                      <Text style={styles.nosBaresMaisTxt}>{verTodaAgenda ? 'Mostrar menos' : `Ver toda a programação dos bares (${agendaDaLista.length})`}</Text>
+                    </TouchableOpacity>
+                  )}
+                </>
+              )}
+              {/* Cartaz da semana dos bares que não preencheram este dia */}
+              {cartazesDoDia.length > 0 && (
+                <>
+                  {agendaDaLista.length === 0 && !soAgenda && cabecalhoBares(dateFilter === 'amanha' ? 'Nos bares amanhã' : 'Nos bares hoje')}
+                  {renderCartazes(cartazesDoDia)}
+                </>
+              )}
             </>
           )}
         </View>
@@ -1281,24 +1559,26 @@ export default function EventsScreen() {
               )}
               <Text style={styles.eventTitle}>{cartazAberto?.locais?.nome}</Text>
               {!!cartazAberto?.descricao && <Text style={[styles.agendaDesc, { marginTop: 8 }]}>{cartazAberto.descricao}</Text>}
-              <View style={{ flexDirection: 'row', gap: 10, marginTop: 14 }}>
-                <TouchableOpacity
-                  style={styles.cartazBtn}
-                  onPress={() => {
-                    const id = cartazAberto?.local_id;
-                    setCartazAberto(null);
-                    if (id) router.push(`/business/${id}` as any);
-                  }}
-                >
-                  <Text style={styles.cartazBtnTxt}>Ver o local</Text>
-                </TouchableOpacity>
+              {/* 03/12/2026 — mesmo modelo do botão "Fazer check-in"; "Ver mais" e "Fechar" como texto embaixo */}
+              <BotaoPrincipal
+                style={{ marginTop: 14 }}
+                icone="map-pin"
+                titulo="Ver o local"
+                subtitulo="Endereço, cupons e a agenda da casa"
+                onPress={() => {
+                  const id = cartazAberto?.local_id;
+                  setCartazAberto(null);
+                  if (id) router.push(`/business/${id}` as any);
+                }}
+              />
+              <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 24, marginTop: 6 }}>
                 {!!cartazAberto?.link && (
-                  <TouchableOpacity style={styles.cartazBtn} onPress={() => Linking.openURL(urlSegura(cartazAberto.link!))}>
-                    <Text style={styles.cartazBtnTxt}>Ver mais</Text>
+                  <TouchableOpacity style={{ minHeight: 44, justifyContent: 'center' }} onPress={() => Linking.openURL(urlSegura(cartazAberto.link!))} accessibilityRole="link">
+                    <Text style={{ color: '#FF4FA3', fontSize: 15, fontWeight: '700' }}>Ver mais</Text>
                   </TouchableOpacity>
                 )}
-                <TouchableOpacity style={[styles.cartazBtn, { backgroundColor: COLORS.card }]} onPress={() => setCartazAberto(null)}>
-                  <Text style={[styles.cartazBtnTxt, { color: COLORS.textSecondary }]}>Fechar</Text>
+                <TouchableOpacity style={{ minHeight: 44, justifyContent: 'center' }} onPress={() => setCartazAberto(null)} accessibilityRole="button">
+                  <Text style={{ color: COLORS.textSecondary, fontSize: 15, fontWeight: '600' }}>Fechar</Text>
                 </TouchableOpacity>
               </View>
             </ScrollView>
@@ -1377,7 +1657,7 @@ export default function EventsScreen() {
 
             {selectedEventForList && (
               <View style={{ marginBottom: 16 }}>
-                <Text style={styles.listEventName}>{selectedEventForList.titulo}</Text>
+                <Text style={styles.listEventName}>{tituloBonito(selectedEventForList.titulo)}</Text>
                 <Text style={styles.listEventSub}>
                   {selectedEventForList.locais?.nome} •{' '}
                   {formatarDataEvento(selectedEventForList.data_inicio, selectedEventForList.dateTag)}
@@ -1475,7 +1755,73 @@ export default function EventsScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: COLORS.background },
+  // dez/2026 (B3) — topo, abas, pílulas, festas, bares e destaques no padrão do app do público
+  eventosTopo: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingBottom: 4 },
+  eventosTitulo: { color: '#FFFFFF', fontSize: 32, lineHeight: 38, fontWeight: '800' },
+  eventosLogo: { height: 34, width: Math.round((34 * 1400) / 611) },
+  // 02/12/2026 — abas de texto com sublinhado rosa (mais leve que o bloco rosa).
+  // 02/12/2026: controle segmentado no estilo iOS — trilho discreto, opção escolhida em superfície clara (sem rosa chapado)
+  dias: { flexDirection: 'row', gap: 8, marginHorizontal: 16, marginTop: 20, marginBottom: 6 },
+  diaBtn: { flex: 1, minHeight: 58, borderRadius: 16, paddingHorizontal: 12, paddingVertical: 9, backgroundColor: '#1C1530', borderWidth: 1, borderColor: 'transparent', justifyContent: 'center' },
+  diaBtnOn: { backgroundColor: '#E1306C2E', borderColor: '#E1306C99' },
+  diaTopo: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
+  diaTxt: { color: '#D9D3E6', fontSize: 15, fontWeight: '700' },
+  diaTxtOn: { color: '#FFFFFF', fontWeight: '800' },
+  diaNum: { minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 5, backgroundColor: 'rgba(255,255,255,0.08)', alignItems: 'center', justifyContent: 'center' },
+  diaNumOn: { backgroundColor: '#E1306C' },
+  diaNumTxt: { color: '#B8B0C8', fontSize: 11, fontWeight: '800' },
+  diaSub: { color: '#8E87A3', fontSize: 12, marginTop: 2 },
+  segmentado: { flexDirection: 'row', marginHorizontal: 16, marginTop: 20, marginBottom: 6, padding: 3, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.06)', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.08)' },
+  segBtn: { flex: 1, height: 32, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  segBtnOn: { backgroundColor: '#3A2F55', shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 4, shadowOffset: { width: 0, height: 1 }, elevation: 2 },
+  segTxt: { color: '#9A92AE', fontSize: 13, fontWeight: '600' },
+  segTxtOn: { color: '#FFFFFF', fontWeight: '700' },
+  pilulasLinha: { gap: 8, paddingHorizontal: 16 },
+  pilula: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 34, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1, borderColor: '#232230', backgroundColor: '#161520' },
+  pilulaOn: { backgroundColor: '#E1306C', borderColor: '#E1306C' },
+  pilulaTxt: { color: '#F5F5F7', fontSize: 12.5, fontWeight: '700' },
+  pilulaTxtOn: { color: '#FFFFFF' },
+  // 01/12/2026 — mesmo estilo dos outros títulos da tela (FESTAS HOJE, NOS BARES…).
+  listaTitulo: { ...TITULO_SECAO },
+  // 02/12/2026: cada festa num cartão com fundo, igual aos lugares das categorias (sem linha separadora)
+  festaLinha: { flexDirection: 'row', gap: 12, padding: 12, marginBottom: 10, backgroundColor: '#1C1530', borderRadius: 18 },
+  festaFlyer: { width: 64, height: 80, borderRadius: 12, backgroundColor: '#2E2545', overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  festaHora: { color: '#FF4FA3', fontSize: 12, fontWeight: '800' },
+  festaPreco: { color: '#FFFFFF', fontWeight: '700' },
+  festaGratis: { color: '#34D399', fontWeight: '800' },
+  festaPerfil: { color: '#B8B0C8', fontSize: 12.5, marginTop: 3 },
+  festaPublico: { color: '#F5C451', fontWeight: '600' },
+  festaNome: { color: '#FFFFFF', fontSize: 16, lineHeight: 20, fontWeight: '700', marginTop: 2 },
+  festaCasa: { color: '#B8B0C8', fontSize: 13, marginTop: 2 },
+  festaTags: { flexDirection: 'row', flexWrap: 'wrap', gap: 5, marginTop: 6 },
+  festaTag: { height: 22, paddingHorizontal: 8, borderRadius: 11, justifyContent: 'center' },
+  festaTagTxt: { fontSize: 11, fontWeight: '700' },
+  semFestas: { color: '#B8B0C8', fontSize: 13, marginVertical: 8 },
+  baresCab: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 26, marginBottom: 4 },
+  baresEtiqueta: { color: '#B8B0C8', fontSize: 11, fontWeight: '800', letterSpacing: 0.6 },
+  baresFrase: { color: '#B8B0C8', fontSize: 13, lineHeight: 18, marginBottom: 10 },
+  barBloco: {},
+  barLinha: { flexDirection: 'row', alignItems: 'center', paddingRight: 10, marginBottom: 10, backgroundColor: '#1C1530', borderRadius: 18 },
+  barSeparador: {},
+  barToque: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 14, paddingRight: 6, minHeight: 58, paddingVertical: 8 },
+  barHora: { width: 48, color: '#FF8AC4', fontSize: 14, fontWeight: '800' },
+  barAtracao: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
+  barCasa: { color: '#B8B0C8', fontSize: 12, marginTop: 2 },
+  barPublico: { color: '#F5C451', fontSize: 12, fontWeight: '600', marginTop: 2 },
+  barDestaque: { color: '#F5C451', fontSize: 11, fontWeight: '800', letterSpacing: 0.4 },
+  destCartao: { width: 124 },
+  flyerMais: { width: 90, height: 155, borderRadius: 14, backgroundColor: '#1C1530', borderWidth: 1, borderColor: '#2E2545', alignItems: 'center', justifyContent: 'center' },
+  flyerMaisNum: { color: '#FF4FA3', fontSize: 22, fontWeight: '900' },
+  flyerMaisTxt: { color: '#FFFFFF', fontSize: 12.5, fontWeight: '700', marginTop: 4 },
+  destGrande: { width: 124, height: 155, borderRadius: 14, overflow: 'hidden', backgroundColor: '#3B1C6B' },
+  destSemFlyer: { alignItems: 'center', justifyContent: 'center', backgroundColor: '#3B1C6B' },
+  destSelo: { position: 'absolute', top: 6, left: 6, maxWidth: 120, backgroundColor: '#FF4FA3', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 4 },
+  destSeloTxt: { color: '#1A0B14', fontSize: 11, fontWeight: '800' },
+  destRodape: { position: 'absolute', left: 0, right: 0, bottom: 0, padding: 14, backgroundColor: 'rgba(15,10,26,0.72)' },
+  destQuando: { color: '#FF4FA3', fontSize: 11, fontWeight: '800', marginTop: 6 },
+  destNome: { color: '#FFFFFF', fontSize: 13.5, lineHeight: 17, fontWeight: '700', marginTop: 2 },
+  destLinha: { color: '#B8B0C8', fontSize: 12, marginTop: 2 },
+  container: { flex: 1, backgroundColor: '#0F0A1A' },
   scrollContent: { paddingBottom: 40 },
 
   header: {
@@ -1502,6 +1848,9 @@ const styles = StyleSheet.create({
   titleArea: { paddingHorizontal: 16, marginTop: 0, marginBottom: 12 },
   searchContainer: { flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 16, marginBottom: 10, paddingHorizontal: 18, height: 46, borderRadius: 23, backgroundColor: '#232230' },
   searchInput: { flex: 1, color: COLORS.textPrimary, fontSize: 14, fontWeight: '600', letterSpacing: 0 },
+  topoBusca: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, marginBottom: 10 },
+  topoVoltar: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#1C1B26', alignItems: 'center', justifyContent: 'center' },
+  topoCampo: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, height: 44, borderRadius: 22, paddingHorizontal: 16, backgroundColor: '#1C1B26' },
   mainTitle: { fontSize: 26, fontWeight: '800', letterSpacing: -0.5, lineHeight: 32, color: COLORS.textPrimary },
 
   dateSelectorRow: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16, marginBottom: 10 },
@@ -1512,16 +1861,17 @@ const styles = StyleSheet.create({
   diaSemanaTitulo: { fontSize: 13, fontWeight: '800', color: COLORS.pink, textTransform: 'uppercase', letterSpacing: 0.6, marginTop: 10, marginBottom: 8 },
   // Rodada 147 — sem caixa: lista leve, separada só por uma linha fina.
   agCard: { marginBottom: 4 },
-  agFlyer: { width: 104, height: 130, borderRadius: 12, backgroundColor: 'rgba(126,87,194,0.16)', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  agFlyerDestaque: { borderWidth: 2, borderColor: '#E1306C' },
-  agHoraPreco: { marginTop: 6, fontSize: 13, fontWeight: '800', color: COLORS.pink },
-  agCta: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', marginTop: 10, borderWidth: 1, borderColor: COLORS.pink, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
+  agFlyer: { width: 88, height: 110, borderRadius: 12, backgroundColor: 'rgba(126,87,194,0.16)', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  // 01/12/2026 — sem contorno rosa grosso: a festa destacada ganha a etiqueta "Destaque" na linha.
+  agFlyerDestaque: {},
+  agHoraPreco: { marginTop: 3, fontSize: 13, fontWeight: '800', color: COLORS.pink },
+  agCta: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', marginTop: 8, borderWidth: 1, borderColor: COLORS.pink, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
   agCtaForte: { backgroundColor: COLORS.pink },
   agCtaTxt: { fontSize: 12, fontWeight: '800', color: COLORS.pink },
-  agChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 },
-  agChip: { flexDirection: 'row', alignItems: 'center', gap: 4, borderWidth: 1, borderColor: COLORS.border, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3 },
+  agChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 5, marginTop: 6 },
+  agChip: { flexDirection: 'row', alignItems: 'center', gap: 4, borderWidth: 1, borderColor: COLORS.border, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 },
   agChipTxt: { fontSize: 11, fontWeight: '600', color: COLORS.textSecondary },
-  agTopo: { flexDirection: 'row', gap: 12, paddingVertical: 14, alignItems: 'flex-start' },
+  agTopo: { flexDirection: 'row', gap: 12, paddingVertical: 8, alignItems: 'flex-start' },
   agThumb: { width: 64, height: 64, borderRadius: 12, backgroundColor: 'rgba(126,87,194,0.16)', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   agThumbImg: { width: 64, height: 64 },
   agLinhaHora: { flexDirection: 'row', alignItems: 'center', gap: 5 },
@@ -1529,7 +1879,7 @@ const styles = StyleSheet.create({
   // Etiqueta "Agenda do bar": pílula lilás discreta, em maiúsculas pequenas.
   agSelo: { marginLeft: 'auto', paddingHorizontal: 6, paddingVertical: 1, borderRadius: 999, backgroundColor: 'rgba(155,60,255,0.14)', borderWidth: 0.5, borderColor: 'rgba(155,60,255,0.40)' },
   agSeloTxt: { fontSize: 8, fontWeight: '700', letterSpacing: 0.5, textTransform: 'uppercase', color: '#D9C9FF' },
-  agTitulo: { fontSize: 15, fontWeight: '800', color: COLORS.textPrimary, marginTop: 4, lineHeight: 19 },
+  agTitulo: { fontSize: 15, fontWeight: '800', color: COLORS.textPrimary, marginTop: 0, lineHeight: 19 },
   agLocalLinha: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 3 },
   agLocal: { flexShrink: 1, fontSize: 12, color: COLORS.textSecondary },
   agDesc: { fontSize: 12, color: COLORS.textMuted, marginTop: 4, lineHeight: 16 },
@@ -1540,7 +1890,7 @@ const styles = StyleSheet.create({
   agendaDesc: { fontSize: 12, color: COLORS.textSecondary, marginTop: 4 },
   agendaLink: { fontSize: 12, fontWeight: '700', color: COLORS.pink, marginTop: 6 },
   cartazCard: { backgroundColor: COLORS.card, borderWidth: 1, borderColor: COLORS.border, borderRadius: 16, overflow: 'hidden', marginBottom: 12 },
-  cartazImg: { width: '100%', height: 190, backgroundColor: '#0B0B0E' },
+  cartazImg: { width: '100%', aspectRatio: 4 / 5, backgroundColor: '#0B0B0E' }, // 02/12/2026 — formato do post do Instagram (1080×1350): a arte aparece inteira
   cartazModal: { width: '92%', maxHeight: '86%', backgroundColor: COLORS.card, borderRadius: 18, padding: 14, borderWidth: 1, borderColor: COLORS.border },
   cartazModalImg: { width: '100%', height: 420, backgroundColor: '#0B0B0E', borderRadius: 12, marginBottom: 10 },
   cartazBtn: { flex: 1, backgroundColor: COLORS.pink, borderRadius: 12, paddingVertical: 10, alignItems: 'center' },
@@ -1564,7 +1914,7 @@ const styles = StyleSheet.create({
   chipTextActive: { color: '#FFF', fontWeight: '700' },
 
   listArea: { paddingHorizontal: 16, marginTop: 24 },
-  listHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 2 },
+  listHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
   // Rodada 143 — títulos de seção discretos, iguais ao "Membros Fundadores" da Home.
   sectionTitle: { ...TITULO_SECAO },
   eventCount: { fontSize: 12, color: COLORS.textSecondary, fontWeight: '600' },
@@ -1591,6 +1941,10 @@ const styles = StyleSheet.create({
   eventLocationLink: { textDecorationLine: 'underline', color: COLORS.pink },
   eventPrice: { fontSize: 11, fontWeight: '700', color: COLORS.gold, marginTop: 4 },
   festasPagasTitulo: { ...TITULO_SECAO, marginBottom: 10 },
+  nosBaresTitulo: { ...TITULO_SECAO, fontSize: 13, marginTop: 18, marginBottom: 8 },
+  nosBaresTituloDia: { color: 'rgba(255,255,255,0.55)', fontSize: 11, fontWeight: '800', letterSpacing: 1.2, textTransform: 'uppercase', marginTop: 6, marginBottom: 6 },
+  nosBaresMais: { alignSelf: 'flex-start', paddingVertical: 8, paddingHorizontal: 2, marginBottom: 6 },
+  nosBaresMaisTxt: { color: '#E1306C', fontSize: 13, fontWeight: '800' },
   festasGrade: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   festasVerTodas: { fontSize: 12, fontWeight: '800', color: '#E1306C' },
   // Rodada 142 — flier em pé (4:5), como as festas fazem: nada cortado.
@@ -1652,3 +2006,7 @@ const styles = StyleSheet.create({
   submitListBtn: { height: 46, backgroundColor: COLORS.pink, borderRadius: 12, justifyContent: 'center', alignItems: 'center', marginTop: 8 },
   submitListBtnText: { fontSize: 12, fontWeight: '800', color: '#FFF' },
 });
+
+function normCidadeEv(c?: string | null): string {
+  return (c || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+}

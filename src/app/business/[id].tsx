@@ -1,30 +1,38 @@
-import { Feather } from '@expo/vector-icons';
+// dez/2026 (B1) — página da casa reorganizada (desenho "Página da casa" do app do público), mesmas funções:
+//   capa + logo + selos · "vale ir agora?" · Seus benefícios aqui (cupom, brinde da marca, fidelidade, Lista VIP)
+//   · Esta semana aqui · cardápio e contato · fotos · sobre · hospedagem · Quem foi diz · avaliações · horários
+//   · botão fixo "Estou aqui" (termômetro + check-in + brinde de uma vez) com Como chegar e WhatsApp/Reserva.
+// Enquete da casa e avaliação do selo saíram daqui: seguem na Home (EnquetePendente / AvaliacaoSegurancaPendente)
+// até o cartão "Depois da visita" (B8). Versão anterior: _to_delete/antes-dez-2026/src__app__business__[id].tsx
+import BotaoPrincipal from '../../components/publico/BotaoPrincipal';
+import { useDenunciar } from '../../components/FolhaDenuncia';
+import FotoRedonda from '../../components/publico/FotoRedonda';
+import { Feather, Ionicons } from '@expo/vector-icons';
 import SeloMarca from '../../components/SeloMarca';
 import FotoDaGalera from '../../components/FotoDaGalera';
-import AcaoNaCasa from '../../components/AcaoNaCasa';
-import EnqueteDaCasa from '../../components/EnqueteDaCasa';
-import EstouAquiAgora from '../../components/EstouAquiAgora';
-import SeloLugarSeguro from '../../components/SeloLugarSeguro';
 import AcolhimentoDaCasa from '../../components/AcolhimentoDaCasa';
 import EscolhaBrinde from '../../components/EscolhaBrinde';
-import { AcaoVitrine, corDaMarca, marcaDoItem, useMarcasAtivas } from '../../lib/marcas';
+import { AcaoVitrine, buscarMarcasAtivas, corDaMarca, marcaDoItem, textoRestam, useMarcasAtivas } from '../../lib/marcas';
 import * as Location from 'expo-location';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { registrarUltimaCasa } from '../../lib/ultimasCasas';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
   Image,
   Linking,
   Modal,
-  SafeAreaView,
+  Pressable,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAuth } from '../../lib/authContext';
 import { registrarCliqueInstagram, registrarCliqueRota, registrarCliqueWhatsapp, registrarFavoritou, registrarVisualizacaoPerfil } from '../../lib/analytics';
@@ -34,7 +42,18 @@ import HospedagemDetalhes from '../../components/HospedagemDetalhes';
 import { ComSeloFundador } from '../../components/SeloFundador';
 import { useRastrearTela } from '../../lib/usoTelas';
 import { dentroDaJanela, textoJanela } from '../../lib/janelaCupom';
-import { TITULO_SECAO } from '../../constants/theme';
+import OQueRolaAqui from '../../components/OQueRolaAqui';
+import { nomeBonito, enderecoBonito } from '../../lib/nomeBonito';
+import BotaoCardapio from '../../components/BotaoCardapio';
+import { PUBLICOS } from '../../lib/filtrosLocais';
+import { ROTULO, Selo, seloDaCasa, termometro, textoPessoas } from '../../lib/seguranca';
+import { BotaoFixoRodape, BotaoQuadrado, ALTURA_BOTAO_FIXO } from '../../components/publico/BotaoFixoRodape';
+import { GrupoLista } from '../../components/publico/GrupoLista';
+import { LinhaLista } from '../../components/publico/LinhaLista';
+import { TituloSecao } from '../../components/publico/TituloSecao';
+import { SUBCATEGORIAS, subcategoriaFixa } from '../../lib/subcategorias';
+import { COR, MARGEM, RAIO } from '../../components/publico/tema';
+import EnqueteDaCasa from '../../components/EnqueteDaCasa';
 
 // Precisam bater com o enum public.categoria_tipo real (só 6 valores —
 // a taxonomia de 10 categorias desenhada nas Rodadas 1-8 nunca chegou a
@@ -47,13 +66,6 @@ const CATEGORIA_LABEL: Record<string, string> = {
   turismo: 'Turismo',
   servicos: 'Serviços Inclusivos',
 };
-
-const BADGE_COLORS: Record<string, string> = {
-  dourado: '#FFD54F',
-  verde: '#4CAF7D',
-  rosa: '#E1306C',
-};
-
 
 // Rodada 123 — "aberto agora" a partir do horário_funcionamento do local.
 // Aceita virada de noite (ex.: abre 22:00, fecha 04:00) e olha também o
@@ -96,37 +108,64 @@ function statusAgora(horario: any): { aberto: boolean; texto: string } | null {
   return { aberto: false, texto: 'Fechado agora' };
 }
 
-const DIAS_CURTOS = /^\s*(seg(unda)?|ter(ça|ca)?|qua(rta)?|qui(nta)?|sex(ta)?|s[áa]b(ado)?|dom(ingo)?)\b/i;
-
-function SecaoTitulo({ icone, titulo, direita }: { icone: any; titulo: string; direita?: React.ReactNode }) {
-  return (
-    <View style={styles.secaoHeader}>
-      <View style={styles.secaoIcone}>
-        <Feather name={icone} size={14} color="#E1306C" />
-      </View>
-      <Text style={styles.secaoTitulo}>{titulo}</Text>
-      <View style={{ flex: 1 }} />
-      {direita}
-    </View>
-  );
+// dez/2026 — "2h", "23h30" a partir de "02:00" / "23:30".
+function horaCurta(hhmm?: string | null): string {
+  const m = minutosDe(hhmm);
+  if (m === null) return hhmm || '';
+  const h = Math.floor(m / 60) % 24;
+  const mi = m % 60;
+  return `${h}h${mi ? String(mi).padStart(2, '0') : ''}`;
 }
+const NOME_DIA: Record<string, string> = { domingo: 'domingo', segunda: 'segunda', terca: 'terça', quarta: 'quarta', quinta: 'quinta', sexta: 'sexta', sabado: 'sábado' };
 
-function LinhaProgramacao({ linha }: { linha: string }) {
-  const m = /^(.{2,22}?)\s*[:\-–—]\s*(.+)$/.exec(linha);
-  if (m && DIAS_CURTOS.test(m[1])) {
-    return (
-      <View style={styles.progLinha}>
-        <Text style={styles.progDia}>{m[1].trim()}</Text>
-        <Text style={styles.progTexto}>{m[2].trim()}</Text>
-      </View>
-    );
+// dez/2026 — linha "vale ir agora?": "Aberto agora · até 2h" ou "Fechado · abre amanhã às 18h".
+function linhaAgora(horario: any): { aberto: boolean; texto: string } | null {
+  if (!horario) return null;
+  const agora = new Date();
+  const d = agora.getDay();
+  const min = agora.getHours() * 60 + agora.getMinutes();
+  const h = horario[CHAVES_POR_DIA_JS[d]];
+  const o = horario[CHAVES_POR_DIA_JS[(d + 6) % 7]];
+  if (o?.aberto) {
+    const ab = minutosDe(o.abre);
+    const fe = minutosDe(o.fecha);
+    if (ab !== null && fe !== null && fe < ab && min < fe) return { aberto: true, texto: `Aberto agora · até ${horaCurta(o.fecha)}` };
   }
-  return (
-    <View style={styles.progLinha}>
-      <Text style={styles.progTexto}>{linha}</Text>
-    </View>
-  );
+  if (h?.aberto) {
+    const ab = minutosDe(h.abre);
+    const fe = minutosDe(h.fecha);
+    if (ab === null || fe === null) return { aberto: true, texto: 'Aberto hoje' };
+    const dentro = fe < ab ? min >= ab : min >= ab && min < fe;
+    if (dentro) return { aberto: true, texto: `Aberto agora · até ${horaCurta(h.fecha)}` };
+    if (min < ab) return { aberto: false, texto: `Fechado · abre às ${horaCurta(h.abre)}` };
+  }
+  for (let i = 1; i <= 7; i++) {
+    const k = CHAVES_POR_DIA_JS[(d + i) % 7];
+    const x = horario[k];
+    if (x?.aberto && x.abre) return { aberto: false, texto: `Fechado · abre ${i === 1 ? 'amanhã' : NOME_DIA[k]} às ${horaCurta(x.abre)}` };
+  }
+  return { aberto: false, texto: 'Fechado agora' };
 }
+
+// Distância em linha reta (só com a localização que o celular já tem; nunca pede permissão ao abrir a página).
+function distanciaKm(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
+  const r = (x: number) => (x * Math.PI) / 180;
+  const dLat = r(b.lat - a.lat);
+  const dLng = r(b.lng - a.lng);
+  const x = Math.sin(dLat / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
+}
+const textoDistancia = (km: number) => (km < 1 ? `${Math.max(50, Math.round((km * 1000) / 50) * 50)} m` : `${km.toFixed(1).replace('.', ',')} km`);
+const textoMetros = (m: number) => (m >= 1000 ? `${(m / 1000).toFixed(1).replace('.', ',')} km` : `${m} m`);
+// "-20%", "GRÁTIS" ou nada (usa o ícone) a partir do título do cupom.
+function siglaDoCupom(titulo: string): string | undefined {
+  const pct = /(\d{1,3})\s*%/.exec(titulo);
+  if (pct) return `-${pct[1]}%`;
+  if (/gr[áa]tis|cortesia/i.test(titulo)) return 'GRÁTIS';
+  return undefined;
+}
+type Sinal = 'lotacao' | 'fila' | 'clima';
+const GRUPOS_SINAIS: { k: Sinal; tit: string }[] = [{ k: 'lotacao', tit: 'Movimento' }, { k: 'fila', tit: 'Fila na porta' }, { k: 'clima', tit: 'Clima' }];
 
 // Mesmas chaves/ordem do portal (src/lib/horarios.ts) — nunca renomear
 // sem migrar os dados já salvos em locais.horario_funcionamento.
@@ -186,6 +225,8 @@ interface LocalRow {
   plano_comercial: string;
   plano_comercial_status: string;
   classificacao_lgbt: string | null;
+  publico_tags?: string[] | null;
+  contato_telefone?: string | null;
 }
 
 // Rodada 126 — a programação da semana dos bares NÃO aparece mais no perfil:
@@ -252,6 +293,8 @@ interface CheckinAtivo {
   created_at?: string | null;
 }
 
+const semPontoFinal = (t: string) => t.replace(/^cupom:\s*/i, '').replace(/\.\s*$/, '');
+
 export default function BusinessDetailScreen() {
   useRastrearTela('perfil_local', { localParam: 'id' });
   const router = useRouter();
@@ -291,7 +334,7 @@ export default function BusinessDetailScreen() {
         supabase
           .from('locais')
           .select(
-            'id, nome, categoria, subcategoria, descricao, endereco, bairro, cidade, lat, lng, instagram, foto_capa_url, logo_url, safe_space, plano_destaque, rating_media, rating_total, horario_funcionamento, galeria_fotos, video_url, programacao_texto, programacao_imagem_url, tags, plano_comercial, plano_comercial_status, classificacao_lgbt'
+            'id, nome, categoria, subcategoria, descricao, endereco, bairro, cidade, lat, lng, instagram, foto_capa_url, logo_url, safe_space, plano_destaque, rating_media, rating_total, horario_funcionamento, galeria_fotos, video_url, programacao_texto, programacao_imagem_url, tags, plano_comercial, plano_comercial_status, classificacao_lgbt, publico_tags, contato_telefone'
           )
           .eq('id', id)
           .single(),
@@ -399,6 +442,10 @@ export default function BusinessDetailScreen() {
   useEffect(() => {
     carregarDados();
   }, [carregarDados]);
+  // 02/12/2026 — guarda a casa nas "Últimas casas" da Home (só no aparelho).
+  useEffect(() => {
+    if (id) void registrarUltimaCasa(String(id));
+  }, [id]);
 
   const exigirLogin = (mensagem: string) => {
     Alert.alert('Acesso Restrito', mensagem, [
@@ -540,50 +587,36 @@ export default function BusinessDetailScreen() {
   // pessoa pode ser denunciada (tabela denuncias, alvo 'avaliacao') e o
   // autor pode ser bloqueado (tabela bloqueios — a RLS
   // avaliacoes_select_visiveis já esconde avaliações de quem está bloqueado).
+  // 03/12/2026 — menu ⋯ numa folha do próprio app (FolhaDenuncia), que funciona no iPhone e na web.
   const handleOpcoesAvaliacao = (av: Avaliacao) => {
-    if (!session || !user) {
-      Alert.alert('Entre na sua conta', 'Para denunciar ou bloquear, entre ou crie sua conta em Conta.');
-      return;
-    }
+    if (!session || !user) return den.pedirLogin('Para denunciar ou bloquear, entre ou crie sua conta.');
     if (!av.user_id || av.user_id === user.id) return;
+    const autorId = av.user_id;
     const nome = av.perfis_publicos?.display_name || 'esta pessoa';
-    Alert.alert('Opções da avaliação', undefined, [
+    den.menu('Opções da avaliação', [
+      { rotulo: 'Denunciar avaliação', icone: 'flag', denunciar: { tipo: 'avaliacao', id: av.id, titulo: 'Denunciar avaliação' } },
       {
-        text: 'Denunciar avaliação',
-        onPress: async () => {
-          const { error } = await supabase.from('denuncias').insert({
-            reporter_id: user.id,
-            alvo_tipo: 'avaliacao',
-            alvo_id: av.id,
-            motivo: 'Avaliação imprópria (denunciada no perfil do local)',
-          });
-          Alert.alert(
-            error ? 'Não foi possível enviar' : 'Denúncia enviada',
-            error ? 'Tente novamente em alguns instantes.' : 'Obrigada! Nossa equipe analisa em até 24 horas.'
-          );
-        },
-      },
-      {
-        text: `Bloquear ${nome}`,
-        style: 'destructive',
-        onPress: async () => {
+        rotulo: 'Bloquear pessoa',
+        icone: 'slash',
+        perigo: true,
+        exigeLogin: true,
+        acao: async () => {
           const { error } = await supabase
             .from('bloqueios')
-            .upsert({ bloqueador_id: user.id, bloqueado_id: av.user_id }, { onConflict: 'bloqueador_id,bloqueado_id', ignoreDuplicates: true });
-          if (error) {
-            Alert.alert('Não foi possível bloquear', 'Tente novamente em alguns instantes.');
-            return;
-          }
-          setAvaliacoes((prev) => prev.filter((x) => x.user_id !== av.user_id));
-          Alert.alert('Pessoa bloqueada', 'Você não verá mais o conteúdo dela no app.');
+            .upsert({ bloqueador_id: user.id, bloqueado_id: autorId }, { onConflict: 'bloqueador_id,bloqueado_id', ignoreDuplicates: true });
+          if (error) return { titulo: 'Não deu para bloquear', texto: 'Tente de novo em alguns instantes.' };
+          setAvaliacoes((prev) => prev.filter((x) => x.user_id !== autorId));
+          return { titulo: 'Pessoa bloqueada', texto: `Você não verá mais o conteúdo de ${nome} no app. Para desbloquear: Conta › Pessoas bloqueadas.` };
         },
       },
-      { text: 'Cancelar', style: 'cancel' },
     ]);
   };
 
+  const den = useDenunciar();
   const [fotoZoom, setFotoZoom] = useState<string | null>(null);
   const [sobreAberto, setSobreAberto] = useState(false);
+  const [horariosAbertos, setHorariosAbertos] = useState(false); // 03/12/2026
+  const [todasAvaliacoes, setTodasAvaliacoes] = useState(false); // 03/12/2026
 
   const handleAbrirReview = () => {
     if (!session || !user) {
@@ -595,6 +628,20 @@ export default function BusinessDetailScreen() {
     setShowReviewModal(true);
   };
 
+  // 03/12/2026 — a pessoa pode apagar a própria avaliação (a nota da casa se recalcula sozinha no banco)
+  const apagarMinhaAvaliacao = () => {
+    if (!minhaAvaliacao) return;
+    Alert.alert('Apagar sua avaliação?', 'Ela some da página da casa e a nota é recalculada.', [
+      { text: 'Manter', style: 'cancel' },
+      { text: 'Apagar', style: 'destructive', onPress: async () => {
+        const { error } = await supabase.from('avaliacoes').delete().eq('id', minhaAvaliacao.id);
+        if (error) return Alert.alert('Não deu agora', error.message);
+        setMinhaAvaliacao(null);
+        setShowReviewModal(false);
+        carregarDados();
+      } },
+    ]);
+  };
   const handleEnviarReview = async () => {
     if (!local || !user) return;
 
@@ -655,10 +702,90 @@ export default function BusinessDetailScreen() {
     }
   };
 
+  // ---------- dez/2026 (B1): dados extras da página redesenhada ----------
+  const insets = useSafeAreaInsets();
+  const [selo, setSelo] = useState<Selo | null>(null);
+  const [termo, setTermo] = useState<{ pessoas: number; atualizado: string | null } | null>(null);
+  const [distancia, setDistancia] = useState<string | null>(null);
+  const [fundadorNumero, setFundadorNumero] = useState<number | null>(null);
+  const [festaVip, setFestaVip] = useState<{ id: string; titulo: string; data_inicio: string; lista: { id: string; titulo: string; descricao: string | null; vagas_limite: number | null; vagas_ocupadas: number }; meuStatus: string | null } | null>(null);
+  const [estouAquiEnviando, setEstouAquiEnviando] = useState(false);
+  const [sinaisAberto, setSinaisAberto] = useState(false);
+  const [sinais, setSinais] = useState<Partial<Record<Sinal, number>>>({});
+  const [enviandoSinais, setEnviandoSinais] = useState(false);
+  const ultimaPosicao = useRef<{ lat: number; lng: number } | null>(null);
+
+  const localId = local?.id;
+  const localCidade = local?.cidade;
+  const localLat = local?.lat;
+  const localLng = local?.lng;
+
+  // Selo Lugar seguro / "Quem foi diz" (migração 136), número do fundador (166) e termômetro da noite.
+  useEffect(() => {
+    if (!localId) return;
+    let vivo = true;
+    seloDaCasa(localId).then((x) => { if (vivo) setSelo(x); }, () => {});
+    // Sem a migração 166 a coluna não existe: a consulta falha e o selo fica "Membro Fundador".
+    (supabase.from('locais') as any).select('fundador_numero').eq('id', localId).maybeSingle().then(({ data, error }: any) => {
+      if (vivo && !error) setFundadorNumero((data?.fundador_numero as number | null) ?? null);
+    }, () => {});
+    termometro(localCidade).then((lista) => {
+      const c = lista.find((x) => x.id === localId);
+      if (vivo) setTermo(c && c.pessoas > 0 ? { pessoas: c.pessoas, atualizado: c.atualizado } : null);
+    }, () => {});
+    return () => { vivo = false; };
+  }, [localId, localCidade]);
+
+  // Distância: só com a localização que o celular já liberou antes (não pede permissão ao abrir a página).
+  useEffect(() => {
+    if (localLat == null || localLng == null) return;
+    let vivo = true;
+    (async () => {
+      try {
+        const perm = await Location.getForegroundPermissionsAsync();
+        if (perm.status !== 'granted') return;
+        const p = await Location.getLastKnownPositionAsync();
+        if (!p || !vivo) return;
+        const km = distanciaKm({ lat: p.coords.latitude, lng: p.coords.longitude }, { lat: localLat, lng: localLng });
+        if (km < 200) setDistancia(textoDistancia(km)); // longe (outra cidade): não mostra
+      } catch {}
+    })();
+    return () => { vivo = false; };
+  }, [localLat, localLng]);
+
+  // Lista VIP da festa de hoje (festa aprovada da casa que começa de 12h atrás até as 6h de amanhã).
+  useEffect(() => {
+    if (!localId) return;
+    let vivo = true;
+    (async () => {
+      const agora = new Date();
+      const ate = new Date(agora);
+      if (agora.getHours() >= 6) ate.setDate(ate.getDate() + 1);
+      ate.setHours(6, 0, 0, 0);
+      const { data, error } = await (supabase.from('eventos') as any)
+        .select('id, titulo, data_inicio, listas_vip(id, titulo, descricao, vagas_limite, vagas_ocupadas, ativa)')
+        .eq('local_id', localId).eq('status', 'aprovado')
+        .gte('data_inicio', new Date(agora.getTime() - 12 * 3600 * 1000).toISOString())
+        .lte('data_inicio', ate.toISOString())
+        .order('data_inicio').limit(5);
+      if (!vivo || error) return;
+      const festa = ((data as any[]) || []).find((e) => (e.listas_vip || []).some((l: any) => l.ativa));
+      if (!festa) { setFestaVip(null); return; }
+      const lista = festa.listas_vip.find((l: any) => l.ativa);
+      let meuStatus: string | null = null;
+      if (user?.id) {
+        const r = await supabase.from('listas_vip_solicitacoes').select('status').eq('lista_vip_id', lista.id).eq('user_id', user.id).maybeSingle();
+        meuStatus = (r.data as { status: string } | null)?.status ?? null;
+      }
+      if (vivo) setFestaVip({ id: festa.id, titulo: festa.titulo, data_inicio: festa.data_inicio, lista, meuStatus });
+    })().catch(() => {});
+    return () => { vivo = false; };
+  }, [localId, user?.id]);
+
   if (loading) {
     return (
       <View style={[styles.container, styles.center]}>
-        <ActivityIndicator size="large" color="#E1306C" />
+        <ActivityIndicator size="large" color={COR.rosa} />
       </View>
     );
   }
@@ -666,781 +793,953 @@ export default function BusinessDetailScreen() {
   if (!local) {
     return (
       <View style={[styles.container, styles.center, { padding: 30 }]}>
-        <Feather name="alert-circle" size={32} color="#626274" />
+        <Feather name="alert-circle" size={32} color={COR.fraco} />
         <Text style={styles.notFoundText}>
           Não encontramos este local. Ele pode ter sido removido ou ainda está em análise.
         </Text>
-        <TouchableOpacity style={styles.backBtnInline} onPress={() => router.back()}>
+        <TouchableOpacity style={styles.backBtnInline} onPress={() => router.back()} accessibilityRole="button">
           <Text style={styles.backBtnInlineText}>Voltar</Text>
         </TouchableOpacity>
       </View>
     );
   }
 
+  // ---------- regras de quem vê o quê (as mesmas de antes) ----------
+  const ehFundador = local.plano_comercial === 'fundador' || badges.some((b) => /fundador/i.test(b.rotulo));
+  // Gratuito: só Lista VIP. Check-in, cupom, fidelidade e brinde de marca: planos pagos (migração 120).
+  const pago = temPlanoPago(local) || badges.some((b) => /fundador/i.test(b.rotulo));
+  const acaoAqui: AcaoVitrine | undefined = marcasAtivas.find((m) =>
+    (m.local_ids || []).includes(local.id) || m.cupom_ids.some((cid) => cupons.some((c) => c.id === cid)));
+  const marcaComPresenca = !!acaoAqui && ['checkin', 'ambos'].includes(acaoAqui.participacao || 'ambos');
+  const fid = pago ? fidelidade[0] : undefined;
+  // 03/12/2026 — linha "Horários" no bloco de informações
+  const temHorarios = !!local?.horario_funcionamento && DIAS_SEMANA.some((d) => local.horario_funcionamento?.[d.chave]?.aberto);
+  const chaveHoje = CHAVES_POR_DIA_JS[new Date().getDay()];
+  const textoHorarioHoje = (() => {
+    const d = local?.horario_funcionamento?.[chaveHoje];
+    if (!d?.aberto) return 'Hoje: fechado';
+    return d.abre && d.fecha ? `Hoje: ${d.abre} às ${d.fecha}` : 'Hoje: aberto';
+  })();
+
+  // estado do check-in de hoje
+  const confirmado = !!meuCheckin?.validado_em;
+  const checkinExpirado = meuCheckin && !confirmado ? new Date(meuCheckin.expira_em).getTime() < Date.now() : false;
+  const checkinValendo = !!meuCheckin && (confirmado || !checkinExpirado);
+  const checkinSemCupom = checkinValendo && !meuCheckin?.cupom_id;
+  const cupomDoCheckin = meuCheckin?.cupom_id ? cupons.find((c) => c.id === meuCheckin.cupom_id) : undefined;
+  const hora = (iso?: string | null) => (iso ? new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '');
+  const nomeCliente = ((user as any)?.user_metadata?.display_name || (user as any)?.user_metadata?.full_name || user?.email?.split('@')[0] || 'Cliente') as string;
+
+  const valeAgora = cupons.filter((c) => dentroDaJanela(c.dias_semana, c.hora_inicio, c.hora_fim));
+  const cuponsVisiveis = verTodosCupons ? cupons : valeAgora.slice(0, 1);
+
+  const agora = linhaAgora(local.horario_funcionamento);
+  const minutosTermo = termo?.atualizado ? Math.max(1, Math.round((Date.now() - new Date(termo.atualizado).getTime()) / 60000)) : null;
+  const textoTermo = termo
+    ? `${textoPessoas(termo.pessoas)}${minutosTermo != null ? ` · há ${minutosTermo >= 60 ? `${Math.floor(minutosTermo / 60)}h` : `${minutosTermo} min`}` : ''}`
+    : null;
+  const tipo = local.subcategoria || CATEGORIA_LABEL[local.categoria] || local.categoria;
+  // 02/12/2026: etiqueta curta (o nome da bolinha, ex.: "Botecos e Bares"); o bairro já está no Endereço.
+  const defTipo = local.subcategoria ? subcategoriaFixa(SUBCATEGORIAS[local.categoria] || [], local.subcategoria) : null;
+  const tipoCurto = (defTipo?.curto || defTipo?.rotulo || tipo || '').replace(/\n/g, ' ');
+  const linhaTipo = [tipoCurto, distancia].filter(Boolean).join(' · ');
+  const publicoTags = (local.publico_tags || []).map((t) => PUBLICOS.find((p) => p.slug === t)?.rotulo).filter(Boolean) as string[];
+  // 02/12/2026: mesma leitura da lista da categoria (antes, 3+ públicos virava "Todos os públicos").
+  const textoPublico = (local.publico_tags || []).includes('todos') ? 'Todos os públicos' : publicoTags.length === 0 ? null : `Público ${publicoTags.slice(0, 3).join(' · ')}`;
+  const whatsLocal = (() => { let d = (local.contato_telefone || '').replace(/\D/g, ''); if (d.length === 10 || d.length === 11) d = `55${d}`; return d.length >= 12 ? d : ''; })();
+  const endereco = [enderecoBonito(local.endereco), nomeBonito(local.bairro)].filter(Boolean).join(' · ');
+  const temReserva = !!reserva && (reserva.modo === 'app' || (reserva.modo === 'whatsapp' && !!reserva.whatsapp));
+  const STATUS_VIP: Record<string, string> = { solicitada: 'Pedido enviado', aprovada: 'Você está na lista', check_in: 'Você entrou', rejeitada: 'Pedido não aprovado' };
+
+  const abrirReserva = () => {
+    if (!reserva) return;
+    if (reserva.modo === 'app') return router.push(`/reserva/${local.id}` as any);
+    const texto = encodeURIComponent('Olá! Vi vocês no Dicas LGBT+ e queria fazer uma reserva.');
+    registrarCliqueWhatsapp(local.id);
+    void Linking.openURL(`https://api.whatsapp.com/send?phone=${reserva.whatsapp}&text=${texto}`);
+  };
+
+  // ---------- "Estou aqui": termômetro + check-in + brinde da marca, com uma localização só ----------
+  // Mesmas regras de antes: termômetro até 300 m (estou_aqui_agora), check-in pela trava do banco
+  // ("Chegue mais perto"; sem localização, código que a casa confirma), brinde por registrar_presenca_marca.
+  const handleEstouAqui = async () => {
+    if (!user) return exigirLogin('Crie sua conta ou entre para dizer que está aqui.');
+    setEstouAquiEnviando(true);
+    try {
+      const pos = await obterPosicao();
+      if (!pos) {
+        Alert.alert(
+          'Check-in',
+          `Não conseguimos pegar a sua localização. Ative a localização do app nos ajustes do celular${pago ? ', ou faça o check-in com um código que a casa confirma.' : '.'}`,
+          [{ text: 'Agora não', style: 'cancel' }, ...(pago ? [{ text: 'Usar código da casa', onPress: () => void handleFazerCheckin(null, true) }] : [])],
+        );
+        return;
+      }
+      ultimaPosicao.current = pos;
+      const t = await supabase.rpc('estou_aqui_agora', { p_local: local.id, p_lat: pos.lat, p_lng: pos.lng, p_lotacao: null, p_fila: null, p_clima: null });
+      if (t.error) throw t.error;
+      const rt = t.data as { status: 'ok' } | { status: 'longe'; metros: number };
+      if (rt.status === 'longe') {
+        Alert.alert('Você parece longe', `Sua localização está a uns ${textoMetros(rt.metros)} do ${local.nome}. Tente de novo quando estiver lá.`);
+        return;
+      }
+      const feitos: string[] = ['Você está no termômetro da casa.'];
+      let escolherBrinde = false;
+
+      if (pago && !checkinValendo) {
+        const { data, error } = await supabase
+          .from('checkins')
+          .insert({ local_id: local.id, cupom_id: null, lat: pos.lat, lng: pos.lng })
+          .select('id, codigo, expira_em, cupom_id, validado_em, metodo_validacao, created_at')
+          .single();
+        if (error) {
+          const m = error.message || '';
+          if (m.includes('Chegue mais perto')) feitos.push('Check-in: chegue mais perto da entrada para contar a visita.');
+          else if (!m.includes('últimas 12 horas')) feitos.push(`Check-in: ${m}`);
+        } else {
+          const c = data as unknown as CheckinAtivo;
+          setMeuCheckin(c);
+          feitos.push(c.validado_em ? 'Visita contada no cartão.' : `Check-in feito: mostre o código ${c.codigo} no caixa.`);
+        }
+      } else if (pago) {
+        feitos.push('Seu check-in de hoje já conta a visita.');
+      }
+
+      if (pago && acaoAqui && marcaComPresenca && !(acaoAqui.restam != null && acaoAqui.restam <= 0)) {
+        const { data, error } = await supabase.rpc('registrar_presenca_marca', {
+          p_acao: acaoAqui.id, p_local: local.id, p_lat: pos.lat, p_lng: pos.lng, p_opcao: null,
+        });
+        const r = (data || {}) as { status?: string; numero?: number };
+        if (!error) {
+          if (r.status === 'ok') feitos.push(`Brinde da ${acaoAqui.marca} garantido${r.numero ? ` (vale nº ${r.numero})` : ''}.`);
+          else if (r.status === 'ja') feitos.push(`Seu brinde da ${acaoAqui.marca} já está garantido.`);
+          else if (r.status === 'escolha') { escolherBrinde = true; feitos.push(`Falta escolher o seu brinde da ${acaoAqui.marca}.`); }
+          else if (r.status === 'esgotado') feitos.push(`O brinde da ${acaoAqui.marca} acabou.`);
+        }
+        void buscarMarcasAtivas(true);
+      }
+
+      void carregarDados();
+      Alert.alert('Pronto!', feitos.join('\n'), [
+        ...(escolherBrinde && acaoAqui ? [{ text: 'Escolher brinde', onPress: () => router.push(`/marca/${acaoAqui.id}` as any) }] : []),
+        { text: 'Como está aí?', onPress: () => { setSinais({}); setSinaisAberto(true); } },
+        { text: 'Ok', style: 'cancel' as const },
+      ]);
+    } catch (e: any) {
+      Alert.alert('Check-in', e?.message || 'Não deu agora. Tente de novo.');
+    } finally {
+      setEstouAquiEnviando(false);
+    }
+  };
+
+  // Sinais opcionais do termômetro (movimento, fila, clima): atualiza o mesmo registro da noite.
+  const enviarSinais = async () => {
+    const pos = ultimaPosicao.current;
+    if (!pos) return setSinaisAberto(false);
+    setEnviandoSinais(true);
+    const { error } = await supabase.rpc('estou_aqui_agora', {
+      p_local: local.id, p_lat: pos.lat, p_lng: pos.lng,
+      p_lotacao: sinais.lotacao ?? null, p_fila: sinais.fila ?? null, p_clima: sinais.clima ?? null,
+    });
+    setEnviandoSinais(false);
+    setSinaisAberto(false);
+    if (error) Alert.alert('Não deu', error.message);
+  };
+
+  const temBeneficios = (pago && (cupons.length > 0 || !!acaoAqui || !!fid)) || !!festaVip;
+
   return (
     <View style={styles.container}>
-      <SafeAreaView style={styles.safeArea}>
-        <ScrollView contentContainerStyle={styles.scrollDetail}>
-          <TouchableOpacity style={styles.backBtnAbsolute} onPress={() => router.back()}>
-            <Feather name="chevron-left" size={22} color="#FFF" />
-          </TouchableOpacity>
+      <ScrollView contentContainerStyle={{ paddingBottom: ALTURA_BOTAO_FIXO + insets.bottom + 24 }} showsVerticalScrollIndicator={false}>
+        {/* Capa */}
+        <View style={styles.capa}>
+          {local.foto_capa_url ? <Image source={{ uri: local.foto_capa_url }} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityIgnoresInvertColors /> : null}
+          <View style={styles.capaVeu} pointerEvents="none" />
+        </View>
 
-          <TouchableOpacity
-            style={styles.favBtnAbsolute}
-            onPress={handleToggleFavorito}
-            disabled={favoritoLoading}
-          >
-            {favoritoLoading ? (
-              <ActivityIndicator size="small" color="#FFF" />
-            ) : (
-              <Feather
-                name="bookmark"
-                size={20}
-                color={isFavorito ? '#E1306C' : '#FFF'}
-                style={isFavorito ? { opacity: 1 } : { opacity: 0.85 }}
-              />
-            )}
-          </TouchableOpacity>
-
-          <View style={styles.heroBanner}>
-            {local.foto_capa_url && (
-              <Image source={{ uri: local.foto_capa_url }} style={styles.heroImage} resizeMode="cover" />
-            )}
-          </View>
-
-          <View style={styles.detailBody}>
-            <View style={styles.identidade}>
-              {/* Membro Fundador: selo oficial no canto do logo. */}
-              <ComSeloFundador ativo={local.plano_comercial === 'fundador' || badges.some((b) => /fundador/i.test(b.rotulo))} tamanho={30} sobra={2}>
-              <View style={styles.logoBola}>
-                {local.logo_url ? (
-                  <Image source={{ uri: local.logo_url }} style={styles.logoImg} resizeMode="contain" />
-                ) : (
-                  <Text style={styles.logoInicial}>{local.nome.trim().charAt(0).toUpperCase()}</Text>
-                )}
-              </View>
-              </ComSeloFundador>
-              <View style={styles.identidadeTexto}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  <Text style={[styles.detailTitle, { flexShrink: 1, marginBottom: 0 }]} numberOfLines={2}>{local.nome}</Text>
-                  {local.safe_space && <Feather name="shield" size={15} color="#4CAF7D" />}
-                </View>
-                <Text style={styles.detailSubtext} numberOfLines={1}>
-                  {local.subcategoria || CATEGORIA_LABEL[local.categoria] || local.categoria} • {local.bairro || local.cidade}
-                </Text>
-              </View>
-            </View>
-
-            <View style={styles.ratingRow}>
-              <Feather name="star" size={16} color="#FFD54F" />
-              <Text style={styles.ratingText}>
-                {local.rating_total > 0 ? local.rating_media.toFixed(1) : 'Sem notas ainda'}
-              </Text>
-              {local.rating_total > 0 && (
-                <Text style={styles.ratingCount}>({local.rating_total} avaliações)</Text>
+        <View style={styles.corpo}>
+          {/* Logo sobreposto + nome */}
+          {/* 02/12/2026: selo colado no canto da foto (antes ficava solto na direita da tela) */}
+          <View style={{ alignSelf: 'flex-start' }}>
+          <ComSeloFundador ativo={ehFundador} tamanho={30} sobra={0}>
+            <View style={styles.logo}>
+              {local.logo_url ? (
+                <FotoRedonda logo={local.logo_url} />
+              ) : (
+                <Text style={styles.logoInicial}>{local.nome.trim().slice(0, 2).toUpperCase()}</Text>
               )}
             </View>
+          </ComSeloFundador>
+          </View>
+          <Text style={styles.nome} accessibilityRole="header">{local.nome}</Text>
 
-            {!!local.descricao?.trim() && (
-              <View style={styles.cardSecao}>
-                <SecaoTitulo icone="info" titulo="Sobre" />
-                <Text style={styles.sobreTexto} numberOfLines={sobreAberto ? undefined : 5}>
-                  {local.descricao.trim()}
-                </Text>
-                {local.descricao.trim().length > 220 && (
-                  <TouchableOpacity onPress={() => setSobreAberto((v) => !v)} activeOpacity={0.7}>
-                    <Text style={styles.verMais}>{sobreAberto ? 'Ver menos' : 'Ler mais'}</Text>
-                  </TouchableOpacity>
-                )}
+          {/* Selos */}
+          <View style={styles.chips}>
+            {/* 02/12/2026: etiqueta "Membro Fundador" saiu — o selo na foto já diz; só o Nº, quando houver */}
+            {ehFundador && !!fundadorNumero && (
+              <View style={[styles.chip, { backgroundColor: 'rgba(245,196,81,0.16)' }]}>
+                <Text style={[styles.chipTxt, { color: COR.dourado }]}>{`Fundador Nº ${String(fundadorNumero).padStart(2, '0')}`}</Text>
               </View>
             )}
-
-            {reserva && (reserva.modo === 'app' || (reserva.modo === 'whatsapp' && !!reserva.whatsapp)) && (
-              <TouchableOpacity
-                style={[styles.actionBtn, { marginTop: 14, marginBottom: 0 }]}
+            {!!selo?.tem_selo && (
+              <View style={[styles.chip, { backgroundColor: 'rgba(52,211,153,0.16)' }]} accessibilityLabel="Selo Lugar seguro, dado por quem esteve aqui">
+                <Feather name="shield" size={11} color={COR.verde} />
+                <Text style={[styles.chipTxt, { color: COR.verde }]}>Lugar seguro</Text>
+              </View>
+            )}
+            {!!linhaTipo && (
+              <View style={[styles.chip, { backgroundColor: COR.cartao }]}>
+                <Text style={[styles.chipTxt, { color: '#DCD5E8', fontWeight: '600' }]} numberOfLines={1}>{linhaTipo}</Text>
+              </View>
+            )}
+            {/* 23/11 — público predominante informado pela casa no cadastro; tocar explica. 02/12: na mesma linha das etiquetas. */}
+            {!!textoPublico && (
+              <Pressable
+                style={[styles.chip, { backgroundColor: 'rgba(179,157,219,0.14)' }]}
                 accessibilityRole="button"
-                onPress={() => {
-                  if (reserva.modo === 'app') return router.push(`/reserva/${local.id}` as any);
-                  const texto = encodeURIComponent(`Olá! Vi vocês no Dicas LGBT+ e queria fazer uma reserva.`);
-                  registrarCliqueWhatsapp(local.id);
-                  void Linking.openURL(`https://api.whatsapp.com/send?phone=${reserva.whatsapp}&text=${texto}`);
-                }}
+                accessibilityLabel={`Público da casa: ${textoPublico}. Toque para saber mais`}
+                onPress={() => Alert.alert('Público da casa', `${textoPublico}. Quem informa é a própria casa, no cadastro. Todo mundo é bem-vindo.`)}
               >
-                <Feather name={reserva.modo === 'app' ? 'bookmark' : 'message-circle'} size={17} color="#FFF" style={{ marginRight: 8 }} />
-                <Text style={styles.actionBtnText}>{reserva.chamada || 'Fazer reserva'}</Text>
-              </TouchableOpacity>
+                <Feather name="users" size={11} color="#C9A7FF" />
+                <Text style={[styles.chipTxt, { color: '#E6DAFF' }]} numberOfLines={1}>{textoPublico}</Text>
+              </Pressable>
             )}
-
-            <View style={styles.acoesRow}>
-              <TouchableOpacity style={[styles.actionBtn, styles.acaoMeia]} onPress={handleAbrirInstagram}>
-                <Feather name="instagram" size={17} color="#FFF" style={{ marginRight: 8 }} />
-                <Text style={styles.actionBtnText}>Instagram</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity style={[styles.actionBtn, styles.mapBtn, styles.acaoMeia]} onPress={handleAbrirMapa}>
-                <Feather name="map-pin" size={17} color="#FFF" style={{ marginRight: 8 }} />
-                <Text style={styles.actionBtnText}>Ver no mapa</Text>
-              </TouchableOpacity>
+          </View>
+          {/* Vale ir agora? */}
+          {(agora || textoTermo) && (
+            <View style={styles.agora}>
+              {agora && (
+                <View style={[styles.agoraPilula, { backgroundColor: agora.aberto ? 'rgba(52,211,153,0.12)' : 'rgba(248,113,113,0.12)' }]}>
+                  <View style={[styles.agoraPonto, { backgroundColor: agora.aberto ? COR.verde : COR.vermelho }]} />
+                  <Text style={[styles.agoraTxt, { color: agora.aberto ? COR.verde : COR.vermelho }]} numberOfLines={1}>{agora.texto}</Text>
+                </View>
+              )}
+              {agora && textoTermo && <Text style={styles.agoraBarra}>|</Text>}
+              {textoTermo && (
+                <Pressable style={styles.termo} onPress={() => router.push('/termometro' as any)} accessibilityRole="button" accessibilityLabel={`Termômetro da noite: ${textoTermo}`}>
+                  <View style={styles.termoPonto} />
+                  <Text style={styles.termoTxt} numberOfLines={1}>{textoTermo}</Text>
+                </Pressable>
+              )}
             </View>
+          )}
 
-            {local.classificacao_lgbt && (() => {
-              const classificacao = CLASSIFICACOES_LGBT.find((c) => c.value === local.classificacao_lgbt);
-              if (!classificacao) return null;
-              return (
-                <View style={styles.classificacaoCard}>
-                  <Text style={styles.classificacaoEmoji}>{classificacao.emoji}</Text>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.classificacaoLabel}>{classificacao.label}</Text>
-                    <Text style={styles.classificacaoDescricao}>{classificacao.descricao}</Text>
-                  </View>
-                </View>
-              );
-            })()}
+          {/* Esta semana aqui (agenda da semana + festas da casa) */}
+          <OQueRolaAqui localId={local.id} titulo="Esta semana aqui" cor={COR.rosa} corCartao={COR.cartao} />
 
-            {/* Migração 136 — selo Lugar seguro (avaliado por quem foi) e "Estou aqui agora" do Termômetro da noite */}
-            <SeloLugarSeguro localId={local.id} />
-            <AcolhimentoDaCasa localId={local.id} />
-            <EstouAquiAgora localId={local.id} nome={local.nome} />
-            {/* Rodada 148 — ação de marca no ar nesta casa ("Prove grátis") */}
-            <AcaoNaCasa cupomIds={cupons.map((c) => c.id)} localId={local.id} />
-            {/* Migração 129 — enquete da casa com prêmio ("Responda e ganhe") */}
-            <EnqueteDaCasa localId={local.id} />
-            {!!escolha && (
-              <EscolhaBrinde
-                visivel
-                marca={escolha.acao.marca}
-                pergunta={escolha.acao.brinde_pergunta}
-                opcoes={escolha.acao.brinde_opcoes || []}
-                cor={corDaMarca(escolha.acao)}
-                aoFechar={() => setEscolha(null)}
-                aoEscolher={(opcao) => {
-                  const e = escolha;
-                  setEscolha(null);
-                  setBrindeEscolhido((b) => ({ ...b, [e.cupomId]: opcao }));
-                  supabase.rpc('registrar_escolha_brinde', { p_acao: e.acao.id, p_cupom: e.cupomId, p_opcao: opcao }).then(() => {}, () => {});
-                  e.seguir();
-                }}
+          {/* Check-in de hoje: código ou confirmação para mostrar no balcão */}
+          {!!user && meuCheckin && (
+            <View style={styles.checkinCard}>
+              {confirmado ? (
+                <>
+                  <Feather name="check-circle" size={28} color={COR.verde} />
+                  <Text style={styles.checkinTitulo}>Check-in confirmado</Text>
+                  <Text style={styles.checkinSub}>{nomeCliente} · {hora(meuCheckin.validado_em)}</Text>
+                  <Text style={styles.checkinSub}>
+                    {cupomDoCheckin ? `${cupomDoCheckin.titulo}: mostre esta tela ao atendente para usar o cupom.` : 'Visita contada. Mostre esta tela ao atendente.'}
+                  </Text>
+                </>
+              ) : !checkinExpirado ? (
+                <>
+                  <Text style={styles.checkinSub}>Mostre este código no caixa (a casa confirma, ou confirma sozinho no fim da noite)</Text>
+                  <Text style={styles.checkinCodigo}>{meuCheckin.codigo}</Text>
+                  <Text style={styles.checkinSub}>Válido até {hora(meuCheckin.expira_em)}{cupomDoCheckin ? ` · ${cupomDoCheckin.titulo}` : ''}</Text>
+                </>
+              ) : (
+                <Text style={styles.checkinSub}>Seu código anterior expirou. Faça o check-in de novo para gerar outro.</Text>
+              )}
+            </View>
+          )}
+
+          {/* Seus benefícios aqui: cupom · brinde da marca · cartão fidelidade · Lista VIP */}
+          {temBeneficios && (
+            <>
+              <TituloSecao
+                texto="Seus benefícios aqui"
+                direita={pago && acaoAqui ? <View style={styles.casaMarca}><Text style={styles.casaMarcaTxt}>CASA + MARCA</Text></View> : undefined}
               />
-            )}
-
-            {cupons.length > 0 && (() => {
-              const cupomAtivoDoCheckin = meuCheckin
-                ? cupons.find((c) => c.id === meuCheckin.cupom_id) || cupons[0]
-                : null;
-              const confirmado = !!meuCheckin?.validado_em;
-              const checkinExpirado = meuCheckin && !confirmado ? new Date(meuCheckin.expira_em).getTime() < Date.now() : false;
-              // Check-in da fidelidade já feito (confirmado, ou com código ainda válido) e sem cupom: o cupom entra nele, sem novo check-in.
-              const checkinSemCupom = !!meuCheckin && !meuCheckin.cupom_id && (confirmado || !checkinExpirado);
-              const horaConfirmado = meuCheckin?.validado_em
-                ? new Date(meuCheckin.validado_em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
-                : '';
-              const nomeCliente = ((user as any)?.user_metadata?.display_name || (user as any)?.user_metadata?.full_name || user?.email?.split('@')[0] || 'Cliente') as string;
-              const horaExpira = meuCheckin
-                ? new Date(meuCheckin.expira_em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
-                : '';
-
-              return (
-                <View style={styles.cupomCard}>
-                  <View style={styles.cupomHeaderRow}>
-                    <Feather name="tag" size={14} color="#34D399" />
-                    <Text style={styles.cupomHeaderText}>{cupons.length > 1 ? `Cupons da casa · ${cupons.length}` : 'Cupom da casa'}</Text>
-                  </View>
-                  {!meuCheckin && (verTodosCupons || cupons.some((c) => dentroDaJanela(c.dias_semana, c.hora_inicio, c.hora_fim))) && (
-                    <Text style={styles.cupomExplica}>Ao chegar, toque em Usar no cupom que vale agora. Ele vira seu check-in e conta 1 visita no cartão.</Text>
-                  )}
-
-                  {checkinSemCupom && (
-                    <Text style={styles.fidDica}>Seu check-in de hoje já conta como visita. Escolha o cupom que quer usar:</Text>
-                  )}
-
-                  {confirmado && !checkinSemCupom ? (
-                    <>
-                      <Text style={styles.cupomTitulo}>{cupomAtivoDoCheckin?.titulo || 'Seu check-in'}</Text>
-                      <View style={styles.codigoBox}>
-                        <Feather name="check-circle" size={30} color="#4CAF7D" />
-                        <Text style={styles.confirmadoTitulo}>Check-in confirmado</Text>
-                        <Text style={styles.codigoLabel}>{nomeCliente} · {horaConfirmado}</Text>
-                        <Text style={styles.codigoValidade}>Mostre esta tela ao atendente para usar seu cupom</Text>
-                      </View>
-                    </>
-                  ) : meuCheckin && !checkinExpirado && !checkinSemCupom ? (
-                    <>
-                      <Text style={styles.cupomTitulo}>{cupomAtivoDoCheckin?.titulo || 'Seu check-in'}</Text>
-                      <View style={styles.codigoBox}>
-                        <Text style={styles.codigoLabel}>Mostre este código no caixa (a casa confirma, ou confirma sozinho no fim da noite)</Text>
-                        <Text style={styles.codigoTexto}>{meuCheckin.codigo}</Text>
-                        <Text style={styles.codigoValidade}>Válido até {horaExpira}</Text>
-                      </View>
-                    </>
-                  ) : (
-                    <>
-                    {(() => {
-                      const valeAgora = cupons.filter((c) => dentroDaJanela(c.dias_semana, c.hora_inicio, c.hora_fim));
-                      if (verTodosCupons || valeAgora.length > 0) return null;
+              <GrupoLista>
+                {pago && cupons.length > 0 && cuponsVisiveis.length === 0 ? (
+                  <LinhaLista
+                    icone="tag"
+                    corFundo="#F59E0B"
+                    corIcone="#1A1300"
+                    titulo={cupons.length > 1 ? `Cupons da casa · ${cupons.length}` : semPontoFinal(cupons[0].titulo)}
+                    detalhe={(() => {
                       const prox = textoJanela(cupons[0].dias_semana, cupons[0].hora_inicio, cupons[0].hora_fim);
-                      return <Text style={styles.cupomResumo}>Nenhum vale agora{prox ? ` · próximo: ${prox}` : ''}</Text>;
+                      return prox ? `Vale ${prox}` : 'Fora do horário hoje';
                     })()}
-                    {(verTodosCupons ? cupons : cupons.filter((c) => dentroDaJanela(c.dias_semana, c.hora_inicio, c.hora_fim)).slice(0, 1)).map((cupom, i) => {
-                      // Rodada 146 — cupom em linha de "ticket": nome e quando vale à esquerda, ação à direita.
-                      const vale = dentroDaJanela(cupom.dias_semana, cupom.hora_inicio, cupom.hora_fim);
-                      const janela = textoJanela(cupom.dias_semana, cupom.hora_inicio, cupom.hora_fim);
-                      return (
-                        <View key={cupom.id} style={[styles.ticket, i > 0 && styles.ticketBorda, cupom.id === cupomAlvo && styles.ticketAlvo]}>
-                          <View style={{ flex: 1 }}>
-                            <Text style={styles.ticketTitulo} numberOfLines={2}>{cupom.titulo}</Text>
-                            {!!cupom.descricao && <Text style={styles.ticketDesc} numberOfLines={2}>{cupom.descricao}</Text>}
-                            <Text style={[styles.ticketJanela, vale && { color: '#5BD69A' }]}>
-                              {vale ? 'Vale agora' : janela ? `Vale ${janela}` : 'Hoje não'}
-                            </Text>
-                            <SeloMarca tipo="cupom" id={cupom.id} />
-                            {!!brindeEscolhido[cupom.id] && <Text style={[styles.ticketJanela, { color: '#F2C94C' }]}>Seu brinde: {brindeEscolhido[cupom.id]}</Text>}
-                          </View>
-                          {vale ? (
-                            <TouchableOpacity
-                              style={[styles.ticketBtn, fazendoCheckin && { opacity: 0.5 }]}
-                              onPress={() => usarComEscolha(cupom.id, () => (checkinSemCupom ? handleUsarCupom(cupom.id) : handleFazerCheckin(cupom.id)))}
-                              disabled={fazendoCheckin}
-                              accessibilityRole="button"
-                              accessibilityLabel={`Usar o cupom ${cupom.titulo}`}
-                            >
-                              <Text style={styles.ticketBtnTxt}>{fazendoCheckin ? '...' : 'Usar'}</Text>
-                            </TouchableOpacity>
-                          ) : (
-                            <View style={styles.ticketFora}><Text style={styles.ticketForaTxt}>Hoje não</Text></View>
-                          )}
-                        </View>
-                      );
-                    })}
-                    {(() => {
-                      const mostrados = verTodosCupons ? cupons.length : Math.min(1, cupons.filter((c) => dentroDaJanela(c.dias_semana, c.hora_inicio, c.hora_fim)).length);
-                      if (cupons.length <= mostrados && !verTodosCupons) return null;
-                      return (
-                        <TouchableOpacity style={styles.verTodos} onPress={() => setVerTodosCupons((v) => !v)} accessibilityRole="button">
-                          <Text style={styles.verTodosTxt}>{verTodosCupons ? 'Mostrar menos' : `Ver ${cupons.length === 1 ? 'o cupom' : `todos os cupons (${cupons.length})`}`}</Text>
-                          <Feather name={verTodosCupons ? 'chevron-up' : 'chevron-down'} size={14} color="#34D399" />
-                        </TouchableOpacity>
-                      );
-                    })()}
-                    </>
-                  )}
-
-                  {meuCheckin && checkinExpirado && (
-                    <Text style={styles.cupomExpiradoTexto}>
-                      Seu código anterior expirou — faça check-in de novo pra gerar um código válido.
-                    </Text>
-                  )}
-                </View>
-              );
-            })()}
-
-            {(temPlanoPago(local) || badges.some((b) => /fundador/i.test(b.rotulo)) ? fidelidade : []).slice(0, 1).map((f) => {
-              const n = f.visitas_necessarias;
-              const v = Math.min(f.visitas, n);
-              const meta = f.visitas >= n;
-              const noMes = f.janela === 'mes';
-              const noPeriodo = f.visitas_periodo ?? f.visitas;
-              const totalVisitas = Math.max(f.visitas_total ?? noPeriodo, noPeriodo);
-              const vipN = f.visitas_vip ?? null;
-              const ehVip = !!vipN && noPeriodo >= vipN;
-              const checkinConfirmado = !!meuCheckin?.validado_em;
-              const checkinAberto = !!meuCheckin && !checkinConfirmado && new Date(meuCheckin.expira_em).getTime() >= Date.now();
-              const resumido = !fidAberto && !checkinAberto && !checkinConfirmado && !meta && !f.ja_ganhou;
-              if (resumido) {
-                return (
-                  <TouchableOpacity key={f.programa_id} style={[styles.fidCard, styles.fidResumo]} onPress={() => setFidAberto(true)} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel={`Cartão fidelidade: ${f.recompensa} a cada ${n} visitas. Toque para ver`}>
-                    <View style={styles.fidIcone}><Feather name="gift" size={16} color="#FFD54F" /></View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.fidResumoTitulo} numberOfLines={1}>{f.recompensa}</Text>
-                      <View style={styles.fidResumoLinha}>
-                        {n <= 12 && Array.from({ length: n }).map((_, i) => <View key={i} style={[styles.fidMini, i < v && styles.fidMiniOn]} />)}
-                        <Text style={styles.fidResumoSub}>{user ? `${f.visitas}/${n}` : `a cada ${n}`} visitas{noMes ? ' no mês' : ''}</Text>
-                      </View>
-                    </View>
-                    <TouchableOpacity style={[styles.ticketBtn, fazendoCheckin && { opacity: 0.5 }]} onPress={() => handleFazerCheckin(null)} disabled={fazendoCheckin} accessibilityRole="button">
-                      <Text style={styles.ticketBtnTxt}>{fazendoCheckin ? '...' : 'Check-in'}</Text>
-                    </TouchableOpacity>
-                  </TouchableOpacity>
-                );
-              }
-              return (
-                <View key={f.programa_id} style={styles.fidCard}>
-                  <TouchableOpacity style={styles.cupomHeaderRow} onPress={() => setFidAberto(false)} disabled={checkinAberto || checkinConfirmado} accessibilityRole="button">
-                    <Feather name="gift" size={14} color="#FFD54F" />
-                    <Text style={[styles.cupomHeaderText, { flex: 1 }]}>{f.nome || 'Cartão fidelidade'}</Text>
-                    {!checkinAberto && !checkinConfirmado && <Feather name="chevron-up" size={14} color="#A0A0B2" />}
-                  </TouchableOpacity>
-                  <Text style={styles.fidRegra}>
-                    A cada {n} visita{n === 1 ? '' : 's'}{noMes ? ' no mês' : ''}, ganhe:{' '}
-                    <Text style={{ color: '#FFD54F' }}>{f.recompensa}</Text>
-                  </Text>
-                  {!!f.descricao && <Text style={styles.cupomDescricao}>{f.descricao}</Text>}
-
-                  {n <= 12 ? (
-                    <View style={styles.fidBolinhas}>
-                      {Array.from({ length: n }).map((_, i) => (
-                        <View key={i} style={[styles.fidBolinha, i < v && styles.fidBolinhaOn]}>
-                          {i < v && <Feather name="check" size={11} color="#0B0B0E" />}
-                        </View>
-                      ))}
-                    </View>
-                  ) : (
-                    <View style={styles.fidBarra}>
-                      <View style={[styles.fidBarraOn, { width: `${Math.round((v / n) * 100)}%` }]} />
-                    </View>
-                  )}
-
-                  <Text style={styles.fidProgresso}>
-                    {!user
-                      ? 'Entre no app para acompanhar suas visitas.'
-                      : f.ja_ganhou
-                        ? noMes
-                          ? 'Você já ganhou o brinde deste mês! A contagem recomeça no dia 1º.'
-                          : 'Brinde conquistado! Uma nova contagem começou.'
-                        : meta
-                          ? 'Meta batida! Mostre esta tela ao atendente para ganhar seu brinde.'
-                          : `Você tem ${f.visitas} de ${n} visitas${noMes ? ' neste mês' : ''}.`}
-                  </Text>
-
-                  {!!user && totalVisitas > noPeriodo && (
-                    <Text style={styles.fidVezes}>{totalVisitas} visitas no total nesta casa.</Text>
-                  )}
-
-                  {!!vipN && !!f.beneficio_vip && (
-                    <View style={[styles.fidVip, ehVip && styles.fidVipOn]}>
-                      <Feather name="star" size={14} color={ehVip ? '#0B0B0E' : '#FFD54F'} />
-                      <Text style={[styles.fidVipTexto, ehVip && { color: '#0B0B0E' }]}>
-                        {ehVip
-                          ? `Cliente VIP! ${f.beneficio_vip}`
-                          : `Nível VIP: com ${vipN} visitas${noMes ? ' no mês' : ''} você ganha ${f.beneficio_vip}${user ? ` (faltam ${Math.max(0, vipN - noPeriodo)})` : ''}`}
-                      </Text>
-                    </View>
-                  )}
-
-                  {user && checkinAberto && meuCheckin && !meuCheckin.cupom_id && (
-                    <View style={styles.codigoBox}>
-                      <Text style={styles.codigoLabel}>Mostre este código no caixa para contar a visita</Text>
-                      <Text style={styles.codigoTexto}>{meuCheckin.codigo}</Text>
-                      <Text style={styles.codigoValidade}>
-                        Válido até {new Date(meuCheckin.expira_em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
-                      </Text>
-                    </View>
-                  )}
-
-                  {user && checkinConfirmado && !!meuCheckin?.cupom_id && (
-                    <Text style={styles.fidDica}>Visita de hoje contada neste check-in.</Text>
-                  )}
-                  {user && checkinConfirmado && !meuCheckin?.cupom_id && (
-                    <View style={styles.codigoBox}>
-                      <Feather name="check-circle" size={26} color="#4CAF7D" />
-                      <Text style={styles.confirmadoTitulo}>Check-in confirmado</Text>
-                      <Text style={styles.codigoValidade}>Visita contada. Mostre esta tela ao atendente.</Text>
-                    </View>
-                  )}
-
-                  {!checkinAberto && !checkinConfirmado && (
-                    <TouchableOpacity
-                      style={[styles.actionBtn, styles.cupomBtn, { marginTop: 10 }, fazendoCheckin && { opacity: 0.6 }]}
-                      onPress={() => handleFazerCheckin(null)}
-                      disabled={fazendoCheckin}
-                    >
-                      <Feather name="check-circle" size={18} color="#FFF" style={{ marginRight: 8 }} />
-                      <Text style={styles.actionBtnText}>{fazendoCheckin ? 'Fazendo check-in...' : 'Fazer check-in'}</Text>
-                    </TouchableOpacity>
-                  )}
-                  {cupons.length > 0 && !checkinAberto && !checkinConfirmado && (
-                    <Text style={styles.fidDica}>Conta 1 visita. Se for usar um cupom, toque em Usar no cupom: vale como check-in também.</Text>
-                  )}
-                  {!!user && (
-                    <TouchableOpacity onPress={carregarDados} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                      <Text style={styles.fidAtualizar}>Atualizar minhas visitas</Text>
-                    </TouchableOpacity>
-                  )}
-                </View>
-              );
-            })}
-
-            {/* Rodada 148 — Foto da galera: vai para Minhas memórias e, se a pessoa quiser, para a casa (Premium/Fundador). */}
-            {publicaRecursosPremium(local) && <FotoDaGalera localId={local.id} nomeCasa={local.nome} />}
-
-            {publicaRecursosPremium(local) && local.galeria_fotos && local.galeria_fotos.length > 0 && (
-              <View style={styles.cardSecao}>
-                <SecaoTitulo icone="image" titulo="Fotos" direita={<Text style={styles.secaoContagem}>{local.galeria_fotos.length}</Text>} />
-                {local.galeria_fotos.length === 1 ? (
-                  <TouchableOpacity activeOpacity={0.9} onPress={() => setFotoZoom(local.galeria_fotos![0])}>
-                    <Image source={{ uri: local.galeria_fotos[0] }} style={styles.galeriaFotoUnica} resizeMode="cover" />
-                  </TouchableOpacity>
-                ) : (
-                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
-                    {local.galeria_fotos.map((url, idx) => (
-                      <TouchableOpacity key={idx} activeOpacity={0.9} onPress={() => setFotoZoom(url)}>
-                        <Image source={{ uri: url }} style={styles.galeriaFoto} resizeMode="cover" />
-                      </TouchableOpacity>
-                    ))}
-                  </ScrollView>
-                )}
-              </View>
-            )}
-
-            {publicaRecursosPremium(local) && local.video_url && (
-              <TouchableOpacity
-                style={styles.videoCard}
-                activeOpacity={0.85}
-                onPress={() => Linking.openURL(local.video_url!)}
-              >
-                <View style={styles.videoPlay}>
-                  <Feather name="play" size={18} color="#FFF" />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.videoTitulo}>Assista ao vídeo</Text>
-                  <Text style={styles.videoSub}>Conheça o lugar por dentro</Text>
-                </View>
-                <Feather name="external-link" size={16} color="#A0A0B2" />
-              </TouchableOpacity>
-            )}
-
-            {/* Rodada 63 — hospedagem: tipo, comodidades, quartos/áreas comuns/lazer e locais próximos */}
-            <HospedagemDetalhes
-              localId={local.id}
-              lat={local.lat}
-              lng={local.lng}
-              cidade={local.cidade}
-              premium={publicaRecursosPremium(local)}
-            />
-
-            {local.horario_funcionamento && DIAS_SEMANA.some((d) => local.horario_funcionamento?.[d.chave]?.aberto) && (() => {
-              const status = statusAgora(local.horario_funcionamento);
-              const chaveHoje = CHAVES_POR_DIA_JS[new Date().getDay()];
-              return (
-                <View style={styles.cardSecao}>
-                  <SecaoTitulo
-                    icone="clock"
-                    titulo="Horário de funcionamento"
+                    acao="Ver"
+                    onPress={() => setVerTodosCupons(true)}
                   />
-                  {status && (
-                    <View style={[styles.statusPill, status.aberto ? styles.statusAberto : styles.statusFechado]}>
-                      <View style={[styles.statusPonto, { backgroundColor: status.aberto ? '#4CAF7D' : '#E5484D' }]} />
-                      <Text style={[styles.statusTxt, { color: status.aberto ? '#4CAF7D' : '#E5484D' }]}>{status.texto}</Text>
-                    </View>
-                  )}
-                  {DIAS_SEMANA.map((d, i) => {
-                    const dia = local.horario_funcionamento?.[d.chave];
-                    const hoje = d.chave === chaveHoje;
-                    const aberto = !!dia?.aberto;
-                    return (
-                      <View
-                        key={d.chave}
-                        style={[styles.horarioLinha, hoje && styles.horarioHoje, i === DIAS_SEMANA.length - 1 && { marginBottom: 0 }]}
-                      >
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                          <Text style={[styles.horarioDia, !aberto && { color: '#626274' }, hoje && { color: '#FFF' }]}>{d.label}</Text>
-                          {hoje && <Text style={styles.horarioHojeTag}>HOJE</Text>}
-                        </View>
-                        {aberto ? (
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 1 }}>
-                            {!!dia.musica_ao_vivo && (
-                              <View style={styles.musicaPill}>
-                                <Feather name="music" size={10} color="#E1306C" />
+                ) : null}
+                {pago ? cuponsVisiveis.map((cupom) => {
+                  const vale = dentroDaJanela(cupom.dias_semana, cupom.hora_inicio, cupom.hora_fim);
+                  const janela = textoJanela(cupom.dias_semana, cupom.hora_inicio, cupom.hora_fim);
+                  const noCheckin = checkinValendo && meuCheckin?.cupom_id === cupom.id;
+                  const detalhe = [cupom.descricao, vale ? `Vale agora${cupom.hora_fim ? ` · até ${horaCurta(cupom.hora_fim)}` : ''}` : janela ? `Vale ${janela}` : 'Fora do horário hoje'].filter(Boolean).join(' · ');
+                  return (
+                    <LinhaLista
+                      key={cupom.id}
+                      sigla={siglaDoCupom(cupom.titulo)}
+                      icone="tag"
+                      corFundo="#F59E0B"
+                      corIcone="#1A1300"
+                      titulo={semPontoFinal(cupom.titulo)}
+                      detalhe={detalhe}
+                      destaque={cupom.id === cupomAlvo}
+                      abaixo={
+                        <>
+                          <SeloMarca tipo="cupom" id={cupom.id} />
+                          {!!brindeEscolhido[cupom.id] && <Text style={styles.brindeEscolhido}>Seu brinde: {brindeEscolhido[cupom.id]}</Text>}
+                        </>
+                      }
+                      // 03/12/2026 (Andrea): fora do horário, em vez de "Hoje não" o botão fecha a lista de cupons
+                      acao={noCheckin ? 'Liberado' : vale ? (fazendoCheckin ? '...' : 'Usar') : verTodosCupons ? 'Fechar' : undefined}
+                      acaoApagada={noCheckin}
+                      desabilitado={fazendoCheckin}
+                      rotulo={vale && !noCheckin ? `Usar o cupom ${cupom.titulo}` : `${cupom.titulo}. ${detalhe}`}
+                      onPress={vale && !noCheckin ? () => usarComEscolha(cupom.id, () => (checkinSemCupom ? handleUsarCupom(cupom.id) : handleFazerCheckin(cupom.id))) : !vale && verTodosCupons ? () => setVerTodosCupons(false) : undefined}
+                    />
+                  );
+                }) : null}
+                {pago && (verTodosCupons ? cupons.length > 1 : cupons.length > cuponsVisiveis.length && cuponsVisiveis.length > 0) ? (
+                  <LinhaLista
+                    titulo={verTodosCupons ? 'Mostrar menos cupons' : `Ver todos os cupons (${cupons.length})`}
+                    onPress={() => setVerTodosCupons((v) => !v)}
+                  />
+                ) : null}
+                {pago && acaoAqui ? (
+                  <LinhaLista
+                    sigla="GRÁTIS"
+                    corFundo="#FFFFFF"
+                    corIcone="#1C1530"
+                    titulo={`Prove grátis · ${acaoAqui.marca}`}
+                    detalhe={[acaoAqui.brinde || acaoAqui.chamada, textoRestam(acaoAqui)].filter(Boolean).join(' · ') || acaoAqui.nome}
+                    acao="Quero"
+                    rotulo={`Prove grátis, ${acaoAqui.marca}. Ver a ação e ganhar o brinde`}
+                    onPress={() => router.push(`/marca/${acaoAqui.id}` as any)}
+                  />
+                ) : null}
+                {fid ? (() => {
+                  const n = fid.visitas_necessarias;
+                  const v = Math.min(fid.visitas, n);
+                  const meta = fid.visitas >= n;
+                  const falta = Math.max(0, n - fid.visitas);
+                  const detalhe = !user
+                    ? `A cada ${n} visita${n === 1 ? '' : 's'}${fid.janela === 'mes' ? ' no mês' : ''}, ganhe ${fid.recompensa}`
+                    : fid.ja_ganhou
+                      ? 'Brinde conquistado! A contagem recomeça.'
+                      : meta
+                        ? 'Meta batida! Mostre ao atendente'
+                        : `Mais ${falta} visita${falta === 1 ? '' : 's'} e ganha ${fid.recompensa}`;
+                  return (
+                    <LinhaLista
+                      sigla={user ? `${v}/${n}` : undefined}
+                      icone="gift"
+                      corFundo={COR.roxo}
+                      titulo={fid.nome || 'Cartão fidelidade'}
+                      detalhe={detalhe}
+                      acao={fidAberto ? 'Fechar' : 'Ver'}
+                      onPress={() => setFidAberto((x) => !x)}
+                    />
+                  );
+                })() : null}
+                {festaVip ? (
+                  <LinhaLista
+                    sigla="VIP"
+                    corFundo={COR.verde}
+                    corIcone="#0B2A1F"
+                    titulo={`Lista VIP · ${festaVip.titulo}`}
+                    detalhe={
+                      (festaVip.meuStatus && STATUS_VIP[festaVip.meuStatus]) ||
+                      festaVip.lista.descricao ||
+                      (festaVip.lista.vagas_limite ? `Restam ${Math.max(0, festaVip.lista.vagas_limite - festaVip.lista.vagas_ocupadas)} vagas` : `Hoje às ${horaCurta(hora(festaVip.data_inicio))}`)
+                    }
+                    acao={festaVip.meuStatus ? 'Ver' : 'Entrar'}
+                    onPress={() => router.push(`/evento/${festaVip.id}` as any)}
+                  />
+                ) : null}
+                {/* 03/12/2026 — enquete com prêmio como linha dos benefícios (antes: card verde separado) */}
+                {pago ? <EnqueteDaCasa localId={local.id} naLista /> : null}
+              </GrupoLista>
+              {/* 02/12/2026 — como usar vira rodapé curto do grupo (estilo Ajustes), embaixo dos benefícios. */}
+              {/* 03/12/2026: a dica só aparece para quem ainda não fez check-in aqui */}
+              {pago && !meuCheckin && !((fid?.visitas_total ?? fid?.visitas ?? 0) > 0) && (
+                <Text style={styles.comoUsarTxt}>Faça o <Text style={styles.passoForte}>check-in</Text> ao chegar e mostre a tela para a equipe.</Text>
+              )}
+
+              {/* Cartão fidelidade aberto: progresso, nível VIP e atualizar */}
+              {fid && fidAberto && (() => {
+                const n = fid.visitas_necessarias;
+                const v = Math.min(fid.visitas, n);
+                const noMes = fid.janela === 'mes';
+                const noPeriodo = fid.visitas_periodo ?? fid.visitas;
+                const total = Math.max(fid.visitas_total ?? noPeriodo, noPeriodo);
+                const vipN = fid.visitas_vip ?? null;
+                const ehVip = !!vipN && noPeriodo >= vipN;
+                return (
+                  <View style={styles.fid}>
+                    <Text style={styles.fidRegra}>
+                      A cada {n} visita{n === 1 ? '' : 's'}{noMes ? ' no mês' : ''}, ganhe: <Text style={{ color: COR.dourado }}>{fid.recompensa}</Text>
+                    </Text>
+                    {!!fid.descricao && <Text style={styles.fidTexto}>{fid.descricao}</Text>}
+                    {n <= 12 ? (
+                      <View style={styles.fidBolinhas} accessibilityLabel={`${v} de ${n} visitas`}>
+                        {Array.from({ length: n }).map((_, i) => (
+                          <View key={i} style={[styles.fidBolinha, i < v && styles.fidBolinhaOn]}>
+                            {i < v && <Feather name="check" size={11} color="#1A1300" />}
+                          </View>
+                        ))}
+                      </View>
+                    ) : (
+                      <View style={styles.fidBarra}><View style={[styles.fidBarraOn, { width: `${Math.round((v / n) * 100)}%` }]} /></View>
+                    )}
+                    <Text style={styles.fidTexto}>
+                      {!user
+                        ? 'Entre no app para acompanhar suas visitas.'
+                        : fid.ja_ganhou
+                          ? noMes ? 'Você já ganhou o brinde deste mês! A contagem recomeça no dia 1º.' : 'Brinde conquistado! Uma nova contagem começou.'
+                          : fid.visitas >= n
+                            ? 'Meta batida! Mostre esta tela ao atendente para ganhar seu brinde.'
+                            : `Você tem ${fid.visitas} de ${n} visitas${noMes ? ' neste mês' : ''}.`}
+                    </Text>
+                    {!!user && total > noPeriodo && <Text style={styles.fidTexto}>{total} visitas no total nesta casa.</Text>}
+                    {!!vipN && !!fid.beneficio_vip && (
+                      <View style={[styles.fidVip, ehVip && styles.fidVipOn]}>
+                        <Feather name="star" size={14} color={ehVip ? '#1A1300' : COR.dourado} />
+                        <Text style={[styles.fidVipTxt, ehVip && { color: '#1A1300' }]}>
+                          {ehVip
+                            ? `Cliente VIP! ${fid.beneficio_vip}`
+                            : `Nível VIP: com ${vipN} visitas${noMes ? ' no mês' : ''} você ganha ${fid.beneficio_vip}${user ? ` (faltam ${Math.max(0, vipN - noPeriodo)})` : ''}`}
+                        </Text>
+                      </View>
+                    )}
+                    {!fid.ja_ganhou && fid.visitas < n && (
+                      <Pressable onPress={() => void handleEstouAqui()} disabled={estouAquiEnviando} style={({ pressed }) => [styles.fidBotao, pressed && { opacity: 0.85 }]} accessibilityRole="button" accessibilityLabel="Fazer check-in: contar a visita de hoje">
+                        {estouAquiEnviando ? <ActivityIndicator color="#FFF" /> : (
+                          <>
+                            <Feather name="map-pin" size={16} color="#FFF" />
+                            <Text style={styles.fidBotaoTxt}>Fazer check-in · contar a visita de hoje</Text>
+                          </>
+                        )}
+                      </Pressable>
+                    )}
+                    {!!user && fid.visitas >= n && !fid.ja_ganhou && (
+                      <View style={styles.fidResgate}>
+                        <Feather name="gift" size={16} color="#1A1300" />
+                        <Text style={styles.fidResgateTxt}>Mostre esta tela no balcão para ganhar {fid.recompensa}</Text>
+                      </View>
+                    )}
+                  </View>
+                );
+              })()}
+
+            </>
+          )}
+
+          {/* 03/12/2026 (Andrea: "aonde vai a enquete da casa?") — enquete com prêmio também na página da casa
+              (antes só na Home, para quem fez check-in nos últimos 3 dias). Some quando a casa não tem enquete no ar. */}
+          {pago && !temBeneficios && <View style={{ marginTop: 10 }}><EnqueteDaCasa localId={local.id} /></View>}
+
+          {/* 03/12/2026 (Andrea) — nova ordem: esta semana → benefícios (com enquete) → fotos/vídeo/foto da galera → informações → sobre.
+              Quem abre a casa vê primeiro o que rola e o que ganha; as fotos vêm depois. */}
+          {/* Fotos: da galera (Premium/Fundador), galeria e vídeo */}
+          {publicaRecursosPremium(local) && (
+            <View style={{ marginTop: 8 }}>
+            <>
+              {/* 03/12/2026 — fotos, vídeo e foto da galera numa fileira só (antes: fileira + 2 cards grandes) */}
+              <TituloSecao texto="Fotos" />
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
+                {!!local.video_url && (
+                  <Pressable style={styles.fotoVideo} onPress={() => Linking.openURL(local.video_url!)} accessibilityRole="button" accessibilityLabel="Assistir ao vídeo do lugar">
+                    {(local.galeria_fotos?.[0] || local.foto_capa_url) ? <Image source={{ uri: (local.galeria_fotos?.[0] || local.foto_capa_url)! }} style={StyleSheet.absoluteFill} resizeMode="cover" /> : null}
+                    <View style={styles.fotoVideoVeu} />
+                    <View style={styles.videoPlay}><Feather name="play" size={18} color="#FFF" /></View>
+                    <Text style={styles.fotoVideoTxt}>Vídeo</Text>
+                  </Pressable>
+                )}
+                {(local.galeria_fotos || []).map((url, idx) => (
+                  <Pressable key={idx} onPress={() => setFotoZoom(url)} accessibilityRole="imagebutton" accessibilityLabel={`Foto ${idx + 1} de ${local.galeria_fotos!.length}. Ampliar`}>
+                    <Image source={{ uri: url }} style={styles.foto} resizeMode="cover" />
+                  </Pressable>
+                ))}
+                {/* Rodada 148 — Foto da galera: vai para Minhas memórias e, se a pessoa quiser, para a casa. */}
+                <FotoDaGalera localId={local.id} nomeCasa={local.nome} miniatura />
+              </ScrollView>
+            </>
+            </View>
+          )}
+
+          {/* Cardápio e contato — 03/12/2026: cardápio no mesmo bloco de Endereço e Instagram */}
+          {!endereco && !local.instagram && !temReserva && !temHorarios && <BotaoCardapio localId={local.id} comoLinha />}
+          {(!!endereco || !!local.instagram || temReserva || temHorarios) && (
+            <View style={{ marginTop: 10 }}>
+              <GrupoLista>
+                {/* 03/12/2026 — reserva no topo do bloco de informações */}
+                {temReserva && reserva!.modo === 'app' ? (
+                  <LinhaLista
+                    icone="calendar"
+                    corFundo={COR.rosa}
+                    titulo={reserva!.chamada || 'Reservar mesa'}
+                    detalhe="Escolha o dia, o horário e quantas pessoas"
+                    acao="Reservar"
+                    onPress={abrirReserva}
+                  />
+                ) : null}
+                <BotaoCardapio localId={local.id} soLinha />
+                {endereco ? <LinhaLista icone="map-pin" corFundo="#3B82F6" titulo="Endereço" detalhe={endereco} onPress={handleAbrirMapa} rotulo={`Endereço: ${endereco}. Abrir no mapa`} /> : null}
+                {local.instagram ? <LinhaLista icone="instagram" corFundo="#C13584" titulo="Instagram" detalhe={local.instagram.startsWith('http') ? undefined : `@${local.instagram.replace(/^@/, '')}`} onPress={handleAbrirInstagram} /> : null}
+                {/* 03/12/2026 — horários viraram uma linha do bloco (antes: seção inteira no fim da página) */}
+                {temHorarios ? (
+                  <LinhaLista
+                    icone="clock"
+                    corFundo="#6D5BD0"
+                    titulo="Horários"
+                    detalhe={textoHorarioHoje}
+                    acao={horariosAbertos ? 'Fechar' : 'Ver'}
+                    onPress={() => setHorariosAbertos((x) => !x)}
+                  />
+                ) : null}
+                {/* 03/12/2026 — semana aberta embaixo da linha, na largura do bloco (antes ficava espremida ao lado do ícone) */}
+                {temHorarios && horariosAbertos ? (
+                  <View style={styles.horariosLista}>
+                    {DIAS_SEMANA.map((d) => {
+                      const dia = local.horario_funcionamento?.[d.chave];
+                      const hoje = d.chave === chaveHoje;
+                      const aberto = !!dia?.aberto;
+                      return (
+                        <View key={d.chave} style={[styles.horario, hoje && styles.horarioHoje]} accessible accessibilityLabel={`${d.label}${hoje ? ', hoje' : ''}: ${aberto ? (dia.abre && dia.fecha ? `${dia.abre} às ${dia.fecha}` : 'aberto') : 'fechado'}${aberto && dia.musica_ao_vivo ? `, música ao vivo às ${dia.musica_ao_vivo}` : ''}`}>
+                          <View style={{ flex: 1, minWidth: 0 }}>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                              <Text style={[styles.horarioDia, !aberto && { color: COR.fraco }, hoje && { color: '#FFF' }]}>{d.label}</Text>
+                              {hoje && <Text style={styles.horarioHojeTag}>HOJE</Text>}
+                            </View>
+                            {aberto && !!dia.musica_ao_vivo && (
+                              <View style={styles.musicaLinha}>
+                                <Feather name="music" size={10} color={COR.rosa} />
                                 <Text style={styles.musicaTxt}>ao vivo {dia.musica_ao_vivo}</Text>
                               </View>
                             )}
-                            <Text style={[styles.horarioValor, hoje && { color: '#FFF', fontWeight: '700' }]}>
-                              {dia.abre && dia.fecha ? `${dia.abre} – ${dia.fecha}` : 'Aberto'}
-                            </Text>
                           </View>
-                        ) : (
-                          <Text style={[styles.horarioValor, { color: '#626274' }]}>Fechado</Text>
-                        )}
-                      </View>
-                    );
-                  })}
-                </View>
-              );
-            })()}
-
-            {/* AVALIAÇÕES — mesmo cartão e título das demais seções */}
-            <View style={styles.cardSecao}>
-              <SecaoTitulo
-                icone="star"
-                titulo="Avaliações"
-                direita={
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                    {local.rating_total > 0 && <Text style={styles.secaoContagem}>{local.rating_total}</Text>}
-                    <TouchableOpacity onPress={handleAbrirReview} activeOpacity={0.8} style={styles.reviewCta}>
-                      <Text style={styles.reviewCtaTxt}>{minhaAvaliacao ? 'Editar avaliação' : 'Avaliar'}</Text>
-                    </TouchableOpacity>
+                          <Text style={[styles.horarioValor, !aberto && { color: COR.fraco }, hoje && aberto && { color: '#FFF', fontWeight: '700' }]}>
+                            {aberto ? (dia.abre && dia.fecha ? `${dia.abre} – ${dia.fecha}` : 'Aberto') : 'Fechado'}
+                          </Text>
+                        </View>
+                      );
+                    })}
                   </View>
-                }
-              />
+                ) : null}
+              </GrupoLista>
+            </View>
+          )}
 
-              {avaliacoes.length === 0 ? (
-                <View style={styles.emptyReviewsBox}>
-                  <Feather name="message-circle" size={20} color="#626274" />
-                  <Text style={styles.emptyReviewsText}>
-                    Ainda não há avaliações. Seja a primeira pessoa a avaliar!
-                  </Text>
+          {/* Sobre */}
+          {(!!local.descricao?.trim() || !!local.classificacao_lgbt) && <TituloSecao texto="Sobre" />}
+          {!!local.descricao?.trim() && (
+            <View style={styles.cartao}>
+              <Text style={styles.sobreTexto} numberOfLines={sobreAberto ? undefined : 3}>{local.descricao.trim()}</Text>
+              {local.descricao.trim().length > 140 && (
+                <Pressable onPress={() => setSobreAberto((v) => !v)} accessibilityRole="button" style={{ minHeight: 32, justifyContent: 'center' }}>
+                  <Text style={styles.verMais}>{sobreAberto ? 'Ver menos' : 'Ler mais'}</Text>
+                </Pressable>
+              )}
+            </View>
+          )}
+          {local.classificacao_lgbt && (() => {
+            const classificacao = CLASSIFICACOES_LGBT.find((c) => c.value === local.classificacao_lgbt);
+            if (!classificacao) return null;
+            return (
+              <View style={[styles.cartao, styles.classificacao]}>
+                <Text style={{ fontSize: 17 }}>{classificacao.emoji}</Text>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.classificacaoLabel}>{classificacao.label}</Text>
+                  <Text style={styles.classificacaoDescricao}>{classificacao.descricao}</Text>
                 </View>
-              ) : (
-              avaliacoes.map((av) => (
-                <View key={av.id} style={styles.reviewCard}>
-                  <View style={styles.reviewCardHeader}>
-                    <Text style={styles.reviewAuthor}>
-                      {av.perfis_publicos?.display_name || 'Usuário Dicas LGBT+'}
-                    </Text>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
-                      {[1, 2, 3, 4, 5].map((n) => (
-                        <Feather
-                          key={n}
-                          name="star"
-                          size={11}
-                          color={n <= av.nota ? '#FFD54F' : '#2D2B3D'}
-                        />
-                      ))}
+              </View>
+            );
+          })()}
+          <AcolhimentoDaCasa localId={local.id} />
+
+          {/* Rodada 63 — hospedagem: tipo, comodidades, quartos/áreas comuns/lazer e locais próximos */}
+          <HospedagemDetalhes localId={local.id} lat={local.lat} lng={local.lng} cidade={local.cidade} premium={publicaRecursosPremium(local)} />
+
+          {/* Avaliações (denunciar e bloquear seguem iguais — App Store 1.2) */}
+          {/* 03/12/2026 — "Quem foi diz" + "Avaliações" viram uma seção só: notas do selo em cima, 2 avaliações e "Ver todas" */}
+          <TituloSecao
+            texto="O que dizem"
+            direita={
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                {local.rating_total > 0 && (
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }} accessibilityLabel={`Nota ${local.rating_media.toFixed(1)}, ${local.rating_total} avaliações`}>
+                    <Feather name="star" size={13} color={COR.dourado} />
+                    <Text style={styles.contagem}>{local.rating_media.toFixed(1).replace('.', ',')} ({local.rating_total})</Text>
+                  </View>
+                )}
+                <Pressable onPress={handleAbrirReview} style={styles.avaliarBtn} accessibilityRole="button">
+                  <Text style={styles.avaliarTxt}>{minhaAvaliacao ? 'Editar' : 'Avaliar'}</Text>
+                </Pressable>
+              </View>
+            }
+          />
+          <View style={styles.cartao}>
+            {!!selo && selo.respostas >= 5 && (
+              <View style={styles.dizemSelo}>
+                <View style={styles.quemFoi}>
+                  {([['Acolhimento', selo.acolhimento], ['Saída segura', selo.saida], ['Equipe', selo.equipe]] as const).map(([r, v]) => (
+                    <View key={r} style={styles.quemFoiItem} accessible accessibilityLabel={`${r}: ${v != null ? v.toFixed(1).replace('.', ',') : 'sem nota'} de 5`}>
+                      <Text style={styles.quemFoiNota}>{v != null ? v.toFixed(1).replace('.', ',') : '–'}</Text>
+                      <Text style={styles.quemFoiRotulo}>{r}</Text>
+                    </View>
+                  ))}
+                </View>
+                <Text style={styles.dizemSeloTxt}>
+                  {selo.tem_selo ? `Selo Lugar seguro · ${selo.respostas} pessoas que estiveram aqui nos últimos 12 meses` : `Notas de ${selo.respostas} pessoas nos últimos 12 meses`}
+                </Text>
+              </View>
+            )}
+            {avaliacoes.length === 0 ? (
+              <Text style={styles.vazio}>Ainda não há avaliações. Seja a primeira pessoa a avaliar!</Text>
+            ) : (
+              (todasAvaliacoes ? avaliacoes : avaliacoes.slice(0, 2)).map((av, i) => (
+                <View key={av.id} style={[styles.review, i > 0 && styles.reviewBorda]}>
+                  <View style={styles.reviewTopo}>
+                    <Text style={styles.reviewAutor} numberOfLines={1}>{av.perfis_publicos?.display_name || 'Usuário Dicas LGBT+'}</Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }} accessibilityLabel={`${av.nota} de 5 estrelas`}>
+                      {[1, 2, 3, 4, 5].map((n) => <Feather key={n} name="star" size={11} color={n <= av.nota ? COR.dourado : '#3A3150'} />)}
                       {av.user_id !== user?.id && (
-                        <TouchableOpacity
-                          onPress={() => handleOpcoesAvaliacao(av)}
-                          hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-                          style={{ marginLeft: 8 }}
-                          accessibilityRole="button"
-                          accessibilityLabel="Denunciar ou bloquear"
-                        >
-                          <Feather name="more-horizontal" size={16} color="#A0A0B2" />
-                        </TouchableOpacity>
+                        <Pressable onPress={() => handleOpcoesAvaliacao(av)} hitSlop={14} style={{ marginLeft: 8, paddingHorizontal: 4 }} accessibilityRole="button" accessibilityLabel="Opções da avaliação: denunciar ou bloquear">
+                          <Feather name="more-horizontal" size={16} color={COR.detalhe} />
+                        </Pressable>
                       )}
                     </View>
                   </View>
-                  {av.comentario && <Text style={styles.reviewComment}>{av.comentario}</Text>}
+                  {!!av.comentario && <Text style={styles.reviewTexto}>{av.comentario}</Text>}
                 </View>
               ))
-              )}
-            </View>
+            )}
+            {avaliacoes.length > 2 && (
+              <Pressable onPress={() => setTodasAvaliacoes((x) => !x)} accessibilityRole="button" style={{ minHeight: 36, justifyContent: 'center' }}>
+                <Text style={styles.verMais}>{todasAvaliacoes ? 'Ver menos' : `Ver todas (${local.rating_total > avaliacoes.length ? local.rating_total : avaliacoes.length})`}</Text>
+              </Pressable>
+            )}
           </View>
-        </ScrollView>
-      </SafeAreaView>
 
-      {/* ZOOM DE FOTO / PROGRAMAÇÃO */}
+        </View>
+      </ScrollView>
+
+      {/* Voltar e favoritar: fixos no alto */}
+      {/* 01/12/2026 — topo das páginas com foto: voltar em círculo de 36 (área de toque 44) e, à direita, compartilhar e salvar. Sem logo. */}
+      <Pressable style={[styles.topoBtn, { top: insets.top + 8, left: 16 }]} hitSlop={4} onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Voltar">
+        <Feather name="chevron-left" size={22} color="#FFF" />
+      </Pressable>
+      <Pressable
+        style={[styles.topoBtn, { top: insets.top + 8, right: 16 }]}
+        hitSlop={4}
+        onPress={handleToggleFavorito}
+        disabled={favoritoLoading}
+        accessibilityRole="button"
+        accessibilityLabel={isFavorito ? 'Tirar dos favoritos' : 'Salvar nos favoritos'}
+        accessibilityState={{ selected: isFavorito }}
+      >
+        {favoritoLoading ? <ActivityIndicator size="small" color="#FFF" /> : <Feather name="bookmark" size={20} color={isFavorito ? COR.rosa : '#FFF'} />}
+      </Pressable>
+
+      <Pressable
+        style={[styles.topoBtn, { top: insets.top + 8, right: 16 + 36 + 8 }]}
+        hitSlop={4}
+        onPress={() => Share.share({ message: `${local.nome}${local.bairro ? ` · ${nomeBonito(local.bairro)}` : ''} — vi no app Dicas LGBT+ 🏳️‍🌈` }).catch(() => {})}
+        accessibilityRole="button"
+        accessibilityLabel="Compartilhar"
+      >
+        <Feather name="share-2" size={16} color="#FFF" />
+      </Pressable>
+
+      {/* 03/12/2026 (Apple 1.2) — menu ⋯ com "Denunciar este local". */}
+      <Pressable
+        style={[styles.topoBtn, { top: insets.top + 8, right: 16 + (36 + 8) * 2 }]}
+        hitSlop={4}
+        // 03/12/2026 (Andrea: "os 3 pontinhos não deixam claro") — bandeira = denunciar, abre direto o formulário
+        onPress={() => den.abrir({ tipo: 'local', id: local.id, titulo: 'Denunciar este local' })}
+        accessibilityRole="button"
+        accessibilityLabel="Denunciar este local"
+      >
+        <Feather name="flag" size={16} color="#FFF" />
+      </Pressable>
+      {den.folha}
+
+      {/* Estou aqui + Como chegar + WhatsApp/Reserva */}
+      <BotaoFixoRodape
+        titulo="Fazer check-in"
+        icone="map-pin"
+        onPress={() => void handleEstouAqui()}
+        carregando={estouAquiEnviando}
+        rotulo={pago ? 'Fazer check-in: conta a visita, libera o cupom e o brinde' : 'Fazer check-in: entrar no termômetro da casa'}
+      >
+        <BotaoQuadrado icone="navigation" rotulo="Como chegar" curto="Rota" onPress={handleAbrirMapa} />
+        {/* 03/12/2026 (Andrea): reserva pelo app saiu do rodapé (com 4 botões o "Fazer check-in" cortava) e foi para o bloco
+            Cardápio · Endereço · Instagram. Reserva por WhatsApp continua aqui no lugar do botão de WhatsApp. */}
+        {temReserva && reserva!.modo === 'whatsapp' && (
+          <BotaoQuadrado
+            icone="message-circle"
+            rotulo="WhatsApp e reserva"
+            curto="WhatsApp"
+            onPress={abrirReserva}
+          />
+        )}
+        {!(temReserva && reserva!.modo === 'whatsapp') && !!whatsLocal && (
+          <BotaoQuadrado
+            icone="message-circle"
+            rotulo={`Falar com ${local.nome} no WhatsApp`}
+            curto="WhatsApp"
+            onPress={() => {
+              const msg = encodeURIComponent(`Olá! Encontrei vocês no app Dicas LGBT+ e gostaria de mais informações.`);
+              void Linking.openURL(`https://api.whatsapp.com/send?phone=${whatsLocal}&text=${msg}`);
+            }}
+          />
+        )}
+      </BotaoFixoRodape>
+
+      {!!escolha && (
+        <EscolhaBrinde
+          visivel
+          marca={escolha.acao.marca}
+          pergunta={escolha.acao.brinde_pergunta}
+          opcoes={escolha.acao.brinde_opcoes || []}
+          cor={corDaMarca(escolha.acao)}
+          aoFechar={() => setEscolha(null)}
+          aoEscolher={(opcao) => {
+            const e = escolha;
+            setEscolha(null);
+            setBrindeEscolhido((b) => ({ ...b, [e.cupomId]: opcao }));
+            supabase.rpc('registrar_escolha_brinde', { p_acao: e.acao.id, p_cupom: e.cupomId, p_opcao: opcao }).then(() => {}, () => {});
+            e.seguir();
+          }}
+        />
+      )}
+
+      {/* Como está aí? (sinais opcionais do termômetro) */}
+      <Modal visible={sinaisAberto} transparent animationType="fade" onRequestClose={() => setSinaisAberto(false)}>
+        <Pressable style={styles.modalOverlay} onPress={() => setSinaisAberto(false)} accessibilityLabel="Fechar">
+          <Pressable style={styles.modalCaixa} onPress={() => {}}>
+            <Text style={styles.modalTitle}>Como está o {local.nome} agora?</Text>
+            <Text style={styles.sinaisNota}>Opcional. Ninguém vê quem está lá, só o movimento.</Text>
+            {GRUPOS_SINAIS.map((g) => (
+              <View key={g.k} style={{ marginTop: 12 }}>
+                <Text style={styles.sinaisGrupo}>{g.tit}</Text>
+                <View style={{ flexDirection: 'row', gap: 6 }}>
+                  {[1, 2, 3].map((n) => {
+                    const on = sinais[g.k] === n;
+                    return (
+                      <Pressable
+                        key={n}
+                        style={[styles.sinal, on && styles.sinalOn]}
+                        onPress={() => setSinais({ ...sinais, [g.k]: on ? undefined : n })}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: on }}
+                      >
+                        <Text style={[styles.sinalTxt, on && { color: COR.textoSobreRosa }]}>{ROTULO[g.k][n]}</Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+            ))}
+            <Pressable style={[styles.modalBotao, { marginTop: 18 }]} onPress={() => void enviarSinais()} disabled={enviandoSinais} accessibilityRole="button">
+              {enviandoSinais ? <ActivityIndicator color={COR.textoSobreRosa} /> : <Text style={styles.modalBotaoTxt}>Enviar</Text>}
+            </Pressable>
+            <Pressable style={styles.modalPular} onPress={() => setSinaisAberto(false)} accessibilityRole="button">
+              <Text style={styles.modalPularTxt}>Agora não</Text>
+            </Pressable>
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      {/* ZOOM DE FOTO */}
       <Modal visible={!!fotoZoom} transparent animationType="fade" onRequestClose={() => setFotoZoom(null)}>
-        <TouchableOpacity style={styles.zoomOverlay} activeOpacity={1} onPress={() => setFotoZoom(null)}>
+        <Pressable style={styles.zoomOverlay} onPress={() => setFotoZoom(null)} accessibilityLabel="Fechar foto">
           {!!fotoZoom && <Image source={{ uri: fotoZoom }} style={styles.zoomImagem} resizeMode="contain" />}
-          <View style={styles.zoomFechar}>
+          <View style={[styles.zoomFechar, { top: insets.top + 12 }]}>
             <Feather name="x" size={20} color="#FFF" />
           </View>
-        </TouchableOpacity>
+        </Pressable>
       </Modal>
 
       {/* MODAL DE AVALIAÇÃO */}
-      <Modal
-        visible={showReviewModal}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setShowReviewModal(false)}
-      >
-        <TouchableOpacity
-          style={styles.modalOverlay}
-          activeOpacity={1}
-          onPress={() => setShowReviewModal(false)}
-        >
-          <TouchableOpacity activeOpacity={1} style={styles.reviewModalContent}>
-            <Text style={styles.modalTitle}>
-              {minhaAvaliacao ? 'Editar avaliação' : 'Avaliar'} {local.nome}
-            </Text>
-
-            <View style={styles.starsPickerRow}>
+      <Modal visible={showReviewModal} transparent animationType="slide" onRequestClose={() => setShowReviewModal(false)}>
+        <Pressable style={styles.modalOverlay} onPress={() => setShowReviewModal(false)}>
+          <Pressable style={styles.modalCaixa} onPress={() => {}}>
+            <Text style={styles.modalTitle}>{minhaAvaliacao ? 'Editar avaliação' : 'Avaliar'} {local.nome}</Text>
+            <View style={styles.estrelas}>
               {[1, 2, 3, 4, 5].map((n) => (
-                <TouchableOpacity key={n} onPress={() => setNotaEscolhida(n)} activeOpacity={0.7}>
-                  <Feather
-                    name="star"
-                    size={30}
-                    color={n <= notaEscolhida ? '#FFD54F' : '#2D2B3D'}
-                    style={{ marginHorizontal: 4 }}
-                  />
-                </TouchableOpacity>
+                <Pressable key={n} onPress={() => setNotaEscolhida(n)} accessibilityRole="button" accessibilityLabel={`${n} estrela${n > 1 ? 's' : ''}`} accessibilityState={{ selected: n <= notaEscolhida }} style={{ padding: 4 }}>
+                  <Ionicons name={n <= notaEscolhida ? 'star' : 'star-outline'} size={32} color={n <= notaEscolhida ? COR.dourado : '#5A5070'} />
+                </Pressable>
               ))}
             </View>
-
             <TextInput
               style={styles.reviewInput}
               placeholder="Conte como foi sua experiência (opcional)"
-              placeholderTextColor="#626274"
+              placeholderTextColor={COR.fraco}
               multiline
               numberOfLines={4}
               value={comentario}
               onChangeText={setComentario}
               editable={!enviandoReview}
+              keyboardAppearance="dark"
             />
-
-            <TouchableOpacity
-              style={[styles.actionBtn, enviandoReview && { opacity: 0.6 }]}
+            {/* 03/12/2026 — mesmo modelo do botão "Fazer check-in" */}
+            <BotaoPrincipal
+              style={{ marginTop: 14 }}
+              icone="send"
+              titulo={minhaAvaliacao ? 'Atualizar avaliação' : 'Enviar avaliação'}
+              subtitulo={`Sua nota: ${notaEscolhida} de 5 ${notaEscolhida === 1 ? 'estrela' : 'estrelas'}`}
               onPress={handleEnviarReview}
-              disabled={enviandoReview}
-            >
-              {enviandoReview ? (
-                <ActivityIndicator color="#FFF" />
-              ) : (
-                <Text style={styles.actionBtnText}>Enviar Avaliação</Text>
-              )}
-            </TouchableOpacity>
-          </TouchableOpacity>
-        </TouchableOpacity>
+              carregando={enviandoReview}
+            />
+            {!!minhaAvaliacao && (
+              <Pressable onPress={apagarMinhaAvaliacao} style={{ minHeight: 44, alignItems: 'center', justifyContent: 'center', marginTop: 4 }} accessibilityRole="button">
+                <Text style={{ color: COR.vermelho, fontSize: 15, fontWeight: '700' }}>Apagar minha avaliação</Text>
+              </Pressable>
+            )}
+          </Pressable>
+        </Pressable>
       </Modal>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0B0B0E' },
+  container: { flex: 1, backgroundColor: COR.fundo },
   center: { justifyContent: 'center', alignItems: 'center' },
-  safeArea: { flex: 1 },
 
-  notFoundText: { color: '#A0A0B2', fontSize: 13, textAlign: 'center', marginTop: 12, marginBottom: 20 },
-  backBtnInline: { paddingHorizontal: 20, paddingVertical: 10, borderRadius: 12, backgroundColor: '#161520', borderWidth: 1, borderColor: '#232230' },
+  notFoundText: { color: COR.detalhe, fontSize: 13, textAlign: 'center', marginTop: 12, marginBottom: 20 },
+  backBtnInline: { paddingHorizontal: 20, minHeight: 44, justifyContent: 'center', borderRadius: 12, backgroundColor: COR.cartao },
   backBtnInlineText: { color: '#FFF', fontWeight: '700' },
 
-  backBtnAbsolute: { position: 'absolute', top: 16, left: 16, zIndex: 10, width: 36, height: 36, borderRadius: 12, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center' },
-  favBtnAbsolute: { position: 'absolute', top: 16, right: 16, zIndex: 10, width: 36, height: 36, borderRadius: 12, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', alignItems: 'center' },
+  topoBtn: { position: 'absolute', zIndex: 10, width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', alignItems: 'center' },
 
-  scrollDetail: { paddingBottom: 40 },
-  heroBanner: { height: 190, backgroundColor: '#1A1926', justifyContent: 'flex-end', overflow: 'hidden' },
-  heroImage: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
-  badgesRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  safeBadge: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(76, 175, 125, 0.2)', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 },
-  safeBadgeText: { fontSize: 11, fontWeight: '700', color: '#4CAF7D' },
-  genericBadge: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(0,0,0,0.5)', borderWidth: 1, borderColor: '#FFD54F', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8 },
-  genericBadgeText: { fontSize: 11, fontWeight: '700' },
-
-  detailBody: { padding: 20 },
-  detailTitle: { fontSize: 20, fontWeight: '900', color: '#FFF', marginBottom: 4 },
-  detailSubtext: { fontSize: 12, color: '#A0A0B2', marginTop: 3 },
-  identidade: { flexDirection: 'row', alignItems: 'flex-start', gap: 14, marginTop: -58, marginBottom: 14 },
-  logoBola: { width: 76, height: 76, borderRadius: 38, borderWidth: 3, borderColor: '#0B0B0E', backgroundColor: '#FFFFFF', padding: 8, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  // 03/12/2026 (Andrea): capa menor (era 250) para a programação aparecer antes
+  capa: { height: 190, backgroundColor: '#3B1C6B', overflow: 'hidden' },
+  capaVeu: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(15,10,26,0.15)' },
+  corpo: { paddingHorizontal: MARGEM, marginTop: -32 },
+  // 02/12/2026: redondo e preenchido, igual à lista da categoria (antes: quadrado branco com a foto encolhida no meio)
+  logo: { width: 72, height: 72, borderRadius: 36, backgroundColor: '#2E2545', borderWidth: 3, borderColor: COR.fundo, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   logoImg: { width: '100%', height: '100%' },
-  logoInicial: { fontSize: 30, fontWeight: '900', color: '#E1306C' },
-  identidadeTexto: { flex: 1, paddingTop: 46 },
+  logoInicial: { fontSize: 24, fontWeight: '800', color: '#FFFFFF' },
+  nome: { color: COR.texto, fontSize: 24, lineHeight: 29, fontWeight: '800', marginTop: 10, marginBottom: 8 },
 
-  ratingRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 14 },
-  ratingText: { fontSize: 13, fontWeight: '700', color: '#FFF' },
-  ratingCount: { fontSize: 12, color: '#A0A0B2' },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  chip: { height: 26, paddingHorizontal: 9, flexShrink: 1, borderRadius: RAIO.chip, flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: '100%' },
+  chipTxt: { fontSize: 11.5, fontWeight: '700', flexShrink: 1 },
+  seloPublico: { flexDirection: 'row', alignItems: 'center', gap: 5, alignSelf: 'flex-start', marginTop: 8, minHeight: 32, backgroundColor: 'rgba(179,157,219,0.14)', borderRadius: RAIO.chip, paddingHorizontal: 10, maxWidth: '100%' },
+  seloPublicoTxt: { color: '#E6DAFF', fontSize: 12, fontWeight: '700', flexShrink: 1 },
 
-  description: { fontSize: 12, color: '#C0C0D0', lineHeight: 18, marginBottom: 18 },
+  agora: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10, flexWrap: 'wrap' },
+  agoraTxt: { fontSize: 12.5, fontWeight: '700' },
+  agoraPilula: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 28, paddingHorizontal: 10, borderRadius: 999 },
+  agoraPonto: { width: 7, height: 7, borderRadius: 4 },
+  agoraBarra: { color: '#4A3F63', fontSize: 14 },
+  termo: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 32 },
+  termoPonto: { width: 8, height: 8, borderRadius: 4, backgroundColor: COR.rosa },
+  termoTxt: { color: '#DCD5E8', fontSize: 14 },
 
-  actionBtn: { flexDirection: 'row', height: 48, backgroundColor: '#E1306C', borderRadius: 14, justifyContent: 'center', alignItems: 'center', marginBottom: 12 },
-  mapBtn: { backgroundColor: '#161520', borderWidth: 1, borderColor: '#232230' },
-  // Rodada 59 (parte 8) — card de cupom ativo/check-in.
-  cupomCard: { backgroundColor: '#161520', borderWidth: 1, borderColor: '#34D39940', borderRadius: 16, padding: 14, marginTop: 12 },
-  cupomResumo: { fontSize: 12, color: '#A0A0B2', marginBottom: 2 },
-  verTodos: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', paddingTop: 8 },
-  verTodosTxt: { fontSize: 12, fontWeight: '800', color: '#34D399' },
-  fidResumo: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
-  fidIcone: { width: 34, height: 34, borderRadius: 10, backgroundColor: 'rgba(255,213,79,0.12)', alignItems: 'center', justifyContent: 'center' },
-  fidResumoTitulo: { fontSize: 14, fontWeight: '800', color: '#FFF' },
-  fidResumoLinha: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 4 },
-  fidMini: { width: 8, height: 8, borderRadius: 4, borderWidth: 1, borderColor: '#5A5970' },
-  fidMiniOn: { backgroundColor: '#FFD54F', borderColor: '#FFD54F' },
-  fidResumoSub: { fontSize: 11, color: '#A0A0B2', fontWeight: '700', marginLeft: 4 },
-  cupomExplica: { fontSize: 12, color: '#A0A0B2', lineHeight: 17, marginTop: -4, marginBottom: 6 },
-  ticket: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
-  ticketBorda: { borderTopWidth: 1, borderStyle: 'dashed', borderTopColor: '#3A3950' },
-  ticketTitulo: { fontSize: 14, fontWeight: '800', color: '#FFF' },
-  ticketDesc: { fontSize: 12, color: '#A0A0B2', marginTop: 1, lineHeight: 16 },
-  ticketJanela: { fontSize: 12, fontWeight: '700', color: '#34D399', marginTop: 3 },
-  ticketBtn: { backgroundColor: '#7E57C2', borderRadius: 12, paddingHorizontal: 16, height: 38, justifyContent: 'center' },
-  // Cupom que a pessoa tocou na faixa de Ofertas ("um cupom, dois lugares")
-  ticketAlvo: { backgroundColor: 'rgba(255,213,79,0.10)', borderRadius: 12, paddingHorizontal: 10, marginHorizontal: -10, borderTopColor: 'transparent' },
-  ticketBtnTxt: { color: '#FFF', fontSize: 13, fontWeight: '800' },
-  ticketFora: { borderRadius: 12, paddingHorizontal: 10, height: 30, justifyContent: 'center', backgroundColor: '#232230' },
-  ticketForaTxt: { color: '#8A8AA0', fontSize: 11, fontWeight: '700' },
-  // Rodada 60 — selo de classificação da relação com a comunidade LGBT+
-  // (Câmara de Comércio LGBT+), pedido pra ficar visível perto do cupom.
-  classificacaoCard: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, backgroundColor: '#161520', borderWidth: 1, borderColor: '#7E57C230', borderRadius: 18, padding: 16, marginTop: 14 },
-  classificacaoEmoji: { fontSize: 17 },
-  classificacaoLabel: { fontSize: 12, fontWeight: '800', color: '#FFF' },
-  classificacaoDescricao: { fontSize: 11, color: '#A0A0B2', marginTop: 2, lineHeight: 15 },
-  cupomHeaderRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 10 },
-  cupomHeaderText: { fontSize: 11, fontWeight: '800', color: '#34D399', textTransform: 'uppercase', letterSpacing: 0.5 },
-  cupomTitulo: { fontSize: 14, fontWeight: '800', color: '#FFF', marginBottom: 4 },
-  cupomDescricao: { fontSize: 12, color: '#A0A0B2', lineHeight: 17, marginBottom: 10 },
-  cupomBtn: { backgroundColor: '#7E57C2', marginBottom: 0 },
-  codigoBox: { backgroundColor: '#0B0B0E', borderRadius: 12, borderWidth: 1, borderColor: '#232230', padding: 14, alignItems: 'center', marginTop: 4 },
-  codigoLabel: { fontSize: 11, color: '#A0A0B2', marginBottom: 6 },
-  codigoTexto: { fontSize: 22, fontWeight: '900', color: '#34D399', letterSpacing: 4 },
-  codigoValidade: { fontSize: 11, color: '#A0A0B2', marginTop: 6, textAlign: 'center' },
-  confirmadoTitulo: { fontSize: 18, fontWeight: '800', color: '#4CAF7D', marginTop: 6, marginBottom: 2 },
-  cupomExpiradoTexto: { fontSize: 12, color: '#A0A0B2', marginTop: 4 },
-  videoBtn: { backgroundColor: '#161520', borderWidth: 1, borderColor: '#232230' },
-  actionBtnText: { color: '#FFF', fontSize: 13, fontWeight: '700' },
+  checkinCard: { marginTop: 18, backgroundColor: COR.cartao, borderRadius: RAIO.bloco, borderWidth: 1, borderColor: 'rgba(52,211,153,0.35)', padding: 16, alignItems: 'center', gap: 4 },
+  checkinTitulo: { color: COR.verde, fontSize: 18, fontWeight: '800', marginTop: 4 },
+  checkinSub: { color: COR.detalhe, fontSize: 13, textAlign: 'center', lineHeight: 18 },
+  checkinCodigo: { color: COR.verde, fontSize: 26, fontWeight: '900', letterSpacing: 4, marginVertical: 4 },
 
-  galeriaFoto: { width: 210, height: 150, borderRadius: 14, backgroundColor: '#0B0B0E' },
-  galeriaFotoUnica: { width: '100%', height: 190, borderRadius: 14, backgroundColor: '#0B0B0E' },
-  acoesRow: { flexDirection: 'row', gap: 10, marginTop: 14 },
-  acaoMeia: { flex: 1, marginBottom: 0, paddingHorizontal: 8 },
+  casaMarca: { backgroundColor: COR.dourado, borderRadius: 6, paddingHorizontal: 7, paddingVertical: 3 },
+  casaMarcaTxt: { color: '#1A1300', fontSize: 10, fontWeight: '800', letterSpacing: 0.6 },
+  brindeEscolhido: { color: COR.dourado, fontSize: 12, fontWeight: '700', marginTop: 3 },
+  rodape: { color: COR.detalhe, fontSize: 12, lineHeight: 17, marginTop: 7, marginHorizontal: 4 },
 
+  fid: { marginTop: 10, backgroundColor: COR.cartao, borderRadius: RAIO.bloco, padding: 14 },
+  fidRegra: { color: COR.texto, fontSize: 15, fontWeight: '700', lineHeight: 20 },
+  fidTexto: { color: COR.detalhe, fontSize: 13, lineHeight: 18, marginTop: 6 },
+  fidBolinhas: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },
+  fidBolinha: { width: 24, height: 24, borderRadius: 12, borderWidth: 1.5, borderColor: '#4A3F63', alignItems: 'center', justifyContent: 'center' },
+  fidBolinhaOn: { backgroundColor: COR.dourado, borderColor: COR.dourado },
+  fidBarra: { height: 8, borderRadius: 4, backgroundColor: COR.separador, overflow: 'hidden', marginTop: 12 },
+  fidBarraOn: { height: 8, backgroundColor: COR.dourado },
+  fidVip: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10, padding: 10, borderRadius: 12, borderWidth: 1, borderColor: 'rgba(245,196,81,0.35)', backgroundColor: 'rgba(245,196,81,0.08)' },
+  fidVipOn: { backgroundColor: COR.dourado, borderColor: COR.dourado },
+  fidVipTxt: { flex: 1, color: COR.dourado, fontSize: 12, fontWeight: '700' },
+  fidAtualizar: { minHeight: 44, justifyContent: 'center', marginTop: 4 },
+  fidBotao: { marginTop: 12, minHeight: 46, borderRadius: 12, backgroundColor: COR.rosa, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  fidBotaoTxt: { color: '#FFF', fontSize: 14, fontWeight: '800' },
+  fidResgate: { marginTop: 12, borderRadius: 12, backgroundColor: COR.dourado, flexDirection: 'row', alignItems: 'center', gap: 8, padding: 12 },
+  fidResgateTxt: { color: '#1A1300', fontSize: 14, fontWeight: '800', flex: 1 },
+  comoUsar: { flexDirection: 'row', gap: 8, marginTop: -4, marginBottom: 12 },
+  comoUsarTxt: { color: COR.detalhe, fontSize: 13, lineHeight: 18, marginTop: 8, paddingHorizontal: 4 },
+  passos: { flexDirection: 'row', gap: 8, marginBottom: 10 },
+  passo: { flex: 1, backgroundColor: COR.cartao, borderRadius: 12, padding: 10, gap: 6 },
+  passoNum: { width: 22, height: 22, borderRadius: 11, backgroundColor: COR.rosa, alignItems: 'center', justifyContent: 'center' },
+  passoNumTxt: { color: '#FFF', fontSize: 12, fontWeight: '800' },
+  passoTxt: { color: COR.detalhe, fontSize: 12, lineHeight: 16 },
+  passoForte: { color: '#FFF', fontWeight: '800' },
+  fidAtualizarTxt: { color: COR.rosa, fontSize: 13, fontWeight: '700' },
 
+  cartao: { backgroundColor: COR.cartao, borderRadius: RAIO.bloco, padding: 14 },
+  foto: { width: 168, height: 120, borderRadius: 12, backgroundColor: COR.cartao },
+  fotoVideo: { width: 120, height: 120, borderRadius: 12, overflow: 'hidden', backgroundColor: '#2E2545', alignItems: 'center', justifyContent: 'center' },
+  fotoVideoVeu: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(15,10,26,0.45)' },
+  fotoVideoTxt: { color: '#FFF', fontSize: 13, fontWeight: '800', marginTop: 8 },
+  fotoUnica: { width: 358, height: 190, borderRadius: 12, backgroundColor: COR.cartao },
+  video: { marginTop: 10, flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: COR.cartao, borderRadius: RAIO.bloco, padding: 12, minHeight: 60 },
+  videoPlay: { width: 36, height: 36, borderRadius: 18, backgroundColor: COR.rosa, alignItems: 'center', justifyContent: 'center' },
+  videoTitulo: { color: COR.texto, fontSize: 15, fontWeight: '700' },
+  videoSub: { color: COR.detalhe, fontSize: 12, marginTop: 2 },
 
-  cardSecao: { marginTop: 14, backgroundColor: '#161520', borderWidth: 1, borderColor: '#232230', borderRadius: 18, padding: 16 },
-  secaoHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
-  secaoIcone: { width: 26, height: 26, borderRadius: 13, backgroundColor: '#E1306C1A', alignItems: 'center', justifyContent: 'center' },
-  secaoTitulo: { ...TITULO_SECAO },
-  secaoContagem: { fontSize: 11, fontWeight: '800', color: '#A0A0B2', backgroundColor: '#0B0B0E', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, overflow: 'hidden' },
-  sobreTexto: { fontSize: 13, color: '#D0D0E0', lineHeight: 20 },
-  verMais: { marginTop: 8, fontSize: 12, fontWeight: '800', color: '#E1306C' },
+  sobreTexto: { color: '#DCD5E8', fontSize: 14.5, lineHeight: 22 },
+  verMais: { color: COR.rosa, fontSize: 14, fontWeight: '700' },
+  classificacao: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginTop: 10 },
+  classificacaoLabel: { color: COR.texto, fontSize: 14, fontWeight: '700' },
+  classificacaoDescricao: { color: COR.detalhe, fontSize: 12, marginTop: 2, lineHeight: 17 },
 
-  progImagem: { width: '100%', height: 240, borderRadius: 14, backgroundColor: '#0B0B0E' },
-  progZoomDica: { position: 'absolute', right: 10, bottom: 10, flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(0,0,0,0.65)', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999 },
-  progZoomTxt: { color: '#FFF', fontSize: 10, fontWeight: '700' },
-  progLinha: { flexDirection: 'row', gap: 10, paddingVertical: 7, borderBottomWidth: 1, borderBottomColor: '#232230' },
-  progDia: { width: 74, fontSize: 12, fontWeight: '800', color: '#E1306C', textTransform: 'uppercase' },
-  progTexto: { flex: 1, fontSize: 13, color: '#D0D0E0', lineHeight: 18 },
-  fidCard: { backgroundColor: '#161520', borderWidth: 1, borderColor: '#FFD54F30', borderRadius: 16, padding: 14, marginTop: 12 },
-  fidRegra: { fontSize: 14, fontWeight: '800', color: '#FFF', lineHeight: 19, marginBottom: 2 },
-  fidBolinhas: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12, marginBottom: 4 },
-  fidBolinha: { width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, borderColor: '#3A3950', alignItems: 'center', justifyContent: 'center' },
-  fidBolinhaOn: { backgroundColor: '#FFD54F', borderColor: '#FFD54F' },
-  fidBarra: { height: 8, borderRadius: 4, backgroundColor: '#232230', overflow: 'hidden', marginTop: 12, marginBottom: 4 },
-  fidBarraOn: { height: 8, backgroundColor: '#FFD54F' },
-  fidProgresso: { fontSize: 12, color: '#D0D0E0', marginTop: 6 },
-  fidDica: { fontSize: 11, color: '#A0A0B2', marginTop: 8 },
-  fidVezes: { color: '#D0D0E0', fontSize: 12, fontWeight: '700', marginTop: 6 },
-  fidVip: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10, padding: 10, borderRadius: 12, borderWidth: 1, borderColor: 'rgba(255,213,79,0.35)', backgroundColor: 'rgba(255,213,79,0.08)' },
-  fidVipOn: { backgroundColor: '#FFD54F', borderColor: '#FFD54F' },
-  fidVipTexto: { flex: 1, color: '#FFD54F', fontSize: 12, fontWeight: '700' },
-  fidAtualizar: { fontSize: 11, fontWeight: '700', color: '#A0A0B2', marginTop: 10 },
+  contagem: { color: COR.detalhe, fontSize: 14 },
+  quemFoi: { flexDirection: 'row' },
+  dizemSelo: { paddingBottom: 12, marginBottom: 2, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: COR.separador },
+  dizemSeloTxt: { color: COR.detalhe, fontSize: 12, lineHeight: 17, marginTop: 8, textAlign: 'center' },
+  quemFoiItem: { flex: 1, alignItems: 'center' },
+  quemFoiNota: { color: COR.texto, fontSize: 22, fontWeight: '800' },
+  quemFoiRotulo: { color: COR.detalhe, fontSize: 12, marginTop: 2 },
 
-  videoCard: { marginTop: 14, flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#161520', borderWidth: 1, borderColor: '#232230', borderRadius: 18, padding: 16 },
-  videoPlay: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#E1306C', alignItems: 'center', justifyContent: 'center' },
-  videoTitulo: { fontSize: 14, fontWeight: '800', color: '#FFF' },
-  videoSub: { fontSize: 11, color: '#A0A0B2', marginTop: 2 },
+  avaliarBtn: { minHeight: 36, paddingHorizontal: 12, borderRadius: 18, backgroundColor: 'rgba(255,79,163,0.14)', justifyContent: 'center' },
+  avaliarTxt: { color: COR.rosa, fontSize: 13, fontWeight: '700' },
+  vazio: { color: COR.detalhe, fontSize: 13, textAlign: 'center', paddingVertical: 8 },
+  review: { paddingVertical: 10 },
+  reviewBorda: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: COR.separador },
+  reviewTopo: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 4 },
+  reviewAutor: { color: COR.texto, fontSize: 13, fontWeight: '700', flexShrink: 1 },
+  reviewTexto: { color: COR.detalhe, fontSize: 13, lineHeight: 19 },
 
-  statusPill: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, marginBottom: 10, borderWidth: 1 },
-  statusAberto: { backgroundColor: '#4CAF7D18', borderColor: '#4CAF7D50' },
-  statusFechado: { backgroundColor: '#E5484D14', borderColor: '#E5484D40' },
-  statusPonto: { width: 8, height: 8, borderRadius: 4 },
-  statusTxt: { fontSize: 12, fontWeight: '800' },
-  horarioLinha: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 8, paddingHorizontal: 10, borderRadius: 10, marginBottom: 2 },
-  horarioHoje: { backgroundColor: '#E1306C14', borderWidth: 1, borderColor: '#E1306C40' },
-  horarioHojeTag: { fontSize: 9, fontWeight: '900', color: '#E1306C', letterSpacing: 0.5 },
-  horarioDia: { fontSize: 13, fontWeight: '700', color: '#D0D0E0' },
-  horarioValor: { fontSize: 13, color: '#A0A0B2' },
-  musicaPill: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#E1306C14', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999 },
-  musicaTxt: { fontSize: 10, fontWeight: '700', color: '#E1306C' },
+  horario: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 8, paddingHorizontal: 10, borderRadius: 10 },
+  horarioHoje: { backgroundColor: 'rgba(255,79,163,0.10)' },
+  horarioHojeTag: { fontSize: 9, fontWeight: '900', color: COR.rosa, letterSpacing: 0.5 },
+  horarioDia: { fontSize: 14, fontWeight: '700', color: '#DCD5E8' },
+  horarioValor: { fontSize: 14, color: COR.detalhe },
+  horariosLista: { paddingHorizontal: 10, paddingBottom: 10, marginTop: -4 },
+  musicaLinha: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 },
+  musica: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(255,79,163,0.10)', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999 },
+  musicaTxt: { fontSize: 10, fontWeight: '700', color: COR.rosa },
 
   zoomOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.92)', justifyContent: 'center', alignItems: 'center' },
   zoomImagem: { width: '100%', height: '85%' },
-  zoomFechar: { position: 'absolute', top: 54, right: 20, width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.15)', alignItems: 'center', justifyContent: 'center' },
+  zoomFechar: { position: 'absolute', right: 20, width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(255,255,255,0.15)', alignItems: 'center', justifyContent: 'center' },
 
-  sectionTitle: { ...TITULO_SECAO },
-  reviewCta: { borderWidth: 1, borderColor: '#E1306C66', backgroundColor: '#E1306C14', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 5 },
-  reviewCtaTxt: { fontSize: 12, fontWeight: '800', color: '#E1306C' },
-
-  emptyReviewsBox: { alignItems: 'center', gap: 8, backgroundColor: '#0B0B0E', borderRadius: 14, paddingVertical: 22, paddingHorizontal: 16 },
-  emptyReviewsText: { fontSize: 12, color: '#A0A0B2', textAlign: 'center' },
-
-  reviewCard: { borderTopWidth: 1, borderTopColor: '#232230', paddingVertical: 12 },
-  reviewCardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
-  reviewAuthor: { fontSize: 12, fontWeight: '700', color: '#FFF' },
-  reviewComment: { fontSize: 12, color: '#A0A0B2', lineHeight: 18 },
-
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.75)', justifyContent: 'center', alignItems: 'center', paddingHorizontal: 20 },
-  reviewModalContent: { width: '100%', backgroundColor: '#161520', borderRadius: 20, padding: 20, borderWidth: 1, borderColor: '#232230' },
-  modalTitle: { fontSize: 15, fontWeight: '800', color: '#FFF', marginBottom: 16, textAlign: 'center' },
-  starsPickerRow: { flexDirection: 'row', justifyContent: 'center', marginBottom: 16 },
-  reviewInput: { minHeight: 90, borderRadius: 12, backgroundColor: '#0B0B0E', borderWidth: 1, borderColor: '#232230', padding: 14, color: '#FFF', fontSize: 12, textAlignVertical: 'top', marginBottom: 16 },
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.75)', justifyContent: 'center', alignItems: 'center', paddingHorizontal: 20 },
+  modalCaixa: { width: '100%', backgroundColor: COR.cartao, borderRadius: 20, padding: 20 },
+  modalTitle: { fontSize: 17, fontWeight: '800', color: COR.texto, marginBottom: 6, textAlign: 'center' },
+  modalBotao: { height: 50, borderRadius: RAIO.botao, backgroundColor: COR.rosa, alignItems: 'center', justifyContent: 'center' },
+  modalBotaoTxt: { color: COR.textoSobreRosa, fontSize: 16, fontWeight: '800' },
+  modalPular: { minHeight: 44, alignItems: 'center', justifyContent: 'center', marginTop: 4 },
+  modalPularTxt: { color: COR.detalhe, fontSize: 15, fontWeight: '600' },
+  sinaisNota: { color: COR.detalhe, fontSize: 12, textAlign: 'center' },
+  sinaisGrupo: { color: COR.detalhe, fontSize: 12, fontWeight: '700', marginBottom: 6 },
+  sinal: { flex: 1, minHeight: 40, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: COR.separador, borderRadius: 999 },
+  sinalOn: { backgroundColor: COR.rosa, borderColor: COR.rosa },
+  sinalTxt: { color: COR.texto, fontSize: 12, fontWeight: '700' },
+  estrelas: { flexDirection: 'row', justifyContent: 'center', marginVertical: 12 },
+  reviewInput: { minHeight: 90, borderRadius: 12, backgroundColor: COR.fundo, padding: 14, color: COR.texto, fontSize: 14, textAlignVertical: 'top', marginBottom: 16 },
 });

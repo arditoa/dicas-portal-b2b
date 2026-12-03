@@ -55,6 +55,7 @@ export default function FestaEditar() {
   const [carregando, setCarregando] = useState(!!(id || repetir));
   const [salvando, setSalvando] = useState(false);
   const [erros, setErros] = useState<ErrosFesta>({});
+  const [visualAberto, setVisualAberto] = useState(false); // 03/12/2026: visual da página fica recolhido
   const [maisDetalhes, setMaisDetalhes] = useState(false);
   const [novoDestaque, setNovoDestaque] = useState('');
   const [onde, setOnde] = useState<string | undefined>(undefined);
@@ -232,7 +233,7 @@ export default function FestaEditar() {
   const sit = form.id && form.status ? situacaoDaFesta({ status: form.status, data_inicio: inicioIso || new Date().toISOString(), data_fim: juntarDataHora(form.fimData, form.fimHora) }) : null;
   const cancelada = form.status === 'cancelado';
   const titulo = form.id ? 'Editar festa' : repetir ? 'Repetir festa' : 'Nova festa';
-  const sub = 'Aparece na aba Eventos do app assim que você publicar.';
+  const sub = form.id ? 'As mudanças valem no app ao salvar.' : 'Preencha o essencial e publique. Leva 1 minuto.';
 
   return (
     <View style={a.tela}>
@@ -254,6 +255,32 @@ export default function FestaEditar() {
           <Text style={a.aviso}>Esta festa foi cancelada e não aparece mais no app. Se foi engano, fale com a equipe Dicas: só ela reativa.</Text>
         ) : (
           <>
+            {/* 03/12/2026 (Andrea: "achei confuso subir festa") — o que falta para publicar, sempre à vista no topo.
+                Ordem nova: 1 flyer e nome · 2 quando e onde · 3 para quem é · 4 entrada e ingresso · visual (opcional, fechado). */}
+            {(() => {
+              const v = validarFesta(form);
+              const itens = [
+                { ok: !!form.foto, txt: 'Flyer', opcional: true },
+                { ok: !v.titulo, txt: 'Nome' },
+                { ok: !v.inicio, txt: 'Dia e hora' },
+                { ok: !v.classificacao && !v.tipo && !v.publico && !v.estilos, txt: 'Para quem é' },
+              ];
+              const pronto = itens.every((i) => i.ok || i.opcional);
+              return (
+                <View style={[a.check, pronto && a.checkOk]}>
+                  <Text style={a.checkTit}>{pronto ? 'Pronto para publicar' : 'Para publicar, preencha:'}</Text>
+                  <View style={a.checkLinha}>
+                    {itens.map((i) => (
+                      <View key={i.txt} style={[a.checkItem, i.ok && a.checkItemOk]}>
+                        <Feather name={i.ok ? 'check' : 'circle'} size={12} color={i.ok ? '#1E7A4C' : CP.dim} />
+                        <Text style={[a.checkTxt, i.ok && { color: '#1E7A4C' }]}>{i.txt}{i.opcional && !i.ok ? ' (opcional)' : ''}</Text>
+                      </View>
+                    ))}
+                  </View>
+                </View>
+              );
+            })()}
+
             {/* 1 · Flyer e nome */}
             <TituloSecao texto="1 · Flyer e nome" />
             <FotoUpload
@@ -264,6 +291,7 @@ export default function FestaEditar() {
               pasta={form.id || 'nova'}
               prefixo="capa"
               enviarDepois={!form.id}
+              recorteApp={[4, 5]}
               altura={260}
               encaixe="contain"
               ajuda={form.id ? 'Aparece na lista de Eventos, na página da festa e em Em destaque nessa semana.' : 'Sobe junto quando você enviar a festa.'}
@@ -279,7 +307,7 @@ export default function FestaEditar() {
             <Campo rotulo="Descrição (opcional)" valor={form.descricao} aoMudar={(v) => mudar({ descricao: v })} linhas max={1200} exemplo="Conte um pouco sobre a festa: atrações, entrada, dress code…" />
 
             {/* 2 · Quando */}
-            <TituloSecao texto="2 · Quando" />
+            <TituloSecao texto="2 · Quando e onde" />
             <View style={a.duas}>
               <View style={{ flex: 1.3 }}>
                 <CampoData rotulo="Começa no dia" valor={form.inicioData} aoMudar={(v) => mudar({ inicioData: v })} erro={erros.inicio} min={form.id ? undefined : chaveData(new Date())} />
@@ -297,8 +325,17 @@ export default function FestaEditar() {
               </View>
             </View>
 
+            <Chips rotulo="Onde vai ser" opcoes={[{ valor: 'casa', rotulo: localAtivo?.nome ? `No ${localAtivo.nome}` : 'Na minha casa' }, { valor: 'outro', rotulo: 'Em outro lugar' }] as any}
+              valor={form.ondeOutro ? 'outro' : 'casa'} aoMudar={(v) => mudar({ ondeOutro: v === 'outro' })} erro={erros.onde} />
+            {form.ondeOutro && (
+              <>
+                <Campo rotulo="Nome do lugar" valor={form.ondeNome} aoMudar={(v) => mudar({ ondeNome: v })} max={80} exemplo="Ex.: Katarina Bar" erro={erros.onde} />
+                <Campo rotulo="Endereço (opcional)" valor={form.ondeEndereco} aoMudar={(v) => mudar({ ondeEndereco: v })} max={140} exemplo="Ex.: Av. São Luís, 272" />
+                <Campo rotulo="Bairro (opcional)" valor={form.ondeBairro} aoMudar={(v) => mudar({ ondeBairro: v })} max={60} exemplo="Ex.: República" />
+              </>
+            )}
             {/* 3 · Para quem e estilo */}
-            <TituloSecao texto="3 · Para quem e estilo" info="Os mesmos filtros que o público usa na aba Eventos. Tipo, para quem e relação com a comunidade são obrigatórios." />
+            <TituloSecao texto="3 · Para quem é" info="Os mesmos filtros que o público usa na aba Eventos. Tipo, para quem e relação com a comunidade são obrigatórios." />
             <Chips
               rotulo="Relação com a comunidade LGBT+"
               opcoes={CLASSIFICACOES_LGBT.map((c) => ({ valor: c.value as string, rotulo: `${c.emoji} ${c.label}` }))}
@@ -331,35 +368,9 @@ export default function FestaEditar() {
               </>
             )}
 
-            {/* 4 · Visual */}
-            <TituloSecao texto="4 · Visual da festa" info="Cores, textura, chamada e destaques ficam guardados com a festa e aparecem na página dela quando o app for atualizado. Hoje o público vê o flyer." />
-            <SeletorCor rotulo="Cores" valor={form.degrade} aoMudar={(o) => mudar({ degrade: form.degrade === o.chave ? null : o.chave })} ajuda="Toque de novo para tirar." />
-            <SeletorTextura valor={form.textura} aoMudar={(t) => mudar({ textura: t })} opcoes={TEXTURAS_FESTA} />
-            <Campo rotulo="Chamada (opcional)" valor={form.chamada} aoMudar={(v) => mudar({ chamada: v })} max={MAX_CHAMADA} erro={erros.chamada} exemplo="Ex.: A noite mais quente do verão" />
-            <View style={f.bloco}>
-              <Text style={f.rotulo}>Destaques (até {MAX_DESTAQUES})</Text>
-              <View style={a.destaqueLinha}>
-                <TextInput
-                  style={[f.input, { flex: 1 }]} value={novoDestaque} onChangeText={setNovoDestaque} maxLength={MAX_DESTAQUE_TXT}
-                  placeholder="Ex.: Open bar até 0h" placeholderTextColor={CP.fraco} onSubmitEditing={adicionarDestaque} returnKeyType="done"
-                  accessibilityLabel="Novo destaque"
-                />
-                <TouchableOpacity style={a.add} onPress={adicionarDestaque} accessibilityLabel="Adicionar destaque"><Feather name="plus" size={18} color="#FFF" /></TouchableOpacity>
-              </View>
-              {form.destaques.length > 0 && (
-                <View style={a.chips}>
-                  {form.destaques.map((d) => (
-                    <TouchableOpacity key={d} style={a.chip} onPress={() => mudar({ destaques: form.destaques.filter((x) => x !== d) })} accessibilityLabel={`Tirar ${d}`}>
-                      <Text style={a.chipTxt}>{d}</Text>
-                      <Feather name="x" size={12} color={CP.dim} />
-                    </TouchableOpacity>
-                  ))}
-                </View>
-              )}
-            </View>
-
             {/* 5 · Lista VIP e ingresso */}
-            <TituloSecao texto={r?.listaVip ? '5 · Lista VIP e ingresso' : '5 · Ingresso'} />
+            <TituloSecao texto={r?.listaVip ? '4 · Entrada, Lista VIP e ingresso' : '4 · Entrada e ingresso'} />
+            <Campo rotulo="Entrada (R$, opcional)" valor={form.entrada} aoMudar={(v) => mudar({ entrada: v.replace(/[^\d,]/g, '') })} teclado="decimal-pad" erro={erros.entrada} exemplo="Ex.: 30 · 0 = grátis" ajuda="Aparece no cartão da festa. Vendendo ingresso pelo app, mostra o lote mais barato." />
             {r?.listaVip && (
               <>
                 <Interruptor
@@ -409,16 +420,38 @@ export default function FestaEditar() {
             {!(mpLigado && venderApp) && (
               <Campo rotulo="Link do ingresso (opcional)" valor={form.linkIngresso} aoMudar={(v) => mudar({ linkIngresso: v })} icone="link" teclado="url" autoCapitalize="none" erro={erros.link} exemplo="https://…" ajuda="Sympla, Shotgun, site da festa. Começa com https://" />
             )}
-            <Chips rotulo="Onde vai ser" opcoes={[{ valor: 'casa', rotulo: localAtivo?.nome ? `No ${localAtivo.nome}` : 'Na minha casa' }, { valor: 'outro', rotulo: 'Em outro lugar' }] as any}
-              valor={form.ondeOutro ? 'outro' : 'casa'} aoMudar={(v) => mudar({ ondeOutro: v === 'outro' })} erro={erros.onde} />
-            {form.ondeOutro && (
-              <>
-                <Campo rotulo="Nome do lugar" valor={form.ondeNome} aoMudar={(v) => mudar({ ondeNome: v })} max={80} exemplo="Ex.: Katarina Bar" erro={erros.onde} />
-                <Campo rotulo="Endereço (opcional)" valor={form.ondeEndereco} aoMudar={(v) => mudar({ ondeEndereco: v })} max={140} exemplo="Ex.: Av. São Luís, 272" />
-                <Campo rotulo="Bairro (opcional)" valor={form.ondeBairro} aoMudar={(v) => mudar({ ondeBairro: v })} max={60} exemplo="Ex.: República" />
-              </>
-            )}
-            <Campo rotulo="Entrada (R$, opcional)" valor={form.entrada} aoMudar={(v) => mudar({ entrada: v.replace(/[^\d,]/g, '') })} teclado="decimal-pad" erro={erros.entrada} exemplo="Ex.: 30 · 0 = grátis" ajuda="Aparece no cartão da festa. Vendendo ingresso pelo app, mostra o lote mais barato." />
+
+            {/* 4 · Visual */}
+            <TouchableOpacity style={a.mais} onPress={() => setVisualAberto((v) => !v)} accessibilityRole="button" accessibilityState={{ expanded: visualAberto }}>
+              <Text style={a.maisTxt}>Visual da página (opcional): cores, chamada e destaques</Text>
+              <Feather name={visualAberto ? 'chevron-up' : 'chevron-down'} size={16} color={CP.dim} />
+            </TouchableOpacity>
+            {visualAberto && (<>
+            <SeletorCor rotulo="Cores" valor={form.degrade} aoMudar={(o) => mudar({ degrade: form.degrade === o.chave ? null : o.chave })} ajuda="Toque de novo para tirar." />
+            <SeletorTextura valor={form.textura} aoMudar={(t) => mudar({ textura: t })} opcoes={TEXTURAS_FESTA} />
+            <Campo rotulo="Chamada (opcional)" valor={form.chamada} aoMudar={(v) => mudar({ chamada: v })} max={MAX_CHAMADA} erro={erros.chamada} exemplo="Ex.: A noite mais quente do verão" />
+            <View style={f.bloco}>
+              <Text style={f.rotulo}>Destaques (até {MAX_DESTAQUES})</Text>
+              <View style={a.destaqueLinha}>
+                <TextInput
+                  style={[f.input, { flex: 1 }]} value={novoDestaque} onChangeText={setNovoDestaque} maxLength={MAX_DESTAQUE_TXT}
+                  placeholder="Ex.: Open bar até 0h" placeholderTextColor={CP.fraco} onSubmitEditing={adicionarDestaque} returnKeyType="done"
+                  accessibilityLabel="Novo destaque"
+                />
+                <TouchableOpacity style={a.add} onPress={adicionarDestaque} accessibilityLabel="Adicionar destaque"><Feather name="plus" size={18} color="#FFF" /></TouchableOpacity>
+              </View>
+              {form.destaques.length > 0 && (
+                <View style={a.chips}>
+                  {form.destaques.map((d) => (
+                    <TouchableOpacity key={d} style={a.chip} onPress={() => mudar({ destaques: form.destaques.filter((x) => x !== d) })} accessibilityLabel={`Tirar ${d}`}>
+                      <Text style={a.chipTxt}>{d}</Text>
+                      <Feather name="x" size={12} color={CP.dim} />
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              )}
+            </View>
+            </>)}
 
             {/* Prévia */}
             <TituloSecao texto="Como o cliente vê" />
@@ -426,13 +459,15 @@ export default function FestaEditar() {
               <Previa onde="Eventos › lista do dia">
                 <LinhaFestaPrevia titulo={form.titulo} inicio={inicioIso} nomeLocal={localAtivo.nome} ondeLocal={onde} listaVip={form.listaVip} destaque={destacada} />
               </Previa>
-              <Previa onde="Eventos › Em destaque nessa semana (se destacar)">
-                <DestaqueFestaPrevia foto={form.foto} titulo={form.titulo} />
-              </Previa>
+              {destacada && (
+                <Previa onde="Eventos › Em destaque nessa semana">
+                  <DestaqueFestaPrevia foto={form.foto} titulo={form.titulo} />
+                </Previa>
+              )}
               <Previa onde="Página da festa">
                 <TopoFestaPrevia foto={form.foto} titulo={form.titulo} listaVip={form.listaVip} destaque={destacada} />
               </Previa>
-              {(cores || form.textura || form.chamada.trim() || form.destaques.length > 0) && (
+              {visualAberto && (cores || form.textura || form.chamada.trim() || form.destaques.length > 0) && (
                 <Previa onde="Visual novo · chega quando o app for atualizado">
                   <VisualNovoPrevia cores={cores} textura={TEXTURAS_FESTA.find((t) => t.chave === form.textura)?.rotulo ?? null} chamada={form.chamada} destaques={form.destaques} />
                 </Previa>
@@ -466,7 +501,7 @@ const a = StyleSheet.create({
   situacao: { flexDirection: 'row', alignItems: 'center', gap: ESP.s, marginTop: ESP.m, borderWidth: 1, borderRadius: RAIO.s, padding: ESP.m, backgroundColor: CP.card },
   ponto: { width: 8, height: 8, borderRadius: 4 },
   situacaoTxt: { flex: 1, color: CP.texto, fontSize: 13, fontWeight: '600', lineHeight: 18 },
-  dicaTopo: { color: '#B39DDB', fontSize: 12, lineHeight: 17, backgroundColor: '#7E57C21A', borderRadius: RAIO.s, padding: ESP.m, marginTop: ESP.m },
+  dicaTopo: { color: '#6B3FD4', fontSize: 12, lineHeight: 17, backgroundColor: '#7E57C21A', borderRadius: RAIO.s, padding: ESP.m, marginTop: ESP.m },
   duas: { flexDirection: 'row', gap: ESP.s },
   mais: { flexDirection: 'row', alignItems: 'center', gap: ESP.s, marginTop: ESP.m, minHeight: 44 },
   maisTxt: { flex: 1, color: CP.dim, fontSize: 13, fontWeight: '700' },
@@ -475,4 +510,11 @@ const a = StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: ESP.s, marginTop: ESP.s },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: CORES_FORM.chipFundo, borderRadius: 16, paddingHorizontal: ESP.m, minHeight: 34 },
   chipTxt: { color: CP.texto, fontSize: 12, fontWeight: '700' },
+  check: { backgroundColor: CP.card, borderRadius: RAIO.m, padding: ESP.m, marginTop: ESP.m },
+  checkOk: { backgroundColor: '#E8F6EE' },
+  checkTit: { color: CP.texto, fontSize: 13, fontWeight: '800' },
+  checkLinha: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 },
+  checkItem: { flexDirection: 'row', alignItems: 'center', gap: 5, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5, backgroundColor: '#F1F0F5' },
+  checkItemOk: { backgroundColor: '#D6F0E1' },
+  checkTxt: { color: CP.dim, fontSize: 12, fontWeight: '700' },
 });

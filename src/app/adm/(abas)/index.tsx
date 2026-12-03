@@ -51,7 +51,9 @@ export default function InicioAdm() {
     setSemFlyer(f.count || 0);
     // 141 — denúncias novas esperando a equipe
     const dn = await supabase.from('ocorrencias').select('id', { count: 'exact', head: true }).eq('status', 'recebida');
-    setDenuncias(dn.count || 0);
+    // 03/12/2026: soma também o conteúdo denunciado (local, festa, avaliação) ainda novo.
+    const dc = await supabase.from('denuncias').select('id', { count: 'exact', head: true }).eq('status', 'aberta');
+    setDenuncias((dn.count || 0) + (dc.count || 0));
     const lb = await supabase.rpc('admin_lembretes_casas');
     setLembretes(lb.error ? null : ((lb.data as Lembrete[]) || []));
     const { data, error } = await supabase.rpc('admin_resumo');

@@ -25,20 +25,40 @@ export function chaveDoLocal(l: { subcategoria?: string | null }, defs?: SubDef[
   return subcategoriaFixa(defs, l.subcategoria)?.chave ?? '';
 }
 
+// 02/12/2026 — o local pode ter várias subcategorias (migration 171: `subcategorias`). Devolve TODAS as chaves
+// dele (sem repetir); sem a lista, usa a `subcategoria` de sempre.
+export function chavesDoLocal(l: { subcategoria?: string | null; subcategorias?: string[] | null }, defs?: SubDef[]): string[] {
+  const textos = l.subcategorias && l.subcategorias.length ? l.subcategorias : [l.subcategoria ?? null];
+  const out: string[] = [];
+  for (const t of textos) {
+    const k = chaveDoLocal({ subcategoria: t }, defs);
+    if (!out.includes(k)) out.push(k);
+  }
+  // Com alguma subcategoria reconhecida, não conta também em "Outros".
+  return out.length > 1 ? out.filter((k) => k !== '') : out;
+}
+
+/** O local está nesta subcategoria (qualquer uma das dele)? */
+export const localNaSubcategoria = (l: { subcategoria?: string | null; subcategorias?: string[] | null }, chave: string, defs?: SubDef[]) =>
+  chavesDoLocal(l, defs).includes(chave);
+
 export function agruparSubcategorias(
-  locais: { subcategoria?: string | null; foto_capa_url?: string | null }[],
+  locais: { subcategoria?: string | null; subcategorias?: string[] | null; foto_capa_url?: string | null }[],
   defs?: SubDef[]
 ): GrupoSub[] {
   const m = new Map<string, GrupoSub>();
   // Com lista fixa, todas as subcategorias aparecem (mesmo com 0 locais), na ordem definida.
   if (defs) for (const d of defs) m.set(d.chave, { chave: d.chave, rotulo: d.rotulo, qtd: 0, foto: null });
   for (const l of locais) {
-    const chave = chaveDoLocal(l, defs);
-    const rotulo = defs ? (defs.find((d) => d.chave === chave)?.rotulo ?? 'Outros') : chave ? (l.subcategoria as string).trim() : 'Outros';
-    const g = m.get(chave) || { chave, rotulo, qtd: 0, foto: null };
-    g.qtd += 1;
-    if (!g.foto && l.foto_capa_url) g.foto = l.foto_capa_url;
-    m.set(chave, g);
+    // um local com 2 subcategorias conta uma vez em cada uma
+    for (const chave of chavesDoLocal(l, defs)) {
+      const textoLivre = (l.subcategorias || []).find((t) => chaveSubcategoria(t) === chave) ?? l.subcategoria ?? '';
+      const rotulo = defs ? (defs.find((d) => d.chave === chave)?.rotulo ?? 'Outros') : chave ? textoLivre.trim() : 'Outros';
+      const g = m.get(chave) || { chave, rotulo, qtd: 0, foto: null };
+      g.qtd += 1;
+      if (!g.foto && l.foto_capa_url) g.foto = l.foto_capa_url;
+      m.set(chave, g);
+    }
   }
   const lista = Array.from(m.values());
   if (defs) {
@@ -65,11 +85,16 @@ export default function SubcategoriaBanners({ grupos, onAbrir, defs, selecionada
   // Largura fixa por ícone: cabe a palavra mais longa (ex.: "Coquetelaria") sem quebrar no meio.
   // Compacto (Eventos): os ícones se dividem na largura da tela, bem juntos, sem precisar rolar.
   const corIcone = cor || C.pink;
-  const larg = largura ? largura : compacto ? Math.max(56, Math.floor((width - 32) / Math.max(grupos.length, 1))) : width < 360 ? 62 : 68;
+  // 02/12/2026 — as "em breve" não aparecem mais (mesma regra da Home); só as que já abrem.
+  const abertas = grupos.filter((g) => {
+    const d = defs?.find((x) => x.chave === g.chave);
+    return !(estado?.breve.has(g.chave) ? true : estado?.ativas.has(g.chave) ? false : !!d?.breve || g.qtd === 0);
+  });
+  const larg = largura ? largura : compacto ? Math.max(64, Math.min(84, Math.floor((width - 32) / Math.max(abertas.length, 1)))) : Math.floor((width - 32) / 4); // 02/12/2026: mesma grade de 4 da Home
   const refRolagem = useRef<ScrollView>(null);
   const [rol, setRol] = useState({ x: 0, conteudo: 0, visivel: 0 });
   const temMais = rol.conteudo > rol.visivel + 8 && rol.x + rol.visivel < rol.conteudo - 8;
-  if (grupos.length === 0) return null;
+  if (abertas.length === 0) return null;
   return (
     <View style={[s.raiz, compacto && { marginTop: 0 }]}>
       <ScrollView
@@ -84,7 +109,7 @@ export default function SubcategoriaBanners({ grupos, onAbrir, defs, selecionada
         onLayout={(e) => setRol((a) => ({ ...a, visivel: e.nativeEvent.layout.width }))}
       >
         {/* Rodada 142 — sempre as abertas primeiro e as "em breve" depois (em todas as categorias). */}
-        {[...grupos]
+        {[...abertas]
           .map((g, i) => {
             const d = defs?.find((x) => x.chave === g.chave);
             const fica = estado?.breve.has(g.chave) ? true : estado?.ativas.has(g.chave) ? false : !!d?.breve || g.qtd === 0;
@@ -95,6 +120,7 @@ export default function SubcategoriaBanners({ grupos, onAbrir, defs, selecionada
           const def = defs?.find((d) => d.chave === g.chave);
           const icone = def?.icone || 'more-horizontal';
           const nomeCurto = def?.curto || g.rotulo;
+          const corBola = (def as any)?.cor || corIcone; // 02/12/2026: cor própria por bolinha (telas de seção da Home)
           // /admin manda: "Em breve" força o selo; "Ativar" tira o selo. Sem escolha, é automático (selo só enquanto não há local).
           const forcaBreve = !!estado?.breve.has(g.chave);
           const forcaAtiva = !!estado?.ativas.has(g.chave);
@@ -113,13 +139,9 @@ export default function SubcategoriaBanners({ grupos, onAbrir, defs, selecionada
               accessibilityRole="button"
               accessibilityLabel={`${g.rotulo}, ${breve ? 'em breve' : `${g.qtd} ${g.qtd === 1 ? 'local' : 'locais'}`}`}
             >
-              <View style={[s.circulo, selecionada === g.chave && { backgroundColor: corIcone, borderColor: corIcone }]}>
-                <Feather name={icone as any} size={20} color={breve ? C.purple : selecionada === g.chave ? '#0B0B0E' : corIcone} />
-                {breve && (
-                  <View style={s.emBreveBadge}>
-                    <Text style={s.emBreveTexto}>{t('home.emBreve')}</Text>
-                  </View>
-                )}
+              {/* 01/12/2026 — círculo cheio na cor da categoria (igual à Home); escolhida = anel branco; em breve = apagado, sem etiqueta. */}
+              <View style={[s.circulo, { backgroundColor: breve ? C.card : corBola }, selecionada === g.chave && s.circuloEscolhido, breve && { opacity: 0.45 }]}>
+                <Feather name={icone as any} size={19} color={breve ? C.dim : corDoIconeSub(corBola)} />
               </View>
               <View style={[s.rotuloBox, compacto && { marginTop: 4 }]}>
                 <Text style={[s.rotulo, breve && { color: C.dim }]} numberOfLines={/[ \n]/.test(nomeCurto) ? 2 : 1} adjustsFontSizeToFit minimumFontScale={0.75} maxFontSizeMultiplier={1}>{nomeCurto}</Text>
@@ -143,6 +165,13 @@ export default function SubcategoriaBanners({ grupos, onAbrir, defs, selecionada
   );
 }
 
+// Ícone sobre a cor cheia: escuro nas cores claras, branco nas demais (mesma regra da Home).
+const corDoIconeSub = (cor?: string) => {
+  if (!cor || !/^#[0-9a-f]{6}$/i.test(cor)) return '#FFFFFF';
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(cor.slice(i, i + 2), 16) / 255);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.55 ? '#1A0B2E' : '#FFFFFF';
+};
+
 const s = StyleSheet.create({
   raiz: { marginTop: 8 },
   setaMais: { position: 'absolute', right: -8, top: 9, width: 28, height: 28, borderRadius: 14, backgroundColor: C.pink, alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.4, shadowRadius: 4, shadowOffset: { width: 0, height: 2 }, elevation: 4 },
@@ -150,9 +179,10 @@ const s = StyleSheet.create({
   titulo: { fontSize: 16, fontWeight: '800', color: C.text, marginBottom: 10 },
   linha: { paddingHorizontal: 16, gap: 4 },
   item: { alignItems: 'center' },
-  circulo: { width: 46, height: 46, borderRadius: 23, backgroundColor: C.card, borderWidth: 1, borderColor: C.border, justifyContent: 'center', alignItems: 'center' },
-  rotuloBox: { height: 30, marginTop: 8, alignSelf: 'stretch', paddingHorizontal: 2, justifyContent: 'center', alignItems: 'center' },
-  rotulo: { fontSize: 10, lineHeight: 12, fontWeight: '600', color: C.text, textAlign: 'center' },
+  circulo: { width: 44, height: 44, borderRadius: 22, justifyContent: 'center', alignItems: 'center' },
+  circuloEscolhido: { borderWidth: 3, borderColor: '#FFFFFF' },
+  rotuloBox: { height: 30, marginTop: 8, alignSelf: 'stretch', paddingHorizontal: 2, justifyContent: 'flex-start', alignItems: 'center' },
+  rotulo: { fontSize: 12, lineHeight: 14, fontWeight: '600', color: C.text, textAlign: 'center' },
   // Selo "EM BREVE" igual ao da Home e da Dicas Trip.
   emBreveBadge: { position: 'absolute', bottom: -4, backgroundColor: C.purple, paddingHorizontal: 4, paddingVertical: 1, borderRadius: 4 },
   emBreveTexto: { fontSize: 7, fontWeight: '800', color: '#FFF' },

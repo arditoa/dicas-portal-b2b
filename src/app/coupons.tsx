@@ -1,4 +1,6 @@
 import { Feather } from '@expo/vector-icons';
+import TopoApp from '../components/TopoApp';
+import { TituloTela } from '../components/CabecalhoTela';
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -113,12 +115,9 @@ export default function CouponsScreen() {
   return (
     <View style={styles.container}>
       <SafeAreaView style={{ flex: 1 }}>
-        <View style={styles.header}>
-          <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
-            <Feather name="chevron-left" size={20} color="#FFF" />
-          </TouchableOpacity>
-          <Text style={styles.title}>Meus cupons e check-ins</Text>
-        </View>
+        {/* 03/12/2026 — cabeçalho padrão (TopoApp + título discreto) */}
+        <TopoApp voltar comInsets={false} />
+        <View style={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 4 }}><TituloTela titulo="Meus cupons e check-ins" subtitulo="Cupons para usar e o que você já resgatou." discreto semMargem /></View>
 
         {!session ? (
           <View style={styles.emptyBox}>
@@ -215,7 +214,7 @@ export default function CouponsScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#121216' },
+  container: { flex: 1, backgroundColor: '#0F0A1A' }, // 03/12/2026: mesmo fundo das telas do público
   header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingTop: 16, gap: 16 },
   backBtn: { width: 36, height: 36, borderRadius: 10, backgroundColor: '#1C1B26', justifyContent: 'center', alignItems: 'center' },
   title: { fontSize: 17, fontWeight: '800', color: '#FFF' },

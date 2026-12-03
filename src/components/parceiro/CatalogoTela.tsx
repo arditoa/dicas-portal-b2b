@@ -2,20 +2,22 @@
 // Lista com foto, nome, preço e situação (no ar / pausado); tocar abre o editor; ativar/pausar e excluir (com confirmação).
 // Regras em src/lib/parceiro/catalogo.ts (espelho de dashboard/produtos e dashboard/pacotes do portal).
 import { Feather } from '@expo/vector-icons';
+import type React from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, Alert, Image, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useModoParceiro } from '../../lib/modoParceiro';
-import { alternarAtivo, DURACOES, ESTILOS, excluir, Item, ITEM_VAZIO, listar, moeda, salvar, Tipo, validar } from '../../lib/parceiro/catalogo';
+import { alternarAtivo, DURACOES, ESTILOS, excluir, Item, ITEM_VAZIO, listar, moeda, salvar, SECOES_CARDAPIO, Tipo, validar } from '../../lib/parceiro/catalogo';
 import { BarraSalvar, Campo, Chips, confirmarSair, FotoUpload, Interruptor, estiloForm as f } from './form';
 import { CP, ESP, RAIO, TelaParceiro } from './TelaParceiro';
 
 const TEXTO: Record<Tipo, { titulo: string; sub: string; novo: string; vazio: string; um: string }> = {
   produtos: { titulo: 'Catálogo de produtos', sub: 'Aparecem na página da casa no app.', novo: 'Novo produto', vazio: 'Nenhum produto ainda. Adicione o primeiro: ele aparece na página da casa.', um: 'produto' },
+  cardapio: { titulo: 'Cardápio', sub: 'Aparece no botão "Cardápio" da página da casa, com foto e preço.', novo: 'Novo item', vazio: 'Nenhum item ainda. Adicione drinks, petiscos e pratos com foto: fica como num app de delivery.', um: 'item' },
   pacotes: { titulo: 'Pacotes e roteiros', sub: 'Aparecem na página da casa e em Pacotes, com filtros de destino, duração e estilo.', novo: 'Novo pacote', vazio: 'Nenhum pacote ainda. Crie o primeiro: ele aparece na página da casa e em Pacotes.', um: 'pacote' },
 };
 
-export default function CatalogoTela({ tipo, liberado, motivo }: { tipo: Tipo; liberado: boolean; motivo: string }) {
+export default function CatalogoTela({ tipo, liberado, motivo, topo }: { tipo: Tipo; liberado: boolean; motivo: string; topo?: React.ReactNode }) {
   const router = useRouter();
   const { localAtivo } = useModoParceiro();
   const localId = localAtivo?.local_id || '';
@@ -48,6 +50,7 @@ export default function CatalogoTela({ tipo, liberado, motivo }: { tipo: Tipo; l
 
   return (
     <TelaParceiro titulo={t.titulo} subtitulo={t.sub} atualizando={false} aoAtualizar={() => void carregar()} aoVoltar={() => router.back()}>
+      {topo}
       <TouchableOpacity style={a.novo} onPress={() => setEditando({ ...ITEM_VAZIO })} accessibilityRole="button">
         <Feather name="plus" size={20} color="#FFF" /><Text style={a.novoTxt}>{t.novo}</Text>
       </TouchableOpacity>
@@ -58,16 +61,16 @@ export default function CatalogoTela({ tipo, liberado, motivo }: { tipo: Tipo; l
       ) : (
         <View style={{ gap: ESP.s, marginTop: ESP.m }}>
           {itens.map((i) => {
-            const preco = tipo === 'produtos' ? moeda(i.preco) : [moeda(i.precoDe) && `a partir de ${moeda(i.precoDe)}`, moeda(i.precoAte) && `até ${moeda(i.precoAte)}`].filter(Boolean).join(' ');
-            const extra = tipo === 'pacotes' ? [i.destino, i.duracao, i.estilo].filter(Boolean).join(' · ') : '';
+            const preco = tipo !== 'pacotes' ? moeda(i.preco) : [moeda(i.precoDe) && `a partir de ${moeda(i.precoDe)}`, moeda(i.precoAte) && `até ${moeda(i.precoAte)}`].filter(Boolean).join(' ');
+            const extra = tipo === 'pacotes' ? [i.destino, i.duracao, i.estilo].filter(Boolean).join(' · ') : tipo === 'cardapio' ? i.secao : '';
             return (
               <TouchableOpacity key={i.id} style={[a.cartao, !i.ativo && { opacity: 0.6 }]} onPress={() => setEditando({ ...i })} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel={`${i.nome}. Toque para editar`}>
-                <View style={a.foto}>{i.foto ? <Image source={{ uri: i.foto }} style={StyleSheet.absoluteFill} /> : <Feather name={tipo === 'produtos' ? 'package' : 'map'} size={18} color={CP.rosa} />}</View>
+                <View style={a.foto}>{i.foto ? <Image source={{ uri: i.foto }} style={StyleSheet.absoluteFill} /> : <Feather name={tipo === 'pacotes' ? 'map' : tipo === 'cardapio' ? 'coffee' : 'package'} size={18} color={CP.rosa} />}</View>
                 <View style={{ flex: 1 }}>
                   <Text style={a.titulo} numberOfLines={1}>{i.nome}</Text>
                   {!!extra && <Text style={a.sub} numberOfLines={1}>{extra}</Text>}
                   {!!preco && <Text style={a.preco}>{preco}</Text>}
-                  <Text style={[a.sit, { color: i.ativo ? CP.verde : '#E1A93A' }]}>{i.ativo ? 'No ar' : 'Pausado'}</Text>
+                  <Text style={[a.sit, { color: i.ativo ? CP.verde : '#A86A00' }]}>{i.ativo ? 'No ar' : 'Pausado'}</Text>
                 </View>
                 <TouchableOpacity style={a.acao} onPress={() => void ativar(i)} disabled={mudando === i.id} accessibilityRole="button" accessibilityLabel={i.ativo ? 'Pausar' : 'Retomar'}>
                   {mudando === i.id ? <ActivityIndicator size="small" color={CP.dim} /> : <Feather name={i.ativo ? 'pause' : 'play'} size={16} color={CP.dim} />}
@@ -113,7 +116,12 @@ function Editor({ tipo, localId, item, total, aoFechar, aoSalvo }: { tipo: Tipo;
             <FotoUpload rotulo="Foto (opcional)" valor={i.foto} aoMudar={(u) => mudar({ foto: u })} bucket="fotos-locais" pasta={`${localId}/${tipo}`} prefixo="foto" altura={150} />
             <Campo rotulo="Nome" valor={i.nome} aoMudar={(v) => mudar({ nome: v })} max={80} erro={!i.nome.trim() && sujo ? 'Obrigatório.' : null} />
             <Campo rotulo="Descrição (opcional)" valor={i.descricao} aoMudar={(v) => mudar({ descricao: v })} linhas max={600} />
-            {tipo === 'produtos' ? (
+            {tipo === 'cardapio' ? (
+              <>
+                <Chips rotulo="Seção" opcoes={SECOES_CARDAPIO.map((d) => ({ valor: d, rotulo: d }))} valor={i.secao || null} aoMudar={(v) => mudar({ secao: i.secao === v ? '' : v })} />
+                <Campo rotulo="Preço (opcional)" valor={i.preco} aoMudar={(v) => mudar({ preco: v.replace(/[^\d.,]/g, '') })} teclado="decimal-pad" exemplo="Ex.: 32,00" />
+              </>
+            ) : tipo === 'produtos' ? (
               <>
                 <Campo rotulo="Preço (opcional)" valor={i.preco} aoMudar={(v) => mudar({ preco: v.replace(/[^\d.,]/g, '') })} teclado="decimal-pad" exemplo="Ex.: 49,90" />
                 <Campo rotulo="Link de compra (opcional)" valor={i.link} aoMudar={(v) => mudar({ link: v })} icone="link" teclado="url" autoCapitalize="none" exemplo="https://…" />
@@ -145,10 +153,10 @@ const a = StyleSheet.create({
   novo: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: ESP.s, minHeight: 52, borderRadius: RAIO.m, backgroundColor: CP.rosa, marginTop: ESP.m },
   novoTxt: { color: '#FFF', fontSize: 15, fontWeight: '800' },
   cartao: { flexDirection: 'row', alignItems: 'center', gap: ESP.m, backgroundColor: CP.card, borderColor: CP.borda, borderWidth: 1, borderRadius: RAIO.m, padding: ESP.m },
-  foto: { width: 56, height: 56, borderRadius: RAIO.s, overflow: 'hidden', backgroundColor: '#2A1B3D', alignItems: 'center', justifyContent: 'center' },
+  foto: { width: 56, height: 56, borderRadius: RAIO.s, overflow: 'hidden', backgroundColor: '#EFE7FB', alignItems: 'center', justifyContent: 'center' },
   titulo: { color: CP.texto, fontSize: 14, fontWeight: '800' },
   sub: { color: CP.dim, fontSize: 12, marginTop: 2 },
-  preco: { color: '#FFD54F', fontSize: 12, fontWeight: '700', marginTop: 2 },
+  preco: { color: '#A86A00', fontSize: 12, fontWeight: '700', marginTop: 2 },
   sit: { fontSize: 11, fontWeight: '800', marginTop: 3 },
   acao: { width: 44, height: 44, borderRadius: 22, borderWidth: 1, borderColor: CP.borda, alignItems: 'center', justifyContent: 'center' },
 });

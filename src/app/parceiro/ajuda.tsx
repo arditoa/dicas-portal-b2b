@@ -70,9 +70,9 @@ const a = StyleSheet.create({
   cab: { flexDirection: 'row', alignItems: 'center', gap: ESP.s, paddingHorizontal: ESP.m, minHeight: 52 },
   titulo: { flex: 1, color: CP.texto, fontSize: 14, fontWeight: '800' },
   corpo: { borderTopColor: CP.borda, borderTopWidth: StyleSheet.hairlineWidth, padding: ESP.m, gap: 6 },
-  texto: { color: '#C8C8D8', fontSize: 13, lineHeight: 19 },
+  texto: { color: '#3C3C43', fontSize: 13, lineHeight: 19 },
   passo: { color: CP.dim, fontSize: 13, lineHeight: 19 },
-  dica: { color: CP.dim, fontSize: 12, lineHeight: 17, backgroundColor: '#FFFFFF0D', borderRadius: RAIO.s, padding: ESP.m, marginTop: 4 },
+  dica: { color: CP.dim, fontSize: 12, lineHeight: 17, backgroundColor: '#0000000A', borderRadius: RAIO.s, padding: ESP.m, marginTop: 4 },
   ir: { minHeight: 44, justifyContent: 'center' },
   irTxt: { color: CP.rosa, fontSize: 13, fontWeight: '800' },
 });

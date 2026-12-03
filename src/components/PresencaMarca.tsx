@@ -74,7 +74,7 @@ export default function PresencaMarca({ acao, localId, cor, foto, aoGanhar }: {
       const { data, error } = await supabase.rpc('registrar_presenca_marca', {
         p_acao: acao.id, p_local: localId, p_lat: p?.lat ?? null, p_lng: p?.lng ?? null, p_opcao: opcao ?? null,
       });
-      if (error) return Alert.alert('Estou aqui', error.message);
+      if (error) return Alert.alert('Check-in', error.message);
       const r = (data || {}) as { status: string; numero?: number; opcao?: string | null };
       if (r.status === 'ok' || r.status === 'ja') {
         setGanho({ numero: r.numero || 0, opcao: r.opcao ?? opcao ?? null, quando: new Date().toISOString() });
@@ -85,7 +85,7 @@ export default function PresencaMarca({ acao, localId, cor, foto, aoGanhar }: {
       if (r.status === 'esgotado') { aoGanhar?.(); return Alert.alert('Acabou!', `Os brindes da ${acao.marca} já foram todos. Fique de olho nas próximas ações.`); }
       if (r.status === 'fora_do_horario') return Alert.alert('Ainda não', 'Esta ação vale só no horário da festa. Volte quando ela começar.');
       if (r.status === 'sem_local') return Alert.alert('Localização', 'Libere a localização para confirmar que você está na casa.');
-      if (r.status === 'longe') return Alert.alert('Estou aqui', 'Parece que você ainda não está na casa. Tente quando chegar.');
+      if (r.status === 'longe') return Alert.alert('Check-in', 'Parece que você ainda não está na casa. Tente quando chegar.');
     } finally {
       setEnviando(false);
     }
@@ -109,8 +109,8 @@ export default function PresencaMarca({ acao, localId, cor, foto, aoGanhar }: {
           esgotado ? (
             <View style={[s.btn, s.btnAcabou]}><Text style={s.acabouTxt}>Acabou</Text></View>
           ) : (
-            <TouchableOpacity style={[s.btn, { backgroundColor: cor }]} onPress={() => void confirmar()} disabled={enviando} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel={`Estou aqui: ganhar ${brinde}`}>
-              {enviando ? <ActivityIndicator color={textoSobre(cor)} /> : <><Feather name="map-pin" size={14} color={textoSobre(cor)} /><Text style={[s.btnTxt, { color: textoSobre(cor) }]} numberOfLines={1}>Estou aqui</Text></>}
+            <TouchableOpacity style={[s.btn, { backgroundColor: cor }]} onPress={() => void confirmar()} disabled={enviando} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel={`Fazer check-in: ganhar ${brinde}`}>
+              {enviando ? <ActivityIndicator color={textoSobre(cor)} /> : <><Feather name="map-pin" size={14} color={textoSobre(cor)} /><Text style={[s.btnTxt, { color: textoSobre(cor) }]} numberOfLines={1}>Fazer check-in</Text></>}
             </TouchableOpacity>
           )
         )}

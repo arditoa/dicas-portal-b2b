@@ -21,7 +21,7 @@ export default function CartaoInstagram({ localId }: { localId: string }) {
           <View style={s.icone}><Feather name="instagram" size={17} color="#FFF" /></View>
           <View style={{ flex: 1 }}>
             <Text style={s.tit}>Instagram da casa</Text>
-            <Text style={[s.status, { color: '#FBBF24' }]}>Em breve</Text>
+            <Text style={[s.status, { color: '#A86A00' }]}>Em breve</Text>
           </View>
         </View>
         <Text style={s.txt}>Em breve você conecta o Instagram da casa e puxa o flyer direto dos seus posts, sem baixar e subir de novo. Por enquanto, suba a arte da festa pela galeria.</Text>
@@ -41,7 +41,7 @@ export default function CartaoInstagram({ localId }: { localId: string }) {
         <View style={s.icone}><Feather name="instagram" size={17} color="#FFF" /></View>
         <View style={{ flex: 1 }}>
           <Text style={s.tit}>Instagram da casa</Text>
-          <Text style={[s.status, { color: ok ? '#34D399' : CP.dim }]}>
+          <Text style={[s.status, { color: ok ? '#248A3D' : CP.dim }]}>
             {st === undefined ? 'Conferindo…' : ok ? `Conectado${st.username ? ` como @${st.username}` : ''}` : st?.vencido ? 'Conexão vencida' : 'Não conectado'}
           </Text>
         </View>

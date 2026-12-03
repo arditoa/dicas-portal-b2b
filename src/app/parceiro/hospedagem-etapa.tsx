@@ -105,7 +105,7 @@ export default function HospedagemEtapa() {
         <TouchableOpacity style={a.voltar} onPress={voltar} accessibilityRole="button"><Feather name="chevron-left" size={16} color={CP.dim} /><Text style={a.voltarTxt}>Resumo da hospedagem</Text></TouchableOpacity>
         <View style={a.itens}>
           {itens.map((i) => (
-            <View key={i.id} style={a.item}><Feather name={i.ok ? 'check-circle' : 'circle'} size={14} color={i.ok ? CP.verde : i.obrigatorio ? '#FFD54F' : CP.fraco} /><Text style={a.itemTxt}>{i.label}{i.obrigatorio ? ' · obrigatório' : ''}</Text></View>
+            <View key={i.id} style={a.item}><Feather name={i.ok ? 'check-circle' : 'circle'} size={14} color={i.ok ? CP.verde : i.obrigatorio ? '#A86A00' : CP.fraco} /><Text style={a.itemTxt}>{i.label}{i.obrigatorio ? ' · obrigatório' : ''}</Text></View>
           ))}
         </View>
 
@@ -263,19 +263,19 @@ const a = StyleSheet.create({
   itens: { backgroundColor: CP.card, borderColor: CP.borda, borderWidth: 1, borderRadius: RAIO.m, padding: ESP.m, gap: 6, marginTop: ESP.s },
   item: { flexDirection: 'row', alignItems: 'center', gap: ESP.s },
   itemTxt: { color: CP.dim, fontSize: 12 },
-  premium: { color: '#FFD54F', fontSize: 12, lineHeight: 17, backgroundColor: '#FFD54F14', borderRadius: RAIO.s, padding: ESP.m, marginTop: ESP.m },
+  premium: { color: '#A86A00', fontSize: 12, lineHeight: 17, backgroundColor: '#A86A0014', borderRadius: RAIO.s, padding: ESP.m, marginTop: ESP.m },
   duas: { flexDirection: 'row', gap: ESP.s },
   botao: { minHeight: 46, borderRadius: RAIO.s, borderWidth: 1, borderColor: CP.borda, alignItems: 'center', justifyContent: 'center' },
   botaoTxt: { color: CP.dim, fontSize: 12, fontWeight: '800' },
   galeria: { flexDirection: 'row', flexWrap: 'wrap', gap: ESP.s },
   foto: { width: 96, height: 96, borderRadius: RAIO.s, overflow: 'hidden', backgroundColor: CP.card },
   cartao: { flexDirection: 'row', alignItems: 'center', gap: ESP.m, backgroundColor: CP.card, borderColor: CP.borda, borderWidth: 1, borderRadius: RAIO.m, padding: ESP.m },
-  thumb: { width: 52, height: 52, borderRadius: RAIO.s, overflow: 'hidden', backgroundColor: '#2A1B3D', alignItems: 'center', justifyContent: 'center' },
+  thumb: { width: 52, height: 52, borderRadius: RAIO.s, overflow: 'hidden', backgroundColor: '#EFE7FB', alignItems: 'center', justifyContent: 'center' },
   titulo: { color: CP.texto, fontSize: 14, fontWeight: '800' },
   sub: { color: CP.dim, fontSize: 12, marginTop: 2 },
   x: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   add: { minHeight: 50, borderRadius: RAIO.s, backgroundColor: CP.rosa, alignItems: 'center', justifyContent: 'center', marginTop: ESP.m },
   addTxt: { color: '#FFF', fontSize: 14, fontWeight: '800' },
   termo: { backgroundColor: CP.card, borderColor: CP.borda, borderWidth: 1, borderRadius: RAIO.s, padding: ESP.m },
-  termoTxt: { color: '#C8C8D8', fontSize: 12, lineHeight: 18 },
+  termoTxt: { color: '#3C3C43', fontSize: 12, lineHeight: 18 },
 });

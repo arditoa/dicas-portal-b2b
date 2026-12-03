@@ -122,6 +122,7 @@ export function itensDaAba(aba: Aba, local: LocalDoParceiro, pode: (p: Permissao
           { chave: 'reservas', titulo: 'Reservas', sub: 'Áreas do quiz, horários e como receber', icone: 'bookmark', cor: '#4B5BD6', rota: '/parceiro/reservas',
             selo: nivel === 'gratuito' ? 'Planos pagos' : undefined, bloqueado: nivel === 'gratuito', mostrar: dono && r.reservas },
           // Etapas 12–14 — só para as categorias/liberações certas (igual ao portal)
+          { chave: 'cardapio', titulo: 'Cardápio', sub: 'Link, PDF e itens com foto', icone: 'coffee', cor: '#FB923C', rota: '/parceiro/cardapio', mostrar: dono && ['lugares', 'gastronomia', 'eventos'].includes(local.categoria || '') },
           { chave: 'produtos', titulo: 'Catálogo de produtos', sub: 'Produtos na página da casa', icone: 'package', cor: '#F2A900', rota: '/parceiro/produtos', mostrar: dono && local.categoria === 'produtos' },
           { chave: 'pacotes', titulo: 'Pacotes e roteiros', sub: 'Na página da casa e em Pacotes', icone: 'map', cor: '#3FA0A7', rota: '/parceiro/pacotes', mostrar: dono && (local.pode_subir_pacotes ?? local.categoria === 'turismo') },
           { chave: 'hospedagem', titulo: 'Cadastro da hospedagem', sub: 'Quartos, comodidades e validação', icone: 'home', cor: '#7E57C2', rota: '/parceiro/hospedagem', mostrar: dono && local.categoria === 'turismo' },

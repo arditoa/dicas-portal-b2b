@@ -11,6 +11,7 @@ import { ReactNode, useCallback, useState } from 'react';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { BarraSalvar, Campo, Chips, confirmarSair, estiloForm as f, Interruptor } from '../../components/parceiro/form';
 import { CP, ESP, RAIO, TelaParceiro, TituloSecao } from '../../components/parceiro/TelaParceiro';
+import { CampoSenha } from '../../components/CampoSenha';
 import { Permissao, useModoParceiro } from '../../lib/modoParceiro';
 import {
   Aparelho, cancelarConvite, compartilharWhatsApp, Convite, criarConvite, CURTO_PERMISSAO, dataHora, definirPin, formatarCodigo, hora,
@@ -127,7 +128,7 @@ export default function Equipe() {
                         <Feather name="message-circle" size={14} color={CP.dim} /><Text style={a.acaoTxt}>Reenviar</Text>
                       </TouchableOpacity>
                       <TouchableOpacity style={a.acao} onPress={() => cancelar(c)} accessibilityRole="button">
-                        <Text style={[a.acaoTxt, { color: '#FF7A7A' }]}>Cancelar</Text>
+                        <Text style={[a.acaoTxt, { color: '#D70015' }]}>Cancelar</Text>
                       </TouchableOpacity>
                     </View>
                   </View>
@@ -169,7 +170,7 @@ export default function Equipe() {
                     <Text style={a.titulo}>{ap.apelido || 'Aparelho da porta'}</Text>
                     <Text style={a.sub}>desde {hora(ap.desde)} · sai sozinho às {hora(ap.expira_em)}</Text>
                   </View>
-                  <TouchableOpacity style={a.acao} onPress={() => desconectar(ap)} accessibilityRole="button"><Text style={[a.acaoTxt, { color: '#FF7A7A' }]}>Desconectar</Text></TouchableOpacity>
+                  <TouchableOpacity style={a.acao} onPress={() => desconectar(ap)} accessibilityRole="button"><Text style={[a.acaoTxt, { color: '#D70015' }]}>Desconectar</Text></TouchableOpacity>
                 </View>
               ))}
             </View>
@@ -336,11 +337,11 @@ function EditorPin({ localId, trocando, aparelhos, aoFechar, aoSalvo }: { localI
       <Text style={a.sub}>6 números. Evite datas e sequências (123456, 000000…).{trocando ? ' Trocar a senha derruba todos os aparelhos que entraram com a senha antiga.' : ''}</Text>
       <View style={f.bloco}>
         <Text style={f.rotulo}>Nova senha</Text>
-        <TextInput style={[f.input, a.pin]} value={pin} onChangeText={(v) => setPin(v.replace(/\D/g, '').slice(0, 6))} keyboardType="number-pad" secureTextEntry maxLength={6} accessibilityLabel="Nova senha da porta" />
+        <CampoSenha tipo="pin" estiloCampo={f.input} style={[a.pin, a.pinTexto]} corIcone={CP.dim} value={pin} onChangeText={(v) => setPin(v.replace(/\D/g, '').slice(0, 6))} maxLength={6} accessibilityLabel="Nova senha da porta" />
       </View>
       <View style={f.bloco}>
         <Text style={f.rotulo}>Repita a senha</Text>
-        <TextInput style={[f.input, a.pin, !!erroPin && f.inputErro]} value={confirma} onChangeText={(v) => setConfirma(v.replace(/\D/g, '').slice(0, 6))} keyboardType="number-pad" secureTextEntry maxLength={6} accessibilityLabel="Repita a senha da porta" />
+        <CampoSenha tipo="pin" estiloCampo={[f.input, !!erroPin && f.inputErro]} style={[a.pin, a.pinTexto]} corIcone={CP.dim} value={confirma} onChangeText={(v) => setConfirma(v.replace(/\D/g, '').slice(0, 6))} maxLength={6} accessibilityLabel="Repita a senha da porta" />
         {!!erroPin && <Text style={[f.erro, { marginTop: 4 }]}>{erroPin}</Text>}
       </View>
     </Folha>
@@ -351,19 +352,19 @@ const a = StyleSheet.create({
   voltar: { flexDirection: 'row', alignItems: 'center', gap: 2, marginTop: ESP.s, minHeight: 44, alignSelf: 'flex-start' },
   voltarTxt: { color: CP.dim, fontSize: 12, fontWeight: '700' },
   aviso: { color: CP.dim, fontSize: 13, lineHeight: 19, backgroundColor: CP.card, borderRadius: RAIO.m, padding: ESP.m, marginTop: ESP.l },
-  erro: { color: '#FF7A7A', fontSize: 13, backgroundColor: '#FF7A7A14', borderRadius: RAIO.s, padding: ESP.m, marginTop: ESP.m },
+  erro: { color: '#D70015', fontSize: 13, backgroundColor: '#D7001514', borderRadius: RAIO.s, padding: ESP.m, marginTop: ESP.m },
   convidar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: ESP.s, minHeight: 52, borderRadius: RAIO.m, backgroundColor: '#7E57C2', marginTop: ESP.m },
   convidarTxt: { color: '#FFF', fontSize: 15, fontWeight: '800' },
   vazio: { color: CP.fraco, fontSize: 13, lineHeight: 18 },
   cartao: { backgroundColor: CP.card, borderColor: CP.borda, borderWidth: 1, borderRadius: RAIO.m, padding: ESP.m },
   linha: { flexDirection: 'row', alignItems: 'center', gap: ESP.m },
-  avatar: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#2A1B3D', alignItems: 'center', justifyContent: 'center' },
-  avatarTxt: { color: '#B39DDB', fontSize: 13, fontWeight: '800' },
+  avatar: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#EFE7FB', alignItems: 'center', justifyContent: 'center' },
+  avatarTxt: { color: '#6B3FD4', fontSize: 13, fontWeight: '800' },
   titulo: { color: CP.texto, fontSize: 14, fontWeight: '800' },
   sub: { color: CP.dim, fontSize: 12, lineHeight: 17, marginTop: 2 },
   perms: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: ESP.m },
-  perm: { backgroundColor: '#2A2938', borderRadius: 10, paddingHorizontal: 8, paddingVertical: 3 },
-  permTxt: { color: '#D0D0E0', fontSize: 11, fontWeight: '700' },
+  perm: { backgroundColor: '#E5E5EA', borderRadius: 10, paddingHorizontal: 8, paddingVertical: 3 },
+  permTxt: { color: '#3C3C43', fontSize: 11, fontWeight: '700' },
   acoes: { flexDirection: 'row', gap: ESP.s, marginTop: ESP.m },
   acao: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 44, paddingHorizontal: ESP.m, borderRadius: RAIO.s, borderWidth: 1, borderColor: CP.borda },
   acaoPrincipal: { backgroundColor: CP.rosa, borderColor: CP.rosa },
@@ -372,6 +373,8 @@ const a = StyleSheet.create({
   codigoGrande: { color: CP.texto, fontSize: 30, fontWeight: '900', letterSpacing: 4, marginVertical: 4 },
   codigoPeq: { color: CP.texto, fontSize: 18, fontWeight: '900', letterSpacing: 2 },
   pin: { fontSize: 24, letterSpacing: 10, textAlign: 'center' },
+  // 03/12/2026: o olho ocupa 44 à direita; o recuo à esquerda mantém os números no meio
+  pinTexto: { color: CP.texto, paddingLeft: 36 },
   fechar: { minHeight: 44, alignItems: 'center', justifyContent: 'center', marginTop: ESP.s },
   fecharTxt: { color: CP.dim, fontSize: 14, fontWeight: '700' },
 });

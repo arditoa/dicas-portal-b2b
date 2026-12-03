@@ -1,6 +1,6 @@
 // Enquete da casa com prêmio (migração 129): "Responda e ganhe 1 drink".
 // Casas Premium/Fundador. A pessoa responde no app (pode ser de casa); o prêmio só sai na casa:
-// "Estou aqui · pegar meu prêmio" confere a localização e a fila. Mostra só quanto ainda resta ("Restam 12").
+// "Check-in · pegar meu prêmio" confere a localização e a fila. Mostra só quanto ainda resta ("Restam 12").
 // Verde = vantagem (mesma cor do cupom da casa).
 import { Feather } from '@expo/vector-icons';
 import * as Location from 'expo-location';
@@ -9,6 +9,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { useAuth } from '../lib/authContext';
 import { supabase } from '../lib/supabase';
+import { LinhaLista } from './publico/LinhaLista';
+import { COR } from './publico/tema';
 
 const VERDE = '#34D399';
 type Pergunta = { id: string; texto: string; tipo: 'escolha' | 'nota' | 'aberta'; opcoes?: string[] };
@@ -33,7 +35,9 @@ const hora = (iso: string) => {
   return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')} · ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 };
 
-export default function EnqueteDaCasa({ localId }: { localId: string }) {
+// 03/12/2026 — naLista: vira uma linha do bloco "Seus benefícios aqui" (mesmo visual do cupom e da fidelidade);
+// ao tocar, as perguntas abrem dentro da própria linha.
+export default function EnqueteDaCasa({ localId, naLista, ultimo }: { localId: string; naLista?: boolean; ultimo?: boolean }) {
   const router = useRouter();
   const { user } = useAuth();
   const [e, setE] = useState<Enquete | null>(null);
@@ -110,6 +114,97 @@ export default function EnqueteDaCasa({ localId }: { localId: string }) {
     }
   }
 
+  if (naLista) {
+    const detalheLinha = minha?.premio_em
+      ? 'Você ganhou! Mostre no balcão'
+      : minha?.respondeu
+        ? (acabou ? 'Os prêmios acabaram' : 'Respondido · o prêmio sai na casa')
+        : acabou
+          ? 'Os prêmios acabaram'
+          : [`${e.perguntas.length} ${e.perguntas.length === 1 ? 'pergunta' : 'perguntas'}`, `até ${fim}`, restamTxt].filter(Boolean).join(' · ');
+    const acaoLinha = minha?.premio_em ? undefined : minha?.respondeu ? (acabou ? undefined : enviando ? '...' : 'Pegar') : acabou ? undefined : aberta ? 'Fechar' : 'Responder';
+    const tocar = minha?.premio_em || acabou
+      ? undefined
+      : minha?.respondeu
+        ? () => void pegarPremio()
+        : () => (user ? setAberta((x) => !x) : pedirLogin());
+    return (
+      <View>
+        <View style={s.linhaTopo} />
+        <LinhaLista
+          icone="message-square"
+          corFundo={VERDE}
+          corIcone="#0B2A1F"
+          titulo={`Responda e ganhe ${e.premio.charAt(0).toLowerCase()}${e.premio.slice(1)}`}
+          detalhe={detalheLinha}
+          acao={acaoLinha}
+          desabilitado={enviando}
+          onPress={tocar}
+          ultimo={ultimo ?? true}
+          abaixo={minha?.premio_em || (aberta && !minha?.respondeu) ? <View style={{ marginTop: 6 }}>
+      {minha?.premio_em ? (
+            <View style={s.vale}>
+              <View style={s.valeTopo}><Feather name="check-circle" size={16} color={VERDE} /><Text style={s.valeTopoTxt}>Você ganhou! Mostre esta tela no balcão</Text></View>
+              <Text style={s.valeBrinde} numberOfLines={2}>{e.premio}</Text>
+              <Text style={s.valeInfo}>{minha.numero ? `nº ${minha.numero} · ` : ''}{hora(minha.premio_em)}</Text>
+            </View>
+          ) : minha?.respondeu ? (
+            <>
+              <Text style={s.feito}>Respondido, obrigado! Seu prêmio sai na casa: quando chegar, toque abaixo.</Text>
+              {acabou ? (
+                <View style={[s.btn, s.btnAcabou]}><Text style={s.acabouTxt}>Os prêmios acabaram</Text></View>
+              ) : (
+                <TouchableOpacity style={s.btn} onPress={() => void pegarPremio()} disabled={enviando} accessibilityRole="button">
+                  {enviando ? <ActivityIndicator color="#0B0B0E" /> : <><Feather name="map-pin" size={14} color="#0B0B0E" /><Text style={s.btnTxt}>Check-in · pegar meu prêmio</Text></>}
+                </TouchableOpacity>
+              )}
+            </>
+          ) : acabou || !aberta ? null : q ? (
+            <View style={s.perguntaBox}>
+              <Text style={s.passo}>{passo + 1} de {e.perguntas.length}</Text>
+              <Text style={s.pergunta}>{q.texto}</Text>
+              {q.tipo === 'escolha' && (
+                <View style={s.opcoes}>
+                  {(q.opcoes || []).map((o) => (
+                    <TouchableOpacity key={o} style={s.opcao} onPress={() => responder(o)} disabled={enviando} activeOpacity={0.8} accessibilityRole="button">
+                      <Text style={s.opcaoTxt}>{o}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              )}
+              {q.tipo === 'nota' && (
+                <>
+                  <View style={s.opcoes}>
+                    {Array.from({ length: 11 }, (_, n) => (
+                      <TouchableOpacity key={n} style={s.nota} onPress={() => responder(n)} disabled={enviando} accessibilityRole="button" accessibilityLabel={`Nota ${n}`}>
+                        <Text style={s.opcaoTxt}>{n}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                  <View style={s.legenda}><Text style={s.legTxt}>Nada</Text><Text style={s.legTxt}>Muito</Text></View>
+                </>
+              )}
+              {q.tipo === 'aberta' && (
+                <>
+                  <TextInput style={s.campo} value={texto} onChangeText={setTexto} placeholder="Escreva aqui" placeholderTextColor="#6E6B80" maxLength={280} multiline />
+                  <TouchableOpacity style={s.btn} onPress={() => responder(texto.trim())} disabled={enviando} accessibilityRole="button">
+                    {enviando ? <ActivityIndicator color="#0B0B0E" /> : <Text style={s.btnTxt}>{passo + 1 < e.perguntas.length ? 'Próxima' : 'Enviar'}</Text>}
+                  </TouchableOpacity>
+                </>
+              )}
+              {q.tipo !== 'aberta' && enviando && <ActivityIndicator color={VERDE} style={{ marginTop: 10 }} />}
+              <TouchableOpacity onPress={() => responder(null)} disabled={enviando} style={s.pular} accessibilityRole="button">
+                <Text style={s.pularTxt}>Pular esta</Text>
+              </TouchableOpacity>
+              <Text style={s.rodape}>A casa vê as respostas somadas, sem o seu nome.</Text>
+            </View>
+          ) : null}
+          </View> : undefined}
+        />
+      </View>
+    );
+  }
+
   return (
     <View style={s.card}>
       <View style={s.topo}>
@@ -135,7 +230,7 @@ export default function EnqueteDaCasa({ localId }: { localId: string }) {
             <View style={[s.btn, s.btnAcabou]}><Text style={s.acabouTxt}>Os prêmios acabaram</Text></View>
           ) : (
             <TouchableOpacity style={s.btn} onPress={() => void pegarPremio()} disabled={enviando} accessibilityRole="button">
-              {enviando ? <ActivityIndicator color="#0B0B0E" /> : <><Feather name="map-pin" size={14} color="#0B0B0E" /><Text style={s.btnTxt}>Estou aqui · pegar meu prêmio</Text></>}
+              {enviando ? <ActivityIndicator color="#0B0B0E" /> : <><Feather name="map-pin" size={14} color="#0B0B0E" /><Text style={s.btnTxt}>Check-in · pegar meu prêmio</Text></>}
             </TouchableOpacity>
           )}
         </>
@@ -190,6 +285,7 @@ export default function EnqueteDaCasa({ localId }: { localId: string }) {
 }
 
 const s = StyleSheet.create({
+  linhaTopo: { marginLeft: 66, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: COR.separador },
   card: { backgroundColor: '#161520', borderWidth: 1, borderColor: '#34D39940', borderRadius: 16, padding: 12, marginTop: 12 },
   topo: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   icone: { width: 36, height: 36, borderRadius: 10, backgroundColor: '#34D3991F', alignItems: 'center', justifyContent: 'center' },

@@ -31,7 +31,7 @@ const PLANO_PRIORIDADE: Record<string, number> = { vip: 0, destaque: 1, basico: 
 export default function FeaturedScreen() {
   const { tag } = useLocalSearchParams<{ tag?: string }>();
   const nome = tag ? decodeURIComponent(tag).toLowerCase() : 'membro fundador';
-  if (nome.includes('fundador')) return <Redirect href={{ pathname: '/category/destaques' as any, params: { title: encodeURIComponent('Destaques') } }} />;
+  if (nome.includes('fundador')) return <Redirect href={{ pathname: '/category/destaques' as any, params: { title: encodeURIComponent('Membros Fundadores') } }} />;
   return <FeaturedConteudo />;
 }
 

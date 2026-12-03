@@ -69,7 +69,7 @@ export default function ReservasHoje() {
   return (
     <TelaParceiro titulo="Reservas de hoje" subtitulo="Marque quem chegou. Atualiza sozinho." atualizando={false} aoAtualizar={() => void carregar()} aoVoltar={() => router.back()}>
       <View style={a.numeros}>
-        <View style={a.numero}><Text style={[a.numeroN, { color: '#FFD54F' }]}>{pessoas(faltam)}</Text><Text style={a.numeroR}>pessoas faltam</Text></View>
+        <View style={a.numero}><Text style={[a.numeroN, { color: '#A86A00' }]}>{pessoas(faltam)}</Text><Text style={a.numeroR}>pessoas faltam</Text></View>
         <View style={a.numero}><Text style={[a.numeroN, { color: CP.verde }]}>{pessoas(chegaram)}</Text><Text style={a.numeroR}>pessoas chegaram</Text></View>
         <View style={a.numero}><Text style={a.numeroN}>{lista.length}</Text><Text style={a.numeroR}>reservas</Text></View>
       </View>
@@ -132,10 +132,10 @@ const a = StyleSheet.create({
   titulo: { color: CP.texto, fontSize: 15, fontWeight: '800' },
   sub: { color: CP.dim, fontSize: 12, marginTop: 2 },
   obs: { color: CP.dim, fontSize: 12, fontStyle: 'italic', marginTop: 4 },
-  aguardando: { color: '#FFD54F', fontSize: 12, marginTop: ESP.s },
+  aguardando: { color: '#A86A00', fontSize: 12, marginTop: ESP.s },
   acoes: { flexDirection: 'row', gap: ESP.s, marginTop: ESP.m },
   acao: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 48, borderRadius: RAIO.s, borderWidth: 1, borderColor: CP.borda },
   acaoVerde: { backgroundColor: CP.verde, borderColor: CP.verde },
-  acaoCinza: { backgroundColor: '#3A3950', borderColor: '#3A3950' },
+  acaoCinza: { backgroundColor: '#E5E5EA', borderColor: '#E5E5EA' },
   acaoTxt: { fontSize: 14, fontWeight: '800' },
 });

@@ -11,40 +11,50 @@
 // A descrição cadastrada pelo portal traz no final "Contato: nome —
 // WhatsApp" do organizador (uso interno da equipe) — essas linhas são
 // removidas aqui pra não expor o telefone do organizador.
+import ZoomImagem from '../../components/ZoomImagem';
+import { useDenunciar } from '../../components/FolhaDenuncia';
+import { tituloBonito } from '../../lib/nomeBonito';
+import { TITULO_SECAO } from '../../constants/theme';
 import { Feather } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Image, Linking, Platform, ScrollView, Share, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import type { ScrollViewInstance } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
 import SeloMarca from '../../components/SeloMarca';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import ComprarIngressos from '../../components/ComprarIngressos';
+import { ALTURA_BOTAO_FIXO, BotaoFixoRodape } from '../../components/publico/BotaoFixoRodape';
+import { ingressosDaFesta, IngressosDaFesta, reais } from '../../lib/ingressos';
+import { marcaDoItem, textoRestam, useMarcasAtivas } from '../../lib/marcas';
 import { EuVouCompleto } from '../../components/EuVou';
 import FundoFesta, { coresDaFesta } from '../../components/FundoFesta';
 import { registrarCliqueIngresso, registrarCliqueRota, registrarVisualizacaoFesta } from '../../lib/analytics';
 import { useAuth } from '../../lib/authContext';
-import { SELO_FESTA } from '../../lib/categorias';
-import { estaFixadoEm, deveExibirGlow } from '../../lib/destaque';
 import { supabase } from '../../lib/supabase';
 import { GRUPOS_EVENTO, LEGADO_EVENTO, rotuloTag, slugTag } from '../../lib/taxonomia';
 import { useRastrearTela } from '../../lib/usoTelas';
-import { TITULO_SECAO } from '../../constants/theme';
 
+// dez/2026 (B6) — cores do app do público (desenho "Página da festa").
 const C = {
-  bg: '#0B0B0E',
-  card: '#161520',
-  border: '#232230',
-  text: '#F5F5F7',
-  dim: '#A0A0B2',
-  muted: '#626274',
-  pink: '#E1306C',
-  purple: '#7E57C2',
-  lilas: '#B39DDB',
-  green: '#4CAF7D',
-  gold: '#FFD54F',
+  bg: '#0F0A1A',
+  card: '#1C1530',
+  border: '#2E2545',
+  text: '#FFFFFF',
+  dim: '#B8B0C8',
+  muted: '#7D7494',
+  pink: '#FF4FA3',
+  purple: '#A855F7',
+  lilas: '#C4B5FD',
+  green: '#34D399',
+  gold: '#F5C451',
 };
+type FormaEntrada = 'lista' | 'app' | 'externo' | 'porta';
+// 03/12/2026 (Andrea: "vale reduzir o cabeçalho?") — 380 → 300: o nome, a data e o "Eu vou" aparecem sem rolar.
+// Tocar no flyer abre ele inteiro com zoom.
+const ALTURA_FLYER = 300;
 
 const STATUS_LABEL: Record<string, { texto: string; cor: string; icone: string }> = {
   solicitada: { texto: 'Nome enviado — esta lista confere cada nome antes', cor: C.gold, icone: 'clock' },
@@ -81,6 +91,7 @@ type Evento = {
   destaques?: string[] | null;
   link_ingresso?: string | null;
   exigir_foto?: boolean | null;
+  entrada_centavos?: number | null; // 151: valor na porta (0 = grátis)
 };
 const CAMPOS_VISUAL = 'cor1, cor2, textura, chamada, destaques, link_ingresso, exigir_foto';
 
@@ -134,7 +145,9 @@ export default function EventoScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { user, session } = useAuth();
 
+  const [flyerZoom, setFlyerZoom] = useState(false); // 03/12/2026
   const [carregando, setCarregando] = useState(true);
+  const den = useDenunciar();
   const [ev, setEv] = useState<Evento | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [solicitacaoId, setSolicitacaoId] = useState<string | null>(null);
@@ -248,6 +261,19 @@ export default function EventoScreen() {
     return () => clearInterval(t);
   }, [listaIdAtiva, user?.id, status]);
 
+  // ---------- dez/2026 (B6): "Como entrar" (uma escolha), ingresso pelo app, ação de marca e botão fixo ----------
+  const [ingApp, setIngApp] = useState<IngressosDaFesta | null>(null);
+  useEffect(() => {
+    if (!id) return;
+    let vivo = true;
+    ingressosDaFesta(String(id)).then((r) => { if (vivo) setIngApp(r); }).catch(() => {});
+    return () => { vivo = false; };
+  }, [id]);
+  const [escolha, setEscolha] = useState<FormaEntrada | null>(null);
+  const marcas = useMarcasAtivas();
+  const rolagem = useRef<ScrollViewInstance>(null);
+  const [yIngressos, setYIngressos] = useState(0);
+
   const exigirLogin = () => {
     Alert.alert('Entre na sua conta', 'Crie sua conta ou entre no app para colocar seu nome na lista VIP.', [
       { text: 'Agora não', style: 'cancel' },
@@ -337,7 +363,6 @@ export default function EventoScreen() {
   const descricao = limparDescricao(ev.descricao);
   const grupos = tagsAgrupadas(ev);
   const vagas = lista?.vagas_limite != null ? Math.max(0, lista.vagas_limite - lista.vagas_ocupadas) : null;
-  const destaque = ev.plano_destaque !== 'basico' || deveExibirGlow(ev as any);
   const st = status ? STATUS_LABEL[status] : null;
   const cores = coresDaFesta(ev.cor1, ev.cor2);
   const destaquesFesta = (ev.destaques || []).map((d) => d.trim()).filter(Boolean).slice(0, 6);
@@ -349,64 +374,256 @@ export default function EventoScreen() {
     registrarCliqueIngresso(ev.local_id, ev.id);
     Linking.openURL(linkIngresso).catch(() => Alert.alert('Ingresso', 'Não foi possível abrir o link agora.'));
   };
+  const acabou = new Date(ev.data_fim || new Date(ev.data_inicio).getTime() + 8 * 3600e3).getTime() <= Date.now();
+
+  // Pílula do topo: "HOJE · 23h às 5h" (ou "SÁB 06/12 · 23h")
+  const hH = (iso: string) => { const d = new Date(iso); return `${d.getHours()}h${d.getMinutes() ? String(d.getMinutes()).padStart(2, '0') : ''}`; };
+  const quando = (() => {
+    const d = new Date(ev.data_inicio);
+    const rotulo = dataPorExtenso(ev.data_inicio);
+    const dia = rotulo === 'Hoje' || rotulo === 'Amanhã' ? rotulo.toUpperCase() : `${['DOM', 'SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB'][d.getDay()]} ${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+    // 02/12/2026: temporada (fim mais de 24h depois) mostra só o horário de início; antes saía "20h30 às 19h30".
+    const curta = !!ev.data_fim && new Date(ev.data_fim).getTime() - d.getTime() > 0 && new Date(ev.data_fim).getTime() - d.getTime() <= 24 * 3600000;
+    return `${dia} · ${hH(ev.data_inicio)}${curta ? ` às ${hH(ev.data_fim as string)}` : ''}`;
+  })();
+
+  // Formas de entrar que existem nesta festa (uma escolha só).
+  const precoApp = (() => {
+    if (!ingApp?.ativos || !ingApp.lotes.length) return null;
+    const pagos = ingApp.lotes.some((l) => l.preco_centavos > 0);
+    if (pagos && !ingApp.casa_conectada) return null; // mesma regra do ComprarIngressos
+    const abertos = ingApp.lotes.filter((l) => l.disponivel && !l.em_breve && !l.encerrado && !l.bloqueado_virada);
+    const l = (abertos.length ? abertos : ingApp.lotes).slice().sort((a, b) => a.preco_centavos - b.preco_centavos)[0];
+    return { lote: l.nome, preco: l.preco_centavos === 0 ? 'Grátis' : `${abertos.length > 1 ? 'a partir de ' : ''}${reais(l.preco_centavos)}`, aberto: abertos.length > 0 };
+  })();
+  const entrada = ev.entrada_centavos;
+  const opcoes: { k: FormaEntrada; t: string; s: string; preco: string; verde?: boolean }[] = acabou ? [] : [
+    ...(lista ? [{ k: 'lista' as const, t: lista.titulo && lista.titulo !== 'Lista VIP' ? `Lista VIP · ${lista.titulo}` : 'Lista VIP', s: `${vagas != null ? (vagas > 0 ? `${vagas} vagas · ` : 'Lista lotada · ') : ''}a casa confere os nomes`, preco: entrada === 0 ? 'Grátis' : '', verde: true }] : []),
+    ...(precoApp ? [{ k: 'app' as const, t: 'Ingresso pelo app', s: `${precoApp.lote} · QR na porta, sem fila`, preco: precoApp.preco }] : []),
+    ...(linkIngresso ? [{ k: 'externo' as const, t: 'Ingresso externo', s: 'No site da festa', preco: '' }] : []),
+  ];
+  if (!acabou && (entrada != null || opcoes.length === 0)) {
+    opcoes.push({ k: 'porta', t: 'Na porta', s: entrada === 0 ? 'Entrada grátis' : 'Pague na entrada', preco: entrada == null ? '' : entrada === 0 ? 'Grátis' : reais(entrada), verde: entrada === 0 });
+  }
+  const escolhida: FormaEntrada | null = escolha && opcoes.some((o) => o.k === escolha) ? escolha : status && lista ? 'lista' : opcoes[0]?.k ?? null;
+
+  // Botão fixo do rodapé: muda com a escolha.
+  const rodape = (() => {
+    if (acabou) return null;
+    if (escolhida === 'lista') {
+      if (!status) return faltaFoto
+        ? { titulo: 'Enviar minha foto', icone: 'camera' as const, acao: () => void enviarFotoConferencia(), ocupado: enviandoFoto }
+        : { titulo: 'Entrar na Lista VIP', icone: 'user-plus' as const, acao: () => void enviarNome(), ocupado: enviando };
+      return { titulo: 'Como chegar', icone: 'navigation' as const, acao: comoChegar, ocupado: false };
+    }
+    if (escolhida === 'app') return { titulo: 'Comprar ingresso', icone: 'credit-card' as const, acao: () => rolagem.current?.scrollTo({ y: Math.max(0, ALTURA_FLYER - 16 + yIngressos - 80), animated: true }), ocupado: false };
+    if (escolhida === 'externo') return { titulo: 'Comprar ingresso', icone: 'external-link' as const, acao: comprarIngresso, ocupado: false };
+    return ev.locais ? { titulo: 'Como chegar', icone: 'navigation' as const, acao: comoChegar, ocupado: false } : null;
+  })();
+
+  // Ação de marca no ar nesta festa (ou na casa dela): "Prove grátis nesta festa".
+  const acao = marcaDoItem(marcas, 'festa', ev.id) || marcas.find((m) => !!ev.local_id && (m.local_ids || []).includes(ev.local_id)) || null;
 
   return (
     <View style={styles.container}>
-      <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 40 }}>
-        {/* Flier */}
+      <ScrollView ref={rolagem} contentContainerStyle={{ paddingBottom: (rodape ? ALTURA_BOTAO_FIXO : 0) + insets.bottom + 32 }}>
+        {/* Flyer */}
         <View style={styles.flierBox}>
           {ev.foto_capa_url ? (
             <>
               <Image source={{ uri: ev.foto_capa_url }} style={StyleSheet.absoluteFill} resizeMode="cover" blurRadius={30} />
-              <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(11,11,14,0.55)' }]} />
+              <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(15,10,26,0.55)' }]} />
               {/* Etapa 3 — cores e textura da festa por trás do flyer */}
               <FundoFesta id={`topo-${ev.id}`} cores={cores} textura={ev.textura} opacidade={0.55} />
-              <Image source={{ uri: ev.foto_capa_url }} style={styles.flier} resizeMode="contain" />
+              <TouchableOpacity style={styles.flier} onPress={() => setFlyerZoom(true)} activeOpacity={0.95} accessibilityRole="imagebutton" accessibilityLabel={`Flyer da festa ${ev.titulo}. Toque para ampliar`}>
+                <Image source={{ uri: ev.foto_capa_url }} style={StyleSheet.absoluteFill} resizeMode="contain" />
+              </TouchableOpacity>
+              <ZoomImagem uri={flyerZoom ? ev.foto_capa_url : null} aoFechar={() => setFlyerZoom(false)} />
             </>
           ) : (
-            <View style={[StyleSheet.absoluteFill, styles.centro, { backgroundColor: '#2A1530' }]}>
+            <View style={[StyleSheet.absoluteFill, styles.centro, { backgroundColor: '#3B1C6B' }]}>
               <FundoFesta id={`topo-${ev.id}`} cores={cores} textura={ev.textura} />
-              <Feather name="music" size={42} color={cores ? '#FFFFFF' : C.pink} />
+              <Feather name="music" size={42} color="#FFFFFF" />
             </View>
           )}
           <View style={[styles.topoBotoes, { top: insets.top + 8 }]}>
-            <TouchableOpacity onPress={() => router.back()} style={styles.botaoRedondo} accessibilityLabel="Voltar">
+            <TouchableOpacity onPress={() => router.back()} style={styles.botaoRedondo} hitSlop={4} accessibilityRole="button" accessibilityLabel="Voltar">
               <Feather name="chevron-left" size={22} color="#FFF" />
             </TouchableOpacity>
-            <TouchableOpacity onPress={compartilhar} style={styles.botaoRedondo} accessibilityLabel="Compartilhar">
-              <Feather name="share-2" size={18} color="#FFF" />
-            </TouchableOpacity>
+            {/* 03/12/2026 (Apple 1.2) — compartilhar e, ao lado, ⋯ com "Denunciar evento". */}
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <TouchableOpacity
+                onPress={() => den.abrir({ tipo: 'evento', id: ev.id, titulo: 'Denunciar evento' })}
+                style={styles.botaoRedondo}
+                hitSlop={4}
+                accessibilityRole="button"
+                accessibilityLabel="Denunciar evento"
+              >
+                <Feather name="flag" size={16} color="#FFF" />
+              </TouchableOpacity>
+              <TouchableOpacity onPress={compartilhar} style={styles.botaoRedondo} hitSlop={4} accessibilityRole="button" accessibilityLabel="Compartilhar">
+                <Feather name="share-2" size={18} color="#FFF" />
+              </TouchableOpacity>
+            </View>
           </View>
+          {den.folha}
         </View>
 
         <View style={styles.corpo}>
-          <View style={styles.selosLinha}>
-            <View style={[styles.selo, { backgroundColor: SELO_FESTA.cor }]}>
-              <Text style={[styles.seloTxt, { color: SELO_FESTA.textoCor }]}>{SELO_FESTA.texto}</Text>
-            </View>
-            {destaque && (
-              <View style={[styles.selo, { backgroundColor: '#FF9142' }]}>
-                <Text style={[styles.seloTxt, { color: '#000' }]}>DESTAQUE</Text>
-              </View>
-            )}
-            {/* Rodada 139 — etiqueta "Patrocinado" oculta (pedido da Andrea) */}
-            {false && estaFixadoEm(ev as any, 'patrocinado') && (
-              <View style={[styles.selo, { backgroundColor: C.purple }]}>
-                <Text style={[styles.seloTxt, { color: '#FFF' }]}>PATROCINADO</Text>
-              </View>
-            )}
-            {lista && (
-              <View style={[styles.selo, { backgroundColor: 'rgba(76,175,125,0.18)' }]}>
-                <Text style={[styles.seloTxt, { color: C.green }]}>NOME NA LISTA</Text>
-              </View>
-            )}
-          </View>
-
-          <Text style={styles.titulo}>{ev.titulo}</Text>
+          {/* Rodada 139 — etiqueta "Patrocinado" oculta (pedido da Andrea): continua sem aparecer. */}
+          <View style={styles.pilula}><Text style={styles.pilulaTxt}>{quando}</Text></View>
+          <Text style={styles.titulo} accessibilityRole="header">{tituloBonito(ev.titulo)}</Text>
           <SeloMarca tipo="festa" id={ev.id} />
 
+          {/* Casa (toque abre a casa) e Como chegar */}
+          {ev.locais && (
+            <View style={styles.casaLinha}>
+              <TouchableOpacity
+                style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 }}
+                disabled={!ev.local_id}
+                onPress={() => ev.local_id && router.push(`/business/${ev.local_id}` as any)}
+                accessibilityRole={ev.local_id ? 'button' : undefined}
+                accessibilityLabel={`${ev.locais.nome}${ev.local_id ? '. Abrir a casa' : ''}`}
+              >
+                <View style={styles.casaIni}><Feather name="map-pin" size={15} color="#FF4FA3" /></View>
+                <Text style={styles.casaTxt} numberOfLines={1}>
+                  {/* 02/12/2026: sem repetir o nome quando a casa tem o mesmo nome da festa */}
+                  {[ev.locais.nome.trim().toLowerCase() === ev.titulo.trim().toLowerCase() ? null : ev.locais.nome, ev.locais.bairro_exibicao || ev.locais.bairro || ev.locais.cidade].filter(Boolean).join(' · ')}
+                </Text>
+                {!!ev.local_id && <Feather name="chevron-right" size={16} color="#8E86A3" />}
+              </TouchableOpacity>
+              <TouchableOpacity onPress={comoChegar} style={styles.chegar} accessibilityRole="button" accessibilityLabel="Como chegar">
+                <Feather name="navigation" size={16} color="#FFF" />
+              </TouchableOpacity>
+            </View>
+          )}
+
+          {/* Comunidade — "Eu vou" (migração 113). Some quando a festa acaba. */}
+          {!acabou && <View style={{ marginTop: 12 }}><EuVouCompleto alvo={{ evento: ev.id }} /></View>}
+
+          {/* Como entrar — uma escolha entre as formas que existem */}
+          {opcoes.length > 0 && (
+            <>
+              <View style={styles.secaoCab}>
+                <Text style={styles.secao}>Como entrar</Text>
+                {opcoes.length > 1 && <Text style={styles.dim}>escolha uma</Text>}
+              </View>
+              <View style={{ gap: 8 }} accessibilityRole="radiogroup">
+                {opcoes.map((o) => {
+                  const on = escolhida === o.k;
+                  return (
+                    <TouchableOpacity
+                      key={o.k}
+                      style={[styles.opcao, on && styles.opcaoOn]}
+                      onPress={() => setEscolha(o.k)}
+                      activeOpacity={0.85}
+                      accessibilityRole="radio"
+                      accessibilityState={{ selected: on }}
+                      accessibilityLabel={`${o.t}. ${o.s}${o.preco ? `. ${o.preco}` : ''}`}
+                    >
+                      <View style={[styles.radio, on && { borderColor: C.pink }]}>{on && <View style={styles.radioPonto} />}</View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.opcaoTit}>{o.t}</Text>
+                        <Text style={styles.opcaoSub}>{o.s}</Text>
+                      </View>
+                      {!!o.preco && <Text style={[styles.opcaoPreco, o.verde && o.preco === 'Grátis' && { color: C.green }]}>{o.preco}</Text>}
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              {/* Lista VIP escolhida: status, QR, foto de conferência e acompanhantes (mesmo fluxo de antes) */}
+              {escolhida === 'lista' && lista && (
+                <View style={styles.vipCard}>
+                  {st ? (
+                    <View style={{ gap: 10 }}>
+                      <View style={styles.statusLinha}>
+                        <Feather name={st.icone as any} size={16} color={st.cor} />
+                        <Text style={[styles.statusTxt, { color: st.cor }]}>{st.texto}</Text>
+                      </View>
+                      {status === 'aprovada' && !!solicitacaoId && (
+                        <View style={styles.qrCaixa}>
+                          <View style={styles.qrFundo}>
+                            <QRCode value={`dicasvip:${solicitacaoId}`} size={176} backgroundColor="#FFFFFF" color="#000000" />
+                          </View>
+                          <Text style={styles.qrCodigo}>{solicitacaoId.replace(/-/g, '').slice(0, 6).toUpperCase()}</Text>
+                          <Text style={styles.qrDica}>Mostre este QR (ou o código) na portaria, junto com um documento com foto.</Text>
+                        </View>
+                      )}
+                      {status === 'check_in' && ev.local_id && (
+                        <TouchableOpacity style={styles.btnPrincipal} onPress={() => router.push(`/business/${ev.local_id}` as any)} accessibilityRole="button">
+                          <Text style={styles.btnPrincipalTxt}>Avaliar {ev.locais?.nome || 'o local'}</Text>
+                        </TouchableOpacity>
+                      )}
+                      {(status === 'solicitada' || status === 'aprovada') && (
+                        <TouchableOpacity style={styles.btnSecundario} onPress={cancelarNome} disabled={enviando} accessibilityRole="button">
+                          <Text style={styles.btnSecundarioTxt}>{enviando ? 'Cancelando...' : 'Cancelar meu nome'}</Text>
+                        </TouchableOpacity>
+                      )}
+                    </View>
+                  ) : faltaFoto ? (
+                    <View style={{ gap: 6 }}>
+                      <View style={styles.statusLinha}>
+                        <Feather name="camera" size={16} color={C.gold} />
+                        <Text style={[styles.statusTxt, { color: C.gold }]}>Esta lista pede uma foto sua para conferência na portaria.</Text>
+                      </View>
+                      <Text style={[styles.dim, { fontSize: 12 }]}>A foto é privada: não aparece no app, só a portaria desta festa vê, perto do horário.</Text>
+                    </View>
+                  ) : (
+                    <View style={{ gap: 8 }}>
+                      <View style={styles.acompRow}>
+                        <Text style={styles.infoTitulo}>Acompanhantes</Text>
+                        <View style={styles.stepper}>
+                          <TouchableOpacity onPress={() => setAcompanhantes((n) => Math.max(0, n - 1))} style={styles.stepBtn} accessibilityRole="button" accessibilityLabel="Menos acompanhantes">
+                            <Feather name="minus" size={16} color="#FFF" />
+                          </TouchableOpacity>
+                          <Text style={styles.stepValor} accessibilityLabel={`${acompanhantes} acompanhantes`}>{acompanhantes}</Text>
+                          <TouchableOpacity onPress={() => setAcompanhantes((n) => Math.min(5, n + 1))} style={styles.stepBtn} accessibilityRole="button" accessibilityLabel="Mais acompanhantes">
+                            <Feather name="plus" size={16} color="#FFF" />
+                          </TouchableOpacity>
+                        </View>
+                      </View>
+                      <Text style={[styles.dim, { fontSize: 12 }]}>Usamos o nome do seu perfil. Leve um documento com foto na portaria.</Text>
+                    </View>
+                  )}
+                </View>
+              )}
+
+              {/* Ingresso pelo app (Mercado Pago, migração 131): o fluxo de compra fica aqui; o botão fixo traz até ele. */}
+              {escolhida === 'app' && (
+                <View onLayout={(e) => setYIngressos(e.nativeEvent.layout.y)} style={{ marginTop: 10 }}>
+                  <ComprarIngressos eventoId={ev.id} />
+                </View>
+              )}
+            </>
+          )}
+
+          {/* Prove grátis nesta festa (ação de marca) */}
+          {!!acao && (
+            <TouchableOpacity style={styles.prove} onPress={() => router.push(`/marca/${acao.id}` as any)} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel={`Prove grátis nesta festa, ${acao.marca}. Ver`}>
+              <View style={styles.proveLogo}>
+                {acao.logo_url ? <Image source={{ uri: acao.logo_url }} style={{ width: 30, height: 30 }} resizeMode="contain" /> : <Feather name="gift" size={18} color="#1C1530" />}
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.opcaoTit}>Prove grátis nesta festa</Text>
+                <Text style={styles.opcaoSub} numberOfLines={1}>{[acao.marca, textoRestam(acao)?.toLowerCase()].filter(Boolean).join(' · ')}</Text>
+              </View>
+              <Text style={styles.link}>Ver</Text>
+            </TouchableOpacity>
+          )}
+
+          {/* Cheguei bem */}
+          {!acabou && (
+            <TouchableOpacity style={styles.chegueiBem} onPress={() => router.push('/seguranca' as any)} activeOpacity={0.85} accessibilityRole="button">
+              <Feather name="shield" size={20} color={C.green} />
+              <Text style={styles.chegueiBemTxt}>Vai voltar tarde? Ative o <Text style={{ color: C.green, fontWeight: '800' }}>Cheguei bem</Text> na saída.</Text>
+            </TouchableOpacity>
+          )}
+
+          {/* Sobre e etiquetas */}
+          {(temVisual || !!descricao) && <Text style={[styles.secao, { marginTop: 24 }]}>Sobre</Text>}
           {/* Etapa 3 — chamada e destaques da festa (com as cores e a textura escolhidas) */}
-          {temVisual && (!!ev.chamada?.trim() || destaquesFesta.length > 0) && (
+          {temVisual && (
             <View style={[styles.visual, !cores && { backgroundColor: C.card }]}>
               <FundoFesta id={`faixa-${ev.id}`} cores={cores} textura={ev.textura} />
               {!!ev.chamada?.trim() && <Text style={styles.chamada}>{ev.chamada.trim()}</Text>}
@@ -419,161 +636,28 @@ export default function EventoScreen() {
               )}
             </View>
           )}
-
-          {/* Quando */}
-          <View style={styles.infoLinha}>
-            <View style={styles.infoIcone}>
-              <Feather name="calendar" size={16} color={C.pink} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.infoTitulo}>{dataPorExtenso(ev.data_inicio)}</Text>
-              <Text style={styles.dim}>
-                {hora(ev.data_inicio)}
-                {ev.data_fim ? ` até ${hora(ev.data_fim)}${new Date(ev.data_fim).toDateString() !== new Date(ev.data_inicio).toDateString() ? ' (dia seguinte)' : ''}` : ''}
-              </Text>
-            </View>
-          </View>
-
-          {/* Onde */}
-          {ev.locais && (
-            <View style={styles.infoLinha}>
-              <View style={styles.infoIcone}>
-                <Feather name="map-pin" size={16} color={C.pink} />
-              </View>
-              <TouchableOpacity
-                style={{ flex: 1 }}
-                disabled={!ev.local_id}
-                onPress={() => ev.local_id && router.push(`/business/${ev.local_id}` as any)}
-                activeOpacity={0.8}
-              >
-                <Text style={[styles.infoTitulo, ev.local_id ? { color: C.lilas } : null]}>{ev.locais.nome}</Text>
-                <Text style={styles.dim}>
-                  {[ev.locais.endereco, ev.locais.bairro_exibicao || ev.locais.bairro, ev.locais.cidade].filter(Boolean).join(' · ')}
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity onPress={comoChegar} style={styles.btnPequeno}>
-                <Feather name="navigation" size={14} color="#FFF" />
-                <Text style={styles.btnPequenoTxt}>Como chegar</Text>
-              </TouchableOpacity>
-            </View>
-          )}
-
-          {/* Comunidade — "Eu vou" (migração 113). Some quando a festa acaba. */}
-          {new Date(ev.data_fim || new Date(ev.data_inicio).getTime() + 8 * 3600e3).getTime() > Date.now() && (
-            <EuVouCompleto alvo={{ evento: ev.id }} />
-          )}
-
-          {/* Migração 131 — ingressos vendidos no app (Mercado Pago). Some sozinho se a festa não vende pelo app. */}
-          {new Date(ev.data_fim || new Date(ev.data_inicio).getTime() + 8 * 3600e3).getTime() > Date.now() && <ComprarIngressos eventoId={ev.id} />}
-
-          {/* Etapa 3 — ingresso (link externo, ex.: Sympla) */}
-          {linkIngresso && (
-            <TouchableOpacity style={[styles.btnPrincipal, { marginTop: 6, marginBottom: 10 }]} onPress={comprarIngresso} accessibilityRole="button">
-              <Feather name="credit-card" size={16} color="#FFF" />
-              <Text style={styles.btnPrincipalTxt}>Comprar ingresso</Text>
-            </TouchableOpacity>
-          )}
-
-          {/* Lista VIP */}
-          {lista && (
-            <View style={styles.vipCard}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <Feather name="user-check" size={18} color={C.green} />
-                <Text style={styles.vipTitulo}>{lista.titulo || 'Lista VIP'}</Text>
-              </View>
-              {vagas != null && <Text style={[styles.dim, { marginTop: 4 }]}>{vagas > 0 ? `${vagas} vagas disponíveis` : 'Lista lotada'}</Text>}
-
-              {st ? (
-                <View style={{ marginTop: 12, gap: 10 }}>
-                  <View style={styles.statusLinha}>
-                    <Feather name={st.icone as any} size={16} color={st.cor} />
-                    <Text style={[styles.statusTxt, { color: st.cor }]}>{st.texto}</Text>
-                  </View>
-                  {status === 'aprovada' && solicitacaoId && (
-                    <View style={styles.qrCaixa}>
-                      <View style={styles.qrFundo}>
-                        <QRCode value={`dicasvip:${solicitacaoId}`} size={176} backgroundColor="#FFFFFF" color="#000000" />
-                      </View>
-                      <Text style={styles.qrCodigo}>{solicitacaoId.replace(/-/g, '').slice(0, 6).toUpperCase()}</Text>
-                      <Text style={styles.qrDica}>Mostre este QR (ou o código) na portaria, junto com um documento com foto.</Text>
-                    </View>
-                  )}
-                  {status === 'check_in' && ev.local_id && (
-                    <TouchableOpacity style={styles.btnPrincipal} onPress={() => router.push(`/business/${ev.local_id}` as any)}>
-                      <Text style={styles.btnPrincipalTxt}>Avaliar {ev.locais?.nome || 'o local'}</Text>
-                    </TouchableOpacity>
-                  )}
-                  {(status === 'solicitada' || status === 'aprovada') && (
-                    <TouchableOpacity style={styles.btnSecundario} onPress={cancelarNome} disabled={enviando}>
-                      <Text style={styles.btnSecundarioTxt}>{enviando ? 'Cancelando...' : 'Cancelar meu nome'}</Text>
-                    </TouchableOpacity>
-                  )}
-                </View>
-              ) : vagas === 0 ? null : faltaFoto ? (
-                // Etapa 3 — a festa pede foto de conferência e a pessoa ainda não tem: pede a foto antes da lista.
-                <View style={{ marginTop: 12, gap: 10 }}>
-                  <View style={styles.statusLinha}>
-                    <Feather name="camera" size={16} color={C.gold} />
-                    <Text style={[styles.statusTxt, { color: C.gold }]}>Esta lista pede uma foto sua para conferência na portaria.</Text>
-                  </View>
-                  <TouchableOpacity style={styles.btnPrincipal} onPress={() => void enviarFotoConferencia()} disabled={enviandoFoto} accessibilityRole="button">
-                    {enviandoFoto ? <ActivityIndicator color="#FFF" /> : <Feather name="camera" size={16} color="#FFF" />}
-                    <Text style={styles.btnPrincipalTxt}>{enviandoFoto ? 'Enviando...' : 'Enviar minha foto'}</Text>
-                  </TouchableOpacity>
-                  <Text style={[styles.dim, { fontSize: 11 }]}>A foto é privada: não aparece no app, só a portaria desta festa vê, perto do horário.</Text>
-                </View>
-              ) : (
-                <View style={{ marginTop: 12, gap: 12 }}>
-                  <View style={styles.acompRow}>
-                    <Text style={styles.infoTitulo}>Acompanhantes</Text>
-                    <View style={styles.stepper}>
-                      <TouchableOpacity onPress={() => setAcompanhantes((n) => Math.max(0, n - 1))} style={styles.stepBtn} accessibilityLabel="Menos">
-                        <Feather name="minus" size={16} color="#FFF" />
-                      </TouchableOpacity>
-                      <Text style={styles.stepValor}>{acompanhantes}</Text>
-                      <TouchableOpacity onPress={() => setAcompanhantes((n) => Math.min(5, n + 1))} style={styles.stepBtn} accessibilityLabel="Mais">
-                        <Feather name="plus" size={16} color="#FFF" />
-                      </TouchableOpacity>
-                    </View>
-                  </View>
-                  <TouchableOpacity style={styles.btnPrincipal} onPress={enviarNome} disabled={enviando}>
-                    <Feather name="edit-3" size={16} color="#FFF" />
-                    <Text style={styles.btnPrincipalTxt}>{enviando ? 'Enviando...' : 'Colocar meu nome na lista'}</Text>
-                  </TouchableOpacity>
-                  <Text style={[styles.dim, { fontSize: 11 }]}>Usamos o nome do seu perfil. Leve um documento com foto na portaria.</Text>
-                </View>
-              )}
-            </View>
-          )}
-
-          {/* Sobre */}
-          {descricao && (
-            <View style={{ marginTop: 22 }}>
-              <Text style={styles.secao}>Sobre a festa</Text>
-              <Text style={styles.descricao}>{descricao}</Text>
-            </View>
-          )}
-
-          {/* Tags */}
+          {!!descricao && <Text style={styles.descricao}>{descricao}</Text>}
           {grupos.map((g) => (
-            <View key={g.titulo} style={{ marginTop: 18 }}>
+            <View key={g.titulo} style={{ marginTop: 14 }}>
               <Text style={styles.secaoPeq}>{g.titulo}</Text>
               <View style={styles.chips}>
                 {g.tags.map((t) => (
-                  <View key={t} style={styles.chip}>
-                    <Text style={styles.chipTxt}>{rotuloTag(t)}</Text>
-                  </View>
+                  <View key={t} style={styles.chip}><Text style={styles.chipTxt}>{rotuloTag(t)}</Text></View>
                 ))}
               </View>
             </View>
           ))}
 
-          <TouchableOpacity onPress={() => router.push('/(tabs)/events')} style={styles.verAgenda}>
+          <TouchableOpacity onPress={() => router.push('/(tabs)/events')} style={styles.verAgenda} accessibilityRole="link">
             <Text style={styles.link}>Ver a agenda completa</Text>
             <Feather name="arrow-right" size={16} color={C.pink} />
           </TouchableOpacity>
         </View>
       </ScrollView>
+
+      {rodape && (
+        <BotaoFixoRodape titulo={rodape.titulo} icone={rodape.icone} onPress={rodape.acao} carregando={rodape.ocupado} />
+      )}
     </View>
   );
 }
@@ -581,48 +665,59 @@ export default function EventoScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: C.bg },
   centro: { alignItems: 'center', justifyContent: 'center' },
-  flierBox: { height: 420, backgroundColor: '#1A1926', overflow: 'hidden' },
-  flier: { position: 'absolute', top: 60, bottom: 10, left: 16, right: 16 },
+  flierBox: { height: ALTURA_FLYER, backgroundColor: '#1C1530', overflow: 'hidden' },
+  flier: { position: 'absolute', top: 54, bottom: 24, left: 56, right: 56 },
   topoBotoes: { position: 'absolute', left: 12, right: 12, flexDirection: 'row', justifyContent: 'space-between' },
-  botaoRedondo: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(0,0,0,0.5)', alignItems: 'center', justifyContent: 'center' },
-  corpo: { padding: 20 },
-  selosLinha: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8 },
-  selo: { borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3 },
-  seloTxt: { fontSize: 11, fontWeight: '900', letterSpacing: 0.5 },
-  titulo: { color: C.text, fontSize: 22, fontWeight: '900', marginBottom: 14 },
-  infoLinha: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: C.card, borderWidth: 1, borderColor: C.border, borderRadius: 14, padding: 12, marginBottom: 10 },
-  infoIcone: { width: 36, height: 36, borderRadius: 18, backgroundColor: '#0B0B0E', alignItems: 'center', justifyContent: 'center' },
+  botaoRedondo: { width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center' },
+  corpo: { paddingHorizontal: 16, marginTop: -16 },
+  pilula: { alignSelf: 'flex-start', height: 26, paddingHorizontal: 11, borderRadius: 999, backgroundColor: C.pink, justifyContent: 'center' },
+  pilulaTxt: { color: '#FFFFFF', fontSize: 12, fontWeight: '800', letterSpacing: 0.3 },
+  titulo: { color: C.text, fontSize: 24, lineHeight: 29, fontWeight: '800', marginTop: 10, marginBottom: 4 },
+  casaLinha: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 4 },
+  casaIni: { width: 30, height: 30, borderRadius: 15, backgroundColor: 'rgba(225,48,108,0.14)', alignItems: 'center', justifyContent: 'center' },
+  casaIniTxt: { color: '#1C1530', fontSize: 9, fontWeight: '800' },
+  casaTxt: { color: '#DCD5E8', fontSize: 14, fontWeight: '600', flexShrink: 1 },
+  chegar: { width: 44, height: 44, borderRadius: 22, backgroundColor: C.card, alignItems: 'center', justifyContent: 'center' },
+  secaoCab: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 22, marginBottom: 10 },
+  secao: { ...TITULO_SECAO, color: '#FFFFFF', marginBottom: 2 }, // 02/12/2026: título discreto, igual ao resto do app
+  opcao: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 18, borderWidth: 1.5, borderColor: 'transparent', backgroundColor: '#1C1530', minHeight: 60 },
+  opcaoOn: { borderColor: C.pink },
+  radio: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: '#4A3F63', alignItems: 'center', justifyContent: 'center' },
+  radioPonto: { width: 10, height: 10, borderRadius: 5, backgroundColor: C.pink },
+  opcaoTit: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
+  opcaoSub: { color: C.dim, fontSize: 13, marginTop: 2 },
+  opcaoPreco: { color: '#FFFFFF', fontSize: 15, fontWeight: '800' },
+  prove: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 16, padding: 14, borderRadius: 18, backgroundColor: '#1C1530', minHeight: 60 },
+  proveLogo: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  chegueiBem: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 10, padding: 14, borderRadius: 16, backgroundColor: 'rgba(52,211,153,0.10)', minHeight: 52 },
+  chegueiBemTxt: { flex: 1, color: '#BFE9D6', fontSize: 14, lineHeight: 19 },
   infoTitulo: { color: C.text, fontSize: 14, fontWeight: '800' },
-  dim: { color: C.dim, fontSize: 12, lineHeight: 17 },
+  dim: { color: C.dim, fontSize: 13, lineHeight: 18 },
   link: { color: C.pink, fontSize: 14, fontWeight: '800' },
-  btnPequeno: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: C.purple, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8 },
-  btnPequenoTxt: { color: '#FFF', fontSize: 12, fontWeight: '800' },
-  vipCard: { backgroundColor: C.card, borderWidth: 1, borderColor: 'rgba(76,175,125,0.35)', borderRadius: 16, padding: 16, marginTop: 6 },
-  vipTitulo: { color: C.text, fontSize: 15, fontWeight: '800' },
+  vipCard: { backgroundColor: '#1C1530', borderRadius: 18, padding: 16, marginTop: 10 },
   statusLinha: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
   statusTxt: { fontSize: 13, fontWeight: '700', flex: 1, lineHeight: 18 },
   acompRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  stepper: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  stepBtn: { width: 34, height: 34, borderRadius: 17, backgroundColor: '#232230', alignItems: 'center', justifyContent: 'center' },
+  stepper: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  stepBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#2E2545', alignItems: 'center', justifyContent: 'center' },
   stepValor: { color: C.text, fontSize: 16, fontWeight: '800', minWidth: 16, textAlign: 'center' },
   btnPrincipal: { flexDirection: 'row', gap: 8, height: 50, borderRadius: 14, backgroundColor: C.pink, alignItems: 'center', justifyContent: 'center' },
   qrCaixa: { alignItems: 'center', gap: 8, paddingVertical: 4 },
   qrFundo: { backgroundColor: '#FFFFFF', padding: 12, borderRadius: 16 },
   qrCodigo: { color: C.text, fontSize: 26, fontWeight: '900', letterSpacing: 6 },
   qrDica: { color: C.dim, fontSize: 12, textAlign: 'center', lineHeight: 17, paddingHorizontal: 12 },
-  btnPrincipalTxt: { color: '#FFF', fontSize: 14, fontWeight: '800' },
+  btnPrincipalTxt: { color: '#1A0B14', fontSize: 14, fontWeight: '800' },
   btnSecundario: { height: 46, borderRadius: 14, borderWidth: 1, borderColor: C.border, alignItems: 'center', justifyContent: 'center' },
   btnSecundarioTxt: { color: C.dim, fontSize: 13, fontWeight: '700' },
-  secao: { ...TITULO_SECAO, marginBottom: 8 },
   secaoPeq: { color: C.dim, fontSize: 12, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 8 },
-  descricao: { color: '#C8C8D6', fontSize: 13, lineHeight: 20 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { backgroundColor: C.card, borderWidth: 1, borderColor: C.border, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
-  chipTxt: { color: '#D0D0E0', fontSize: 12, fontWeight: '700' },
-  visual: { borderRadius: 16, overflow: 'hidden', padding: 16, gap: 10, marginBottom: 14, borderWidth: 1, borderColor: C.border },
+  descricao: { color: '#DCD5E8', fontSize: 15, lineHeight: 22 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  chip: { backgroundColor: C.card, borderRadius: 14, paddingHorizontal: 12, height: 28, justifyContent: 'center' },
+  chipTxt: { color: '#FFFFFF', fontSize: 13 },
+  visual: { borderRadius: 16, overflow: 'hidden', padding: 16, gap: 10, marginBottom: 12 },
   chamada: { color: '#FFFFFF', fontSize: 17, fontWeight: '900', lineHeight: 23 },
   destaquesLinha: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   destaqueChip: { backgroundColor: 'rgba(0,0,0,0.35)', borderRadius: 12, paddingHorizontal: 10, paddingVertical: 5 },
   destaqueChipTxt: { color: '#FFFFFF', fontSize: 12, fontWeight: '700' },
-  verAgenda: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 28 },
+  verAgenda: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 28, minHeight: 44 },
 });

@@ -43,6 +43,11 @@ export function EuVouCompleto({ alvo, aoMudar }: { alvo: AlvoEuVou; aoMudar?: (c
   const [fotos, setFotos] = useState<Record<string, string>>({});
   const [pessoa, setPessoa] = useState<Rosto | null>(null);
   const [escolhendoMotivo, setEscolhendoMotivo] = useState(false);
+  // 03/12/2026 — confirmação e avisos dentro da própria folha (o Alert com botões não abre na web).
+  const [confirmandoBloqueio, setConfirmandoBloqueio] = useState(false);
+  const [aviso, setAviso] = useState<{ titulo: string; texto: string; oferecerBloqueio?: boolean } | null>(null);
+  const [ocupadoFolha, setOcupadoFolha] = useState(false);
+  const fecharFolha = () => { setPessoa(null); setEscolhendoMotivo(false); setConfirmandoBloqueio(false); setAviso(null); setOcupadoFolha(false); };
   const chave = JSON.stringify(alvo);
 
   const aplicar = useCallback((x: ResumoEuVou) => {
@@ -78,37 +83,29 @@ export function EuVouCompleto({ alvo, aoMudar }: { alvo: AlvoEuVou; aoMudar?: (c
 
   const enviarDenuncia = async (motivo: string) => {
     if (!pessoa) return;
-    const alvoPessoa = pessoa;
     setEscolhendoMotivo(false);
-    setPessoa(null);
+    setOcupadoFolha(true);
     try {
-      await denunciar(alvoPessoa.id, motivo, alvo);
-      Alert.alert('Denúncia enviada', 'Obrigada! A equipe Dicas analisa em até 24 horas. Quer bloquear esta pessoa também?', [
-        { text: 'Agora não', style: 'cancel' },
-        { text: 'Bloquear', style: 'destructive', onPress: () => void fazerBloqueio(alvoPessoa) },
-      ]);
+      await denunciar(pessoa.id, motivo, alvo);
+      setAviso({ titulo: 'Denúncia enviada', texto: 'Obrigado por avisar. A equipe Dicas vai analisar com cuidado e tomar as medidas necessárias. Quer bloquear esta pessoa também?', oferecerBloqueio: true });
     } catch (e: any) {
-      Alert.alert('Não foi possível enviar', e?.message || 'Tente de novo em alguns instantes.');
-    }
+      setAviso({ titulo: 'Não deu para enviar', texto: e?.message || 'Tente de novo em alguns instantes.' });
+    } finally { setOcupadoFolha(false); }
   };
-  const fazerBloqueio = async (p: Rosto) => {
+  const fazerBloqueio = async () => {
+    if (!pessoa) return;
+    const p = pessoa;
+    setConfirmandoBloqueio(false);
+    setOcupadoFolha(true);
     try {
       await bloquear(p.id);
       setR((x) => (x ? { ...x, rostos: x.rostos.filter((y) => y.id !== p.id), mais: x.mais + 1 } : x));
-      Alert.alert('Pessoa bloqueada', 'Vocês não se veem mais no "Eu vou" nem nas avaliações.');
+      setAviso({ titulo: 'Pessoa bloqueada', texto: 'Vocês não se veem mais no "Eu vou" nem nas avaliações. Para desbloquear: Conta › Pessoas bloqueadas.' });
     } catch (e: any) {
-      Alert.alert('Não foi possível bloquear', e?.message || 'Tente de novo em alguns instantes.');
-    }
+      setAviso({ titulo: 'Não deu para bloquear', texto: e?.message || 'Tente de novo em alguns instantes.' });
+    } finally { setOcupadoFolha(false); }
   };
-  const confirmarBloqueio = () => {
-    if (!pessoa) return;
-    const p = pessoa;
-    setPessoa(null);
-    Alert.alert(`Bloquear ${p.nome || 'esta pessoa'}?`, 'Vocês deixam de se ver no "Eu vou". Ela não é avisada.', [
-      { text: 'Cancelar', style: 'cancel' },
-      { text: 'Bloquear', style: 'destructive', onPress: () => void fazerBloqueio(p) },
-    ]);
-  };
+  const confirmarBloqueio = () => { setAviso(null); setEscolhendoMotivo(false); setConfirmandoBloqueio(true); };
 
   if (!ligado) return null;
   if (!r) return <View style={[s.card, { alignItems: 'center' }]}><ActivityIndicator color={C.rosa} /></View>;
@@ -163,8 +160,8 @@ export function EuVouCompleto({ alvo, aoMudar }: { alvo: AlvoEuVou; aoMudar?: (c
         </View>
       )}
 
-      <Modal visible={!!pessoa} transparent animationType="fade" onRequestClose={() => { setPessoa(null); setEscolhendoMotivo(false); }}>
-        <Pressable style={s.veu} onPress={() => { setPessoa(null); setEscolhendoMotivo(false); }}>
+      <Modal visible={!!pessoa} transparent animationType="fade" onRequestClose={fecharFolha}>
+        <Pressable style={s.veu} onPress={fecharFolha}>
           <Pressable style={s.folha} onPress={() => {}}>
             {pessoa && (
               <>
@@ -172,7 +169,26 @@ export function EuVouCompleto({ alvo, aoMudar }: { alvo: AlvoEuVou; aoMudar?: (c
                   <Avatar foto={pessoa.foto ? fotos[pessoa.foto] : null} nome={pessoa.nome} tamanho={64} />
                   <Text style={s.folhaNome}>{pessoa.nome || 'Pessoa'}</Text>
                 </View>
-                {escolhendoMotivo ? (
+                {ocupadoFolha ? (
+                  <ActivityIndicator color={C.rosa} style={{ marginTop: 18 }} />
+                ) : aviso ? (
+                  <View style={{ marginTop: 14, gap: 8 }}>
+                    <Text style={[s.folhaNome, { textAlign: 'center' }]}>{aviso.titulo}</Text>
+                    <Text style={[s.folhaPergunta, { textAlign: 'center', fontWeight: '500', fontSize: 14, lineHeight: 20 }]}>{aviso.texto}</Text>
+                    {aviso.oferecerBloqueio && (
+                      <TouchableOpacity style={s.opcao} onPress={confirmarBloqueio} accessibilityRole="button">
+                        <Feather name="slash" size={16} color={C.rosa} /><Text style={[s.opcaoTxt, { flex: 1 }]}>Bloquear pessoa</Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                ) : confirmandoBloqueio ? (
+                  <View style={{ marginTop: 14, gap: 8 }}>
+                    <Text style={[s.folhaPergunta, { textAlign: 'center', fontWeight: '500', fontSize: 14, lineHeight: 20 }]}>Vocês deixam de se ver no "Eu vou" e nas avaliações. A pessoa não é avisada.</Text>
+                    <TouchableOpacity style={s.opcao} onPress={() => void fazerBloqueio()} accessibilityRole="button">
+                      <Feather name="slash" size={16} color="#FF6B6B" /><Text style={[s.opcaoTxt, { flex: 1, color: '#FF6B6B' }]}>Bloquear {pessoa.nome || 'esta pessoa'}</Text>
+                    </TouchableOpacity>
+                  </View>
+                ) : escolhendoMotivo ? (
                   <View style={{ marginTop: 14, gap: 6 }}>
                     <Text style={s.folhaPergunta}>O que aconteceu?</Text>
                     {MOTIVOS.map((m) => (
@@ -188,12 +204,12 @@ export function EuVouCompleto({ alvo, aoMudar }: { alvo: AlvoEuVou; aoMudar?: (c
                       <Feather name="flag" size={16} color={C.rosa} /><Text style={[s.opcaoTxt, { flex: 1 }]}>Denunciar</Text>
                     </TouchableOpacity>
                     <TouchableOpacity style={s.opcao} onPress={confirmarBloqueio} accessibilityRole="button">
-                      <Feather name="slash" size={16} color={C.rosa} /><Text style={[s.opcaoTxt, { flex: 1 }]}>Bloquear</Text>
+                      <Feather name="slash" size={16} color={C.rosa} /><Text style={[s.opcaoTxt, { flex: 1 }]}>Bloquear pessoa</Text>
                     </TouchableOpacity>
                   </View>
                 )}
-                <TouchableOpacity style={s.fechar} onPress={() => { setPessoa(null); setEscolhendoMotivo(false); }} accessibilityRole="button">
-                  <Text style={s.fecharTxt}>Fechar</Text>
+                <TouchableOpacity style={s.fechar} onPress={fecharFolha} accessibilityRole="button">
+                  <Text style={s.fecharTxt}>{aviso ? 'OK' : 'Fechar'}</Text>
                 </TouchableOpacity>
               </>
             )}
@@ -204,7 +220,8 @@ export function EuVouCompleto({ alvo, aoMudar }: { alvo: AlvoEuVou; aoMudar?: (c
   );
 }
 
-export function EuVouCompacto({ alvo, contagem, aoMudar }: { alvo: AlvoEuVou; contagem?: Contagem; aoMudar: (c: Contagem) => void }) {
+// 03/12/2026 — estreito: embaixo de um flyer (124 de largura). Pílula na largura toda e só o número de quem vai ao lado.
+export function EuVouCompacto({ alvo, contagem, aoMudar, estreito }: { alvo: AlvoEuVou; contagem?: Contagem; aoMudar: (c: Contagem) => void; estreito?: boolean }) {
   const { user, session } = useAuth();
   const pedirLogin = usarLogin();
   const [enviando, setEnviando] = useState(false);
@@ -225,15 +242,15 @@ export function EuVouCompacto({ alvo, contagem, aoMudar }: { alvo: AlvoEuVou; co
   };
 
   return (
-    <View style={s.compacto}>
-      <TouchableOpacity style={[s.pilula, c.eu && s.pilulaOn]} onPress={() => void alternar()} disabled={enviando} hitSlop={{ top: 6, bottom: 6 }} accessibilityRole="button" accessibilityState={{ selected: c.eu, busy: enviando }} accessibilityLabel={c.eu ? 'Eu vou, marcado. Toque para desmarcar' : 'Marcar Eu vou'}>
+    <View style={[s.compacto, estreito && s.compactoEstreito]}>
+      <TouchableOpacity style={[s.pilula, c.eu && s.pilulaOn, estreito && { flex: 1, justifyContent: 'center', paddingHorizontal: 8 }]} onPress={() => void alternar()} disabled={enviando} hitSlop={{ top: 6, bottom: 6 }} accessibilityRole="button" accessibilityState={{ selected: c.eu, busy: enviando }} accessibilityLabel={c.eu ? 'Eu vou, marcado. Toque para desmarcar' : 'Marcar Eu vou'}>
         {enviando ? <ActivityIndicator size="small" color={c.eu ? '#FFF' : C.rosa} /> : <Feather name={c.eu ? 'check' : 'plus'} size={13} color={c.eu ? '#FFF' : C.rosa} />}
         <Text style={[s.pilulaTxt, c.eu && { color: '#FFF' }]}>Eu vou</Text>
       </TouchableOpacity>
       <TouchableOpacity onPress={() => setAberto(true)} hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }} accessibilityRole="button" accessibilityLabel={`${c.total ? textoTotal(c.total) : 'Ninguém marcou ainda'}. Ver quem vai`}>
         <View style={s.quemVai}>
           <Feather name="users" size={13} color="#A9A6BD" />
-          <Text style={s.compactoTxt}>{c.total ? (c.total === 1 ? '1 pessoa vai' : `${c.total} pessoas vão`) : 'Ver quem vai'}</Text>
+          <Text style={s.compactoTxt}>{estreito ? (c.total ? String(c.total) : '') : c.total ? (c.total === 1 ? '1 pessoa vai' : `${c.total} pessoas vão`) : 'Ver quem vai'}</Text>
         </View>
       </TouchableOpacity>
       <Modal visible={aberto} transparent animationType="slide" onRequestClose={() => setAberto(false)}>
@@ -249,7 +266,7 @@ export function EuVouCompacto({ alvo, contagem, aoMudar }: { alvo: AlvoEuVou; co
 }
 
 const s = StyleSheet.create({
-  card: { backgroundColor: C.card, borderColor: C.borda, borderWidth: 1, borderRadius: 16, padding: 14, marginVertical: 10 },
+  card: { backgroundColor: '#1C1530', borderRadius: 18, padding: 14, marginVertical: 10 }, // 02/12/2026: cartão sem borda, igual aos demais
   topo: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   titulo: { color: C.texto, fontSize: 15, fontWeight: '800' },
   sub: { color: C.dim, fontSize: 12, marginTop: 2 },
@@ -278,6 +295,7 @@ const s = StyleSheet.create({
   fecharTxt: { color: C.dim, fontSize: 14, fontWeight: '700' },
   // Rodada 147 — rodapé discreto: "Eu vou" com contorno rosa (cheio verde quando marcado) e "Ver quem vai" à direita.
   compacto: { flexDirection: 'row', alignItems: 'center', gap: 16 },
+  compactoEstreito: { gap: 8, marginTop: 8, width: 124 },
   pilula: { flexDirection: 'row', alignItems: 'center', gap: 5, borderWidth: 1, borderColor: C.rosa, borderRadius: 999, paddingHorizontal: 12, minHeight: 30 },
   pilulaOn: { backgroundColor: C.verde, borderColor: C.verde },
   pilulaTxt: { color: C.rosa, fontSize: 12.5, fontWeight: '800' },

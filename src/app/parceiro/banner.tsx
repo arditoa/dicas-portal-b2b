@@ -178,8 +178,8 @@ export default function BannerParceiro() {
 
         {/* Trocado há N dias */}
         <View style={[a.dias, dias !== null && dias >= 7 && a.diasAlerta]}>
-          <Feather name={dias === null || dias >= 7 ? 'alert-circle' : 'check-circle'} size={16} color={dias === null || dias >= 7 ? '#FFD54F' : '#4CAF7D'} />
-          <Text style={[a.diasTxt, (dias === null || dias >= 7) && { color: '#FFD54F' }]}>
+          <Feather name={dias === null || dias >= 7 ? 'alert-circle' : 'check-circle'} size={16} color={dias === null || dias >= 7 ? '#A86A00' : '#248A3D'} />
+          <Text style={[a.diasTxt, (dias === null || dias >= 7) && { color: '#A86A00' }]}>
             {dias === null ? 'Você ainda não escreveu a frase do seu banner.'
               : dias >= 7 ? `Trocado há ${dias} dias. Que tal uma novidade da semana? Banner novo chama mais atenção.`
               : dias === 0 ? 'Trocado hoje. O ideal é trocar toda semana.'
@@ -238,7 +238,7 @@ export default function BannerParceiro() {
             })}
           </View>
           {!!erros.foto && <Text style={[f.erro, { marginTop: 4 }]}>{erros.foto}</Text>}
-          {!erros.foto && b.estilo !== 'degrade' && !b.imagem_url && <Text style={[f.ajuda, { color: '#FFD54F', marginTop: 4 }]}>Suba a foto do banner para este estilo aparecer.</Text>}
+          {!erros.foto && b.estilo !== 'degrade' && !b.imagem_url && <Text style={[f.ajuda, { color: '#A86A00', marginTop: 4 }]}>Suba a foto do banner para este estilo aparecer.</Text>}
         </View>
 
         {/* 3 · Cores */}
@@ -322,27 +322,27 @@ const a = StyleSheet.create({
   voltarTxt: { color: CP.dim, fontSize: 12, fontWeight: '700' },
   aviso: { color: CP.dim, fontSize: 13, lineHeight: 19, backgroundColor: CP.card, borderRadius: RAIO.m, padding: ESP.m, marginTop: ESP.l },
   trava: { backgroundColor: CP.card, borderColor: CP.borda, borderWidth: 1, borderRadius: RAIO.m, padding: ESP.l, marginTop: ESP.m, alignItems: 'center', gap: ESP.s },
-  travaIcone: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#2A2938', alignItems: 'center', justifyContent: 'center' },
+  travaIcone: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#E5E5EA', alignItems: 'center', justifyContent: 'center' },
   travaTitulo: { color: CP.texto, fontSize: 16, fontWeight: '800', textAlign: 'center' },
   travaTxt: { color: CP.dim, fontSize: 13, lineHeight: 19, textAlign: 'center' },
   travaBtn: { flexDirection: 'row', alignItems: 'center', gap: ESP.s, minHeight: 48, paddingHorizontal: ESP.l, borderRadius: RAIO.s, backgroundColor: '#25D366', marginTop: ESP.s },
   travaBtnTxt: { color: '#FFF', fontSize: 14, fontWeight: '800' },
   dias: { flexDirection: 'row', alignItems: 'center', gap: ESP.s, marginTop: ESP.m, backgroundColor: CP.card, borderColor: CP.borda, borderWidth: 1, borderRadius: RAIO.s, padding: ESP.m },
-  diasAlerta: { backgroundColor: '#FFD54F14', borderColor: '#FFD54F55' },
+  diasAlerta: { backgroundColor: '#A86A0014', borderColor: '#A86A0055' },
   diasTxt: { flex: 1, color: CP.texto, fontSize: 13, lineHeight: 18, fontWeight: '600' },
   plano: { marginTop: ESP.s, backgroundColor: CP.card, borderWidth: 1, borderRadius: RAIO.m, padding: ESP.m, gap: ESP.s },
   planoNome: { fontSize: 15, fontWeight: '900' },
   planoVer: { color: CP.dim, fontSize: 12, fontWeight: '700' },
   vaga: { color: CP.dim, fontSize: 12, lineHeight: 17 },
   item: { flexDirection: 'row', gap: ESP.s, alignItems: 'flex-start' },
-  itemTxt: { flex: 1, color: '#D0D0E0', fontSize: 12, lineHeight: 17 },
+  itemTxt: { flex: 1, color: '#3C3C43', fontSize: 12, lineHeight: 17 },
   opcoes: { gap: ESP.s },
-  opcao: { borderRadius: RAIO.s, borderWidth: 1, borderColor: CP.borda, backgroundColor: '#0F0E15', padding: ESP.m, minHeight: 44 },
+  opcao: { borderRadius: RAIO.s, borderWidth: 1, borderColor: CP.borda, backgroundColor: '#F2F2F7', padding: ESP.m, minHeight: 44 },
   opcaoOn: { borderColor: CP.rosa, backgroundColor: '#E1306C1F' },
   opcaoTitulo: { color: CP.dim, fontSize: 13, fontWeight: '800' },
   opcaoDica: { color: CP.fraco, fontSize: 11, marginTop: 2 },
   cores: { flexDirection: 'row', flexWrap: 'wrap', gap: ESP.s },
-  cor: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 36, paddingHorizontal: ESP.m, borderRadius: 18, borderWidth: 1, borderColor: CP.borda, backgroundColor: '#0F0E15' },
+  cor: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 36, paddingHorizontal: ESP.m, borderRadius: 18, borderWidth: 1, borderColor: CP.borda, backgroundColor: '#F2F2F7' },
   corOn: { borderColor: CP.rosa, backgroundColor: '#E1306C1F' },
   bolinha: { width: 14, height: 14, borderRadius: 7, borderWidth: 1, borderColor: 'rgba(255,255,255,0.4)' },
   corTxt: { color: CP.dim, fontSize: 12, fontWeight: '700' },

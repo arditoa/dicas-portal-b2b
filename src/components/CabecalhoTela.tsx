@@ -54,7 +54,7 @@ export function TituloTela({ titulo, subtitulo, opcoes, valor, onEscolher, titul
       {menu ? (
         <TouchableOpacity style={styles.tituloLinha} onPress={() => setAberto(true)} activeOpacity={0.7} accessibilityRole="button" accessibilityLabel={`${titulo}. Toque para escolher a visão`}>
           <Text style={estiloTitulo} numberOfLines={2}>{titulo}</Text>
-          <Feather name="chevron-down" size={discreto ? 14 : 20} color={C.chevron} style={{ marginLeft: 6 }} />
+          <Feather name="chevron-down" size={14} color={C.chevron} style={{ marginLeft: 6 }} />
         </TouchableOpacity>
       ) : (
         <Text style={estiloTitulo} numberOfLines={2}>{titulo}</Text>
@@ -128,14 +128,20 @@ type Props = {
   valorTitulo?: string;
   onTrocarTitulo?: (id: string) => void;
   tituloSeletor?: string;
+  // 01/12/2026 — pílula da cidade no topo (só nas telas que dependem da cidade).
+  comCidade?: boolean;
 };
 
 // Topo das telas de lista: só seta + logo + cidade/idioma. O nome da tela já está na caixa de busca ("Buscar em ...").
 // Os parâmetros de título ficam por compatibilidade (o menu agora é o BotaoMenuTela dentro da busca).
-export default function CabecalhoTela(_props: Props) {
+// 01/12/2026 — telas internas no padrão do iPhone: voltar (e a cidade, quando a tela depende dela) e, logo abaixo,
+// o título grande (28/800, igual ao CabecalhoAba das abas) na margem 16. Sem logo.
+export default function CabecalhoTela({ titulo, subtitulo, opcoesTitulo, valorTitulo, onTrocarTitulo, tituloSeletor, comCidade, mostrarTitulo }: Props & { mostrarTitulo?: boolean }) {
   return (
     <View style={{ paddingBottom: 2 }}>
-      <TopoApp voltar comInsets={false} />
+      <TopoApp voltar comInsets={false} comCidade={comCidade} />
+      {/* Sem título por padrão (o logo e a busca já dizem onde a pessoa está); com menu de visões, fica o título discreto. */}
+      {(!!opcoesTitulo?.length || mostrarTitulo) && <TituloTela titulo={titulo} subtitulo={subtitulo} opcoes={opcoesTitulo} valor={valorTitulo} onEscolher={onTrocarTitulo} tituloMenu={tituloSeletor} />}
     </View>
   );
 }
@@ -146,9 +152,10 @@ const styles = StyleSheet.create({
   voltar: { width: 36, height: 36, borderRadius: 12, backgroundColor: C.card, justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: C.border },
   bloco: { paddingHorizontal: 16, paddingBottom: 10 },
   tituloLinha: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start' },
-  titulo: { fontSize: 22, fontWeight: '700', color: C.text, letterSpacing: -0.3, lineHeight: 28, flexShrink: 1 },
-  tituloDiscreto: { ...TITULO_SECAO, lineHeight: 19 },
-  sub: { fontSize: 13, fontWeight: '400', color: C.dim, marginTop: 0, lineHeight: 18 },
+  // 01/12/2026 (tarde) — títulos das telas internas voltam a ser discretos (o logo está no topo).
+  titulo: { ...TITULO_SECAO, color: C.text, flexShrink: 1 },
+  tituloDiscreto: {}, // 01/12/2026: telas internas usam o título grande (antes: maiúsculas 12px, TITULO_SECAO)
+  sub: { fontSize: 13, fontWeight: '400', color: '#B8B0C8', marginTop: 2, lineHeight: 18 },
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', padding: 24 },
   sheet: { backgroundColor: C.card, borderRadius: 18, padding: 8, borderWidth: 1, borderColor: C.border },
   sheetTitulo: { color: C.dim, fontSize: 12, fontWeight: '700', paddingHorizontal: 14, paddingTop: 10, paddingBottom: 4 },

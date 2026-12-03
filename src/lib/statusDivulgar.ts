@@ -17,9 +17,10 @@ export type StatusDivulgar = {
   destaques: { usadas: number; limite: number } | null; // agenda destacada (160: cota só da agenda, 4/mês)
   eventos: { usadas: number; limite: number } | null; // evento em destaque (157: vagas do plano)
   reservasHoje: { confirmadas: number; aguardando: number } | null; // null = reservas desligadas / sem acesso
+  festasAtivas: number | null; // 01/12: "Minhas festas · N ativas" (mesma regra da tela Minhas festas). null = sem acesso
 };
 
-const VAZIO: StatusDivulgar = { itens: {}, banner: null, destaques: null, eventos: null, reservasHoje: null };
+const VAZIO: StatusDivulgar = { itens: {}, banner: null, destaques: null, eventos: null, reservasHoje: null, festasAtivas: null };
 const chave = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const dataCurta = (iso: string) => new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
 
@@ -45,8 +46,23 @@ export function useStatusDivulgar(local: LocalDoParceiro | null | undefined, pod
     let destaques: StatusDivulgar['destaques'] = null;
     let eventos: StatusDivulgar['eventos'] = null;
     let reservasHoje: StatusDivulgar['reservasHoje'] = null;
+    let festasAtivas: StatusDivulgar['festasAtivas'] = null;
 
     await Promise.all([
+      (async () => {
+        // Ativa = não cancelada, não recusada e ainda não encerrada (encerrada() de lib/parceiro/festas.ts).
+        if (!(podeFesta && r.eventos)) return;
+        const { data, error } = await supabase
+          .from('eventos')
+          .select('status, data_inicio, data_fim')
+          .eq('local_id', localId)
+          .gte('data_inicio', new Date(agora.getTime() - 60 * 864e5).toISOString())
+          .limit(200);
+        if (error) return;
+        const ts = Date.now();
+        festasAtivas = ((data as { status: string; data_inicio: string; data_fim: string | null }[]) || [])
+          .filter((f) => f.status !== 'cancelado' && f.status !== 'rejeitado' && new Date(f.data_fim || f.data_inicio).getTime() >= ts).length;
+      })(),
       (async () => {
         if (!(podeFesta && r.agenda)) return;
         const { data, error } = await supabase.from('agenda_semanal').select('data, tipo, ativo').eq('local_id', localId);
@@ -103,7 +119,7 @@ export function useStatusDivulgar(local: LocalDoParceiro | null | undefined, pod
         reservasHoje = { confirmadas: linhas.filter((x) => x.status === 'confirmada').length, aguardando: linhas.filter((x) => x.status === 'aguardando').length };
       })(),
     ]);
-    setSt({ itens, banner, destaques, eventos, reservasHoje });
+    setSt({ itens, banner, destaques, eventos, reservasHoje, festasAtivas });
   }, [localId, categoria, plano, podeFesta, podeCupom, podeBanner, podeLista]);
 
   useEffect(() => {

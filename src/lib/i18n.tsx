@@ -19,6 +19,12 @@ const CHAVE = 'dicas_idioma';
 type Dic = Record<string, string>;
 
 const pt: Dic = {
+  // 03/12/2026 — Termômetro da noite
+  'termo.titulo': 'Termômetro da noite',
+  'termo.sub': 'Veja quais lugares estão bombando agora, segundo quem já chegou.',
+  'termo.vazioTit': 'A noite ainda não começou',
+  'termo.vazioTxt': 'Quando a galera chegar nos bares e festas e fizer check-in, os lugares mais cheios aparecem aqui.',
+  'termo.verHoje': 'Ver o que tem hoje',
   'trip.tagDestino': 'DESTINO',
   'trip.verGuia': 'Ver guia completo',
   'rodape.site': 'Site oficial',
@@ -65,6 +71,18 @@ const pt: Dic = {
   'home.emAlta': 'Em Alta',
   'home.tile.emAlta': 'Em Alta',
   'home.tile.hoje': 'Hoje na cidade',
+  // dez/2026 (B2) — Home reordenada
+  'home.chegueiBem': 'Cheguei bem',
+  'home.trocarCidade': 'Cidade',
+  'home.patrocinadoHora': 'PATROCINADO · troca a cada hora',
+  'home.ofertasHoje': 'Ofertas de hoje',
+  'home.apoiam': 'Apoiam a comunidade',
+  'home.fundadores': 'Membros Fundadores',
+  'home.fundadoresFrase': 'As casas que apoiam a comunidade desde o primeiro dia.',
+  'home.verFundadores': 'Ver todos os fundadores',
+  'home.sejaParceiro': 'Tem um bar, festa ou negócio? Seja parceiro do Dicas',
+  'home.catMais': 'Mais',
+  'home.catMenos': 'Menos',
   'home.tile.semana': 'Hits da semana',
   'home.tile.experiencia': 'Experiências',
   'home.tile.servicos': 'Serviços',
@@ -105,7 +123,7 @@ const pt: Dic = {
   'home.voceEstaEm': 'Você está em',
   'home.ativarLocalizacao': 'Ativar localização',
   'home.semLocalizacao': 'Toque para ver o que tem perto',
-  'home.busca': 'Pra onde vamos hoje?',
+  'home.busca': 'O que fazer hoje?',
   'home.atalhoBares': 'Bares perto de você',
   'home.atalhoBaresSub': 'Veja no mapa o que está perto agora',
   'home.atalhoTrip': 'Planejar uma viagem',
@@ -181,6 +199,12 @@ const pt: Dic = {
 };
 
 const en: Dic = {
+  // 03/12/2026 — Termômetro da noite
+  'termo.titulo': 'Nightlife thermometer',
+  'termo.sub': 'See which places are buzzing right now, according to people who are already there.',
+  'termo.vazioTit': "The night hasn't started yet",
+  'termo.vazioTxt': 'When people arrive at bars and parties and check in, the busiest places show up here.',
+  'termo.verHoje': "See what's on today",
   'trip.tagDestino': 'DESTINATION',
   'trip.verGuia': 'See full guide',
   'rodape.site': 'Official website',
@@ -227,6 +251,18 @@ const en: Dic = {
   'home.emAlta': 'Trending',
   'home.tile.emAlta': 'Trending',
   'home.tile.hoje': 'Today in town',
+  // dez/2026 (B2) — Home reordered
+  'home.chegueiBem': 'Got home safe',
+  'home.trocarCidade': 'City',
+  'home.patrocinadoHora': 'SPONSORED · changes every hour',
+  'home.ofertasHoje': "Today's deals",
+  'home.apoiam': 'Supporting the community',
+  'home.fundadores': 'Founding Members',
+  'home.fundadoresFrase': 'The places that have supported the community since day one.',
+  'home.verFundadores': 'See all founders',
+  'home.sejaParceiro': 'Have a bar, party or business? Partner with Dicas',
+  'home.catMais': 'More',
+  'home.catMenos': 'Less',
   'home.tile.semana': 'Weekly hits',
   'home.tile.experiencia': 'Experiences',
   'home.tile.servicos': 'Services',
@@ -264,7 +300,7 @@ const en: Dic = {
   'tab.trip': 'Trip',
   'tab.conta': 'Account',
 
-  'cat.destaques': 'Highlights',
+  'cat.destaques': 'Founding Members',
   'cat.turismo': 'Tourism | Dicas Trip',
   'cat.bares': 'Bars & Nightlife',
   'cat.festas': 'Parties & Events',
@@ -284,7 +320,7 @@ const en: Dic = {
   'home.voceEstaEm': 'You are in',
   'home.ativarLocalizacao': 'Turn on location',
   'home.semLocalizacao': 'Tap to see what is nearby',
-  'home.busca': 'Where to tonight?',
+  'home.busca': 'What to do today?',
   'home.atalhoBares': 'Bars near you',
   'home.atalhoBaresSub': 'See what is close on the map',
   'home.atalhoTrip': 'Plan a trip',
@@ -360,6 +396,12 @@ const en: Dic = {
 };
 
 const es: Dic = {
+  // 03/12/2026 — Termômetro da noite
+  'termo.titulo': 'Termómetro de la noche',
+  'termo.sub': 'Mira qué lugares están a tope ahora, según quienes ya llegaron.',
+  'termo.vazioTit': 'La noche todavía no empezó',
+  'termo.vazioTxt': 'Cuando la gente llegue a los bares y fiestas y haga check-in, los lugares más llenos aparecen aquí.',
+  'termo.verHoje': 'Ver qué hay hoy',
   'trip.tagDestino': 'DESTINO',
   'trip.verGuia': 'Ver guía completa',
   'rodape.site': 'Sitio oficial',
@@ -406,6 +448,18 @@ const es: Dic = {
   'home.emAlta': 'En tendencia',
   'home.tile.emAlta': 'En tendencia',
   'home.tile.hoje': 'Hoy en la ciudad',
+  // dez/2026 (B2) — Home reordenada
+  'home.chegueiBem': 'Llegué bien',
+  'home.trocarCidade': 'Ciudad',
+  'home.patrocinadoHora': 'PATROCINADO · cambia cada hora',
+  'home.ofertasHoje': 'Ofertas de hoy',
+  'home.apoiam': 'Apoyan a la comunidad',
+  'home.fundadores': 'Miembros Fundadores',
+  'home.fundadoresFrase': 'Los lugares que apoyan a la comunidad desde el primer día.',
+  'home.verFundadores': 'Ver todos los fundadores',
+  'home.sejaParceiro': '¿Tienes un bar, fiesta o negocio? Sé socio de Dicas',
+  'home.catMais': 'Más',
+  'home.catMenos': 'Menos',
   'home.tile.semana': 'Hits de la semana',
   'home.tile.experiencia': 'Experiencias',
   'home.tile.servicos': 'Servicios',
@@ -443,7 +497,7 @@ const es: Dic = {
   'tab.trip': 'Trip',
   'tab.conta': 'Cuenta',
 
-  'cat.destaques': 'Destaques',
+  'cat.destaques': 'Membros Fundadores',
   'cat.turismo': 'Turismo | Dicas Trip',
   'cat.bares': 'Bares y Vida Nocturna',
   'cat.festas': 'Fiestas y Eventos',
@@ -463,7 +517,7 @@ const es: Dic = {
   'home.voceEstaEm': 'Estás en',
   'home.ativarLocalizacao': 'Activar ubicación',
   'home.semLocalizacao': 'Toca para ver lo que hay cerca',
-  'home.busca': '¿A dónde vamos hoy?',
+  'home.busca': '¿Qué hacer hoy?',
   'home.atalhoBares': 'Bares cerca de ti',
   'home.atalhoBaresSub': 'Mira en el mapa lo que está cerca',
   'home.atalhoTrip': 'Planear un viaje',

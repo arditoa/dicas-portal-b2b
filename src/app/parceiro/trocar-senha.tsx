@@ -4,10 +4,11 @@ import { Feather } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import {
-  ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput,
+  ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text,
   TouchableOpacity, View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { CampoSenha } from '../../components/CampoSenha';
 import { useAuth } from '../../lib/authContext';
 import { traduzErroAuth } from '../../lib/erroAuth';
 import { useModoParceiro } from '../../lib/modoParceiro';
@@ -22,7 +23,6 @@ export default function TrocarSenha() {
   const { definirModo } = useModoParceiro();
   const [nova, setNova] = useState('');
   const [repetir, setRepetir] = useState('');
-  const [ver, setVer] = useState(false);
   const [salvando, setSalvando] = useState(false);
 
   const digitosEmail = (user?.email || '').replace(/\D/g, '');
@@ -61,25 +61,16 @@ export default function TrocarSenha() {
         </Text>
 
         <Text style={s.label}>Nova senha</Text>
-        <View style={s.campo}>
-          <TextInput
-            style={s.input} value={nova} onChangeText={setNova} secureTextEntry={!ver}
-            placeholder="Pelo menos 6 caracteres" placeholderTextColor={C.fraco} autoCapitalize="none"
-            textContentType="newPassword" autoComplete="password-new"
-          />
-          <TouchableOpacity onPress={() => setVer(!ver)} accessibilityLabel={ver ? 'Esconder senha' : 'Mostrar senha'}>
-            <Feather name={ver ? 'eye-off' : 'eye'} size={18} color={C.dim} />
-          </TouchableOpacity>
-        </View>
+        <CampoSenha
+          tipo="nova" estiloCampo={s.campo} style={s.input} corIcone={C.dim} value={nova} onChangeText={setNova}
+          placeholder="Pelo menos 6 caracteres" placeholderTextColor={C.fraco} accessibilityLabel="Nova senha"
+        />
 
         <Text style={s.label}>Repita a nova senha</Text>
-        <View style={s.campo}>
-          <TextInput
-            style={s.input} value={repetir} onChangeText={setRepetir} secureTextEntry={!ver}
-            placeholder="Igual à de cima" placeholderTextColor={C.fraco} autoCapitalize="none"
-            textContentType="newPassword"
-          />
-        </View>
+        <CampoSenha
+          tipo="nova" estiloCampo={s.campo} style={s.input} corIcone={C.dim} value={repetir} onChangeText={setRepetir}
+          placeholder="Igual à de cima" placeholderTextColor={C.fraco} accessibilityLabel="Repita a nova senha"
+        />
 
         <TouchableOpacity style={[s.botao, salvando && { opacity: 0.6 }]} onPress={salvar} disabled={salvando}>
           {salvando ? <ActivityIndicator color="#FFF" /> : <Text style={s.botaoTexto}>Salvar e continuar</Text>}

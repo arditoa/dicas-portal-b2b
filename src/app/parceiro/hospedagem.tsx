@@ -82,7 +82,7 @@ export default function Hospedagem() {
                   <View style={[a.n, ok && { backgroundColor: CP.verde }]}>{ok ? <Feather name="check" size={14} color="#FFF" /> : <Text style={a.nTxt}>{e.n}</Text>}</View>
                   <View style={{ flex: 1 }}>
                     <Text style={a.titulo}>{e.titulo}</Text>
-                    <Text style={[a.sub, falta.length ? { color: '#FFD54F' } : null]} numberOfLines={2}>{falta.length ? `Falta: ${falta.map((x) => x.label.toLowerCase()).join(', ')}` : `${itens.filter((x) => x.ok).length} de ${itens.length} itens`}</Text>
+                    <Text style={[a.sub, falta.length ? { color: '#A86A00' } : null]} numberOfLines={2}>{falta.length ? `Falta: ${falta.map((x) => x.label.toLowerCase()).join(', ')}` : `${itens.filter((x) => x.ok).length} de ${itens.length} itens`}</Text>
                   </View>
                   <Feather name="chevron-right" size={18} color={CP.fraco} />
                 </TouchableOpacity>
@@ -118,17 +118,17 @@ const a = StyleSheet.create({
   voltar: { flexDirection: 'row', alignItems: 'center', gap: 2, marginTop: ESP.s, minHeight: 44, alignSelf: 'flex-start' },
   voltarTxt: { color: CP.dim, fontSize: 12, fontWeight: '700' },
   aviso: { color: CP.dim, fontSize: 13, lineHeight: 19, backgroundColor: CP.card, borderRadius: RAIO.m, padding: ESP.m, marginTop: ESP.l },
-  erro: { color: '#FF7A7A', fontSize: 13, backgroundColor: '#FF7A7A14', borderRadius: RAIO.s, padding: ESP.m, marginTop: ESP.m },
+  erro: { color: '#D70015', fontSize: 13, backgroundColor: '#D7001514', borderRadius: RAIO.s, padding: ESP.m, marginTop: ESP.m },
   status: { flexDirection: 'row', alignItems: 'flex-start', gap: ESP.s, marginTop: ESP.m, borderWidth: 1, borderRadius: RAIO.s, padding: ESP.m },
   statusTxt: { flex: 1, fontSize: 13, fontWeight: '600', lineHeight: 18 },
   resumo: { flexDirection: 'row', alignItems: 'center', gap: ESP.m, marginTop: ESP.m, backgroundColor: CP.card, borderColor: CP.borda, borderWidth: 1, borderRadius: RAIO.m, padding: ESP.m },
   pct: { color: CP.verde, fontSize: 28, fontWeight: '900' },
-  barra: { height: 8, borderRadius: 4, backgroundColor: '#232230', overflow: 'hidden', marginTop: 6 },
+  barra: { height: 8, borderRadius: 4, backgroundColor: '#E5E5EA', overflow: 'hidden', marginTop: 6 },
   barraOn: { height: 8, backgroundColor: CP.verde },
   lista: { backgroundColor: CP.card, borderColor: CP.borda, borderWidth: 1, borderRadius: RAIO.m, overflow: 'hidden' },
   linha: { flexDirection: 'row', alignItems: 'center', gap: ESP.m, paddingHorizontal: ESP.m, paddingVertical: 10, minHeight: 60 },
   borda: { borderTopColor: CP.borda, borderTopWidth: StyleSheet.hairlineWidth },
-  n: { width: 28, height: 28, borderRadius: 14, backgroundColor: '#2A2938', alignItems: 'center', justifyContent: 'center' },
+  n: { width: 28, height: 28, borderRadius: 14, backgroundColor: '#E5E5EA', alignItems: 'center', justifyContent: 'center' },
   nTxt: { color: CP.texto, fontSize: 12, fontWeight: '800' },
   titulo: { color: CP.texto, fontSize: 14, fontWeight: '800' },
   sub: { color: CP.dim, fontSize: 12, marginTop: 2, lineHeight: 16 },

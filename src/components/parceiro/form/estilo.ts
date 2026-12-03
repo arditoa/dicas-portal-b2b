@@ -2,7 +2,7 @@
 import { StyleSheet } from 'react-native';
 import { CP, ESP, RAIO } from '../TelaParceiro';
 
-export const CORES_FORM = { campo: '#0F0E15', folha: '#14131C', erro: '#FF7A7A', chipFundo: '#2A2938' };
+export const CORES_FORM = { campo: '#F2F2F7', folha: '#FFFFFF', erro: '#D70015', chipFundo: '#E5E5EA' };
 
 export const f = StyleSheet.create({
   bloco: { marginTop: ESP.m },

@@ -158,7 +158,7 @@ export default function Reservas() {
         <ActivityIndicator color={CP.rosa} style={{ marginTop: 24 }} />
       ) : (
         <>
-          <View style={[r.estado, salvoModo !== 'desligado' && { borderColor: '#4CAF7D88', backgroundColor: '#4CAF7D14' }]}>
+          <View style={[r.estado, salvoModo !== 'desligado' && { borderColor: '#248A3D88', backgroundColor: '#248A3D14' }]}>
             <Feather name={salvoModo === 'desligado' ? 'pause-circle' : 'check-circle'} size={16} color={salvoModo === 'desligado' ? CP.dim : CP.verde} />
             <Text style={r.estadoTxt}>
               {salvoModo === 'app' ? 'Ligadas pelo app: o quiz está na página da casa.' : salvoModo === 'whatsapp' ? 'Ligadas pelo WhatsApp.' : 'Reservas desligadas. Escolha como receber e salve.'}
@@ -355,26 +355,26 @@ const r = StyleSheet.create({
   aviso: { color: CP.dim, fontSize: 13, lineHeight: 19, backgroundColor: CP.card, borderRadius: RAIO.m, padding: 14, marginTop: ESP.l },
   modo: { flexDirection: 'row', alignItems: 'center', gap: ESP.m, backgroundColor: CP.card, borderColor: CP.borda, borderWidth: 1, borderRadius: RAIO.m, padding: ESP.m, minHeight: 64 },
   modoAtivo: { borderColor: CP.rosa, backgroundColor: '#E1306C14' },
-  modoIcone: { width: 34, height: 34, borderRadius: 10, backgroundColor: '#2A2938', alignItems: 'center', justifyContent: 'center' },
+  modoIcone: { width: 34, height: 34, borderRadius: 10, backgroundColor: '#E5E5EA', alignItems: 'center', justifyContent: 'center' },
   modoTitulo: { color: CP.texto, fontSize: 14, fontWeight: '800' },
   modoSub: { color: CP.dim, fontSize: 12, marginTop: 1, lineHeight: 16 },
   caixa: { backgroundColor: CP.card, borderColor: CP.borda, borderWidth: 1, borderRadius: RAIO.m, padding: ESP.m },
   rotulo: { color: CP.secao, fontSize: 12, fontWeight: '700', marginBottom: 6 },
-  input: { backgroundColor: '#0F0E15', borderColor: CP.borda, borderWidth: 1, borderRadius: RAIO.s, paddingHorizontal: 12, minHeight: 46, color: CP.texto, fontSize: 15 },
+  input: { backgroundColor: '#F2F2F7', borderColor: CP.borda, borderWidth: 1, borderRadius: RAIO.s, paddingHorizontal: 12, minHeight: 46, color: CP.texto, fontSize: 15 },
   dica: { color: CP.fraco, fontSize: 11, marginTop: 4 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 4 },
-  chip: { borderRadius: 16, borderWidth: 1, borderColor: CP.borda, backgroundColor: '#0F0E15', paddingHorizontal: 12, height: 34, justifyContent: 'center' },
+  chip: { borderRadius: 16, borderWidth: 1, borderColor: CP.borda, backgroundColor: '#F2F2F7', paddingHorizontal: 12, height: 34, justifyContent: 'center' },
   chipOn: { backgroundColor: CP.rosa, borderColor: CP.rosa },
   chipTxt: { color: CP.dim, fontSize: 12, fontWeight: '700' },
   contador: { flexDirection: 'row', alignItems: 'center', gap: ESP.s, marginTop: ESP.m },
-  mm: { width: 34, height: 34, borderRadius: 17, backgroundColor: '#2A2938', alignItems: 'center', justifyContent: 'center' },
+  mm: { width: 34, height: 34, borderRadius: 17, backgroundColor: '#E5E5EA', alignItems: 'center', justifyContent: 'center' },
   contaValor: { color: CP.texto, fontSize: 15, fontWeight: '800', minWidth: 56, textAlign: 'center' },
   estado: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: ESP.l, borderRadius: RAIO.m, borderWidth: 1, borderColor: CP.borda, backgroundColor: CP.card, padding: ESP.m },
   estadoTxt: { flex: 1, color: CP.texto, fontSize: 13, fontWeight: '600', lineHeight: 18 },
   quizIntro: { color: CP.dim, fontSize: 13, lineHeight: 19, marginBottom: ESP.s },
   modelo: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#4B5BD6', borderRadius: RAIO.s, padding: 12, marginTop: ESP.s },
   modeloTxt: { flex: 1, color: '#FFF', fontSize: 13, fontWeight: '700' },
-  depois: { marginTop: ESP.m, borderLeftWidth: 3, borderLeftColor: '#3A3950', paddingLeft: 10, gap: 3 },
+  depois: { marginTop: ESP.m, borderLeftWidth: 3, borderLeftColor: '#E5E5EA', paddingLeft: 10, gap: 3 },
   depoisTitulo: { color: CP.secao, fontSize: 12, fontWeight: '700', marginBottom: 2 },
   depoisItem: { color: CP.dim, fontSize: 12 },
   verQuiz: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: ESP.m, padding: 8 },
@@ -390,9 +390,9 @@ const r = StyleSheet.create({
   salvar: { backgroundColor: CP.rosa, borderRadius: RAIO.s, minHeight: 50, alignItems: 'center', justifyContent: 'center', marginTop: ESP.xl },
   salvarTxt: { color: '#FFF', fontSize: 15, fontWeight: '800' },
   apagar: { alignItems: 'center', marginTop: ESP.m, padding: 8 },
-  apagarTxt: { color: '#FF7A7A', fontSize: 13, fontWeight: '700' },
+  apagarTxt: { color: '#D70015', fontSize: 13, fontWeight: '700' },
   fundo: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'flex-end' },
-  folha: { backgroundColor: '#14131C', borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: ESP.l, maxHeight: '90%' },
+  folha: { backgroundColor: '#FFFFFF', borderTopLeftRadius: 22, borderTopRightRadius: 22, padding: ESP.l, maxHeight: '90%' },
   folhaTopo: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   folhaTitulo: { color: CP.texto, fontSize: 18, fontWeight: '800' },
 });

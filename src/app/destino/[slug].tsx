@@ -28,6 +28,7 @@ import { GRUPOS_DESTINO, rotuloTag, slugTag } from '../../lib/taxonomia';
 import { listarRoteiros, Roteiro } from '../../lib/roteiros';
 import { useRastrearTela } from '../../lib/usoTelas';
 import { TITULO_SECAO } from '../../constants/theme';
+const MOSTRAR_MELHOR_EPOCA = false;
 
 const C = {
   bg: '#0B0B0E',
@@ -319,28 +320,16 @@ export default function DestinoScreen() {
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
       <ScrollView contentContainerStyle={{ paddingBottom: 48 }}>
-        {/* Topo */}
-        <View style={styles.hero}>
-          {destino.foto_url ? <Image source={{ uri: destino.foto_url }} style={StyleSheet.absoluteFill} resizeMode="cover" /> : null}
-          {destino.foto_url ? (
-            <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.45)' }]} />
-          ) : (
-            <FundoCaixaDegrade id="dest-hero" cores={['#4A1D7A', '#B02A6B']} />
-          )}
-          <TouchableOpacity onPress={() => router.back()} style={styles.voltar} accessibilityRole="button" accessibilityLabel="Voltar">
+        {/* 02/12/2026 (Andrea) — sem a foto grande fixa da cidade: topo compacto (voltar + nome) e a página
+            abre direto no banner do Patrocínio Master; sem patrocinador, entra o banner rotativo dos parceiros. */}
+        <View style={styles.topoCompacto}>
+          <TouchableOpacity onPress={() => router.back()} style={styles.voltarCompacto} accessibilityRole="button" accessibilityLabel="Voltar">
             <Feather name="chevron-left" size={24} color="#FFF" />
           </TouchableOpacity>
-          {!destino.foto_url && (
-            <View style={styles.heroIcone}>
-              <Feather name="map-pin" size={34} color={C.pink} />
-            </View>
-          )}
-          <View style={styles.heroTexto}>
-            <View style={styles.tagTrip}><Text style={styles.tagTripTxt}>{destino.evento && destino.selo ? `${destino.selo} · ` : ''}DICAS TRIP{destino.uf ? ` · ${destino.uf}` : ''}{estaAberto(destino) ? '' : ' · EM BREVE'}</Text></View>
-            <Text style={styles.heroTitulo}>{destino.cidade}</Text>
-            <Text style={styles.heroVibe}>{destino.vibe[idioma] || destino.vibe.pt}</Text>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={styles.topoTitulo} numberOfLines={1}>{destino.cidade}</Text>
+            <Text style={styles.topoSub} numberOfLines={1}>{destino.evento && destino.selo ? `${destino.selo} · ` : ''}Dicas Trip{destino.uf ? ` · ${destino.uf}` : ''}{estaAberto(destino) ? '' : ' · em breve'}</Text>
           </View>
-          {!!destino.foto_url && !!destino.foto_credito && <Text style={styles.credito}>{destino.foto_credito}</Text>}
         </View>
         {/* 18/11: destino "em breve" também abre (o banner abaixo da foto já pode ser vendido); o público pede aviso. */}
         {!estaAberto(destino) && (
@@ -472,20 +461,22 @@ export default function DestinoScreen() {
         {roteirosCidade.length > 0 && (
           <>
             {/* 18/11: sem "Ver todos". A equipe edita os roteiros no Modo equipe › Vitrine › Dicas Trip › cidade › Roteiros. */}
-            <View style={{ height: 14 }} />
+            {/* 02/12/2026 (Andrea): título "Roteiros" em cima dos cartões — sem ele o cartão parecia solto */}
+            <Text style={styles.secao}>Roteiros</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingHorizontal: 16 }}>
               {roteirosCidade.map((rt) => (
-                <TouchableOpacity key={rt.id} style={styles.roteiroCard} onPress={() => router.push(`/roteiro/${rt.slug}` as any)} activeOpacity={0.85}>
+                // 02/12/2026 — mesmo cartão dos Destinos (aba Trip): foto inteira 150×190, nome e info numa faixa escura embaixo.
+                <TouchableOpacity key={rt.id} style={styles.roteiroCard} onPress={() => router.push(`/roteiro/${rt.slug}` as any)} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel={rt.titulo}>
                   {rt.foto_url || destino.foto_url ? (
-                    <Image source={{ uri: (rt.foto_url || destino.foto_url) as string }} style={styles.roteiroFoto} />
+                    <Image source={{ uri: (rt.foto_url || destino.foto_url) as string }} style={StyleSheet.absoluteFill} resizeMode="cover" />
                   ) : (
-                    <View style={[styles.roteiroFoto, { alignItems: 'center', justifyContent: 'center', backgroundColor: '#21173A' }]}>
+                    <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center', backgroundColor: '#21173A' }]}>
                       <Feather name="map" size={22} color={C.pink} />
                     </View>
                   )}
-                  <View style={{ padding: 10 }}>
-                    <Text style={styles.nome} numberOfLines={2}>{rt.titulo}</Text>
-                    <Text style={styles.linha2}>{[rt.duracao_texto, rt.paradas_qtd ? `${rt.paradas_qtd} paradas` : null].filter(Boolean).join(' · ')}</Text>
+                  <View style={styles.roteiroRodape}>
+                    <Text style={styles.roteiroNome} numberOfLines={2}>{rt.titulo}</Text>
+                    <Text style={styles.roteiroInfo} numberOfLines={1}>{[rt.duracao_texto, rt.paradas_qtd ? `${rt.paradas_qtd} paradas` : null].filter(Boolean).join(' · ')}</Text>
                   </View>
                 </TouchableOpacity>
               ))}
@@ -511,8 +502,8 @@ export default function DestinoScreen() {
           </>
         )}
 
-        {/* Melhor época */}
-        {(destino.melhor_epoca.length > 0 || !!destino.melhor_epoca_texto) && (
+        {/* Melhor época — 02/12/2026 (Andrea): bloco desligado (as tags confundiam). Religar: MOSTRAR_MELHOR_EPOCA = true. */}
+        {MOSTRAR_MELHOR_EPOCA && (destino.melhor_epoca.length > 0 || !!destino.melhor_epoca_texto) && (
           <View style={[styles.cardLargo, { marginHorizontal: 16, marginTop: 18, flexDirection: 'row', gap: 12, overflow: 'hidden', borderColor: 'transparent' }]}>
             <FundoCaixaDegrade id="dest-epoca" cores={['#C026A3', '#6D3FD1']} />
             <Feather name="calendar" size={22} color="#FFFFFF" />
@@ -533,9 +524,17 @@ export default function DestinoScreen() {
 }
 
 const styles = StyleSheet.create({
+  roteiroCard: { width: 150, height: 190, borderRadius: 18, overflow: 'hidden', backgroundColor: '#1C1530' },
+  roteiroRodape: { position: 'absolute', left: 0, right: 0, bottom: 0, padding: 12, backgroundColor: 'rgba(0,0,0,0.55)' },
+  roteiroNome: { color: '#FFFFFF', fontSize: 15, lineHeight: 19, fontWeight: '800' },
+  roteiroInfo: { color: '#E5DDF2', fontSize: 12, marginTop: 2 },
   aviseMe: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginHorizontal: 16, marginTop: 12, paddingVertical: 12, borderRadius: 14, backgroundColor: '#7E57C2' },
   aviseMeTxt: { color: '#FFF', fontSize: 14, fontWeight: '800' },
   container: { flex: 1, backgroundColor: C.bg },
+  topoCompacto: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingTop: 8 },
+  voltarCompacto: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#1C1B26', alignItems: 'center', justifyContent: 'center' },
+  topoTitulo: { color: '#FFF', fontSize: 24, fontWeight: '800', letterSpacing: -0.3 },
+  topoSub: { color: '#B8B0C8', fontSize: 13, marginTop: 1 },
   hero: { height: 240, justifyContent: 'flex-end', overflow: 'hidden', marginHorizontal: 12, marginTop: 8, borderRadius: 20 },
   voltar: { position: 'absolute', top: 10, left: 10, width: 38, height: 38, borderRadius: 19, backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center' },
   heroIcone: { position: 'absolute', top: 40, right: 24, width: 64, height: 64, borderRadius: 32, borderWidth: 1, borderColor: C.pink, alignItems: 'center', justifyContent: 'center' },
@@ -575,8 +574,6 @@ const styles = StyleSheet.create({
   tagRoteiroTxt: { color: '#FFF', fontSize: 10, fontWeight: '900' },
   btnRoxo: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: C.purple, borderRadius: 12, paddingVertical: 11, marginTop: 12 },
   btnRoxoTxt: { color: '#FFF', fontWeight: '800', fontSize: 13 },
-  roteiroCard: { width: 200, borderRadius: 14, overflow: 'hidden', backgroundColor: C.card, borderWidth: 1, borderColor: C.border },
-  roteiroFoto: { width: '100%', height: 100 },
   pillPeq: { borderWidth: 1, borderColor: 'rgba(255,255,255,0.45)', backgroundColor: 'rgba(255,255,255,0.16)', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
   pillPeqTxt: { color: '#FFFFFF', fontSize: 11, fontWeight: '700' },
 });

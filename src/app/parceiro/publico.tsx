@@ -197,7 +197,7 @@ export default function SeuPublico() {
           <View style={a.numeros}>
             <View style={a.numero}><Text style={a.numeroN}>{texto(rel.pessoas)}</Text><Text style={a.numeroR}>pessoas</Text></View>
             <View style={a.numero}><Text style={[a.numeroN, { color: CP.verde }]}>{texto(rel.novas)}</Text><Text style={a.numeroR}>vieram pela 1ª vez</Text></View>
-            <View style={a.numero}><Text style={[a.numeroN, { color: '#B39DDB' }]}>{texto(rel.recorrentes)}</Text><Text style={a.numeroR}>voltaram</Text></View>
+            <View style={a.numero}><Text style={[a.numeroN, { color: '#6B3FD4' }]}>{texto(rel.recorrentes)}</Text><Text style={a.numeroR}>voltaram</Text></View>
           </View>
 
           <TituloSecao texto="Idade" />
@@ -281,7 +281,7 @@ const a = StyleSheet.create({
   vazio: { color: CP.fraco, fontSize: 13, marginTop: ESP.s },
   nota: { color: CP.fraco, fontSize: 11, lineHeight: 16, marginTop: ESP.s },
   trava: { backgroundColor: CP.card, borderColor: CP.borda, borderWidth: 1, borderRadius: RAIO.m, padding: ESP.l, marginTop: ESP.l, gap: ESP.s },
-  travaIcone: { width: 36, height: 36, borderRadius: 18, backgroundColor: '#3A3950', alignItems: 'center', justifyContent: 'center' },
+  travaIcone: { width: 36, height: 36, borderRadius: 18, backgroundColor: '#E5E5EA', alignItems: 'center', justifyContent: 'center' },
   travaTitulo: { color: CP.texto, fontSize: 16, fontWeight: '800' },
   travaTxt: { color: CP.dim, fontSize: 13, lineHeight: 19 },
   travaBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: CP.rosa, borderRadius: RAIO.s, minHeight: 48, marginTop: ESP.s },
@@ -295,7 +295,7 @@ const a = StyleSheet.create({
   filtro: { borderWidth: 1, borderColor: CP.borda, borderRadius: 8, paddingHorizontal: 11, paddingVertical: 7 },
   filtroOn: { backgroundColor: '#FFFFFF', borderColor: '#FFFFFF' },
   filtroTxt: { color: CP.dim, fontSize: 12, fontWeight: '700' },
-  filtroTxtOn: { color: '#0B0B0E' },
+  filtroTxtOn: { color: '#F2F2F7' },
   insufIcone: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#22202E', alignItems: 'center', justifyContent: 'center' },
   insuf: { alignItems: 'center', gap: ESP.s, backgroundColor: CP.card, borderColor: CP.borda, borderWidth: 1, borderRadius: RAIO.m, padding: ESP.l, marginTop: ESP.l },
   insufTit: { color: CP.texto, fontSize: 15, fontWeight: '800' },
@@ -306,7 +306,7 @@ const a = StyleSheet.create({
   numeroR: { color: CP.fraco, fontSize: 10, fontWeight: '700', marginTop: 2, textAlign: 'center' },
   barraLinha: { flexDirection: 'row', alignItems: 'center', gap: ESP.s },
   barraRotulo: { color: CP.dim, fontSize: 12, width: 92 },
-  barraTrilho: { flex: 1, height: 10, borderRadius: 5, backgroundColor: '#232230', overflow: 'hidden' },
+  barraTrilho: { flex: 1, height: 10, borderRadius: 5, backgroundColor: '#E5E5EA', overflow: 'hidden' },
   barra: { height: 10, borderRadius: 5, backgroundColor: CP.rosa },
   barraFraca: { opacity: 0.35 },
   barraValor: { color: CP.texto, fontSize: 12, fontWeight: '700', minWidth: 76, textAlign: 'right' },

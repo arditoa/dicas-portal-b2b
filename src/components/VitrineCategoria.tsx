@@ -128,6 +128,8 @@ type Props = {
   locais: LocalVitrine[]; // locais já carregados da categoria
   fundadores?: boolean; // página "Destaques": todo o pool é de Membros Fundadores
   aposOfertas?: ReactNode; // subcategorias em ícones: entre o banner rotativo e as ofertas
+  aposPatrocinio?: ReactNode; // dez/2026 (B4): logo depois do Patrocínio Master, antes do carrossel Premium/Fundador
+  tituloBanner?: string; // dez/2026 (B4): título acima do carrossel Premium/Fundador (ex.: "Conheça")
   tituloLista?: string | null; // título antes da lista abaixo; null = sem título (a página mostra banners de subcategoria)
   idsLocaisOfertas?: string[]; // limita as ofertas a estes locais (ex.: os de uma cidade)
   semOfertas?: boolean; // páginas de destino: sem faixa de ofertas
@@ -153,7 +155,7 @@ function abrirDestino(router: ReturnType<typeof useRouter>, destino: string) {
   else router.push(destino as any);
 }
 
-export default function VitrineCategoria({ slug, titulo, categoriaReal, locais, fundadores, bannerPadrao, tituloLista, aposOfertas, semOfertas, patrocinioPadrao, idsLocaisOfertas, telaBanners, semPatrocinio, slugPai, locaisPai, telaPai }: Props) {
+export default function VitrineCategoria({ slug, titulo, categoriaReal, locais, fundadores, bannerPadrao, tituloLista, aposOfertas, aposPatrocinio, tituloBanner, semOfertas, patrocinioPadrao, idsLocaisOfertas, telaBanners, semPatrocinio, slugPai, locaisPai, telaPai }: Props) {
   const router = useRouter();
   const { width } = useWindowDimensions();
   const slot = useSlotHora(60);
@@ -169,7 +171,7 @@ export default function VitrineCategoria({ slug, titulo, categoriaReal, locais, 
   const patrocinioDemo: Patrocinio | null = MODO_DEMONSTRACAO
     ? { categoria: slug, local_id: null, tag: 'PATROCÍNIO MASTER · CATEGORIA', titulo: `Espaço do patrocinador master de ${titulo}`, subtitulo: null, cta: 'Quero este espaço', destino: URL_PARCEIRO, imagem_url: null, cor1: '#7E57C2', cor2: '#E1306C' }
     : null;
-  const patrocinio = patrocinioDb ?? (patrocinioLido ? (fundadores ? PATROCINIO_VEZPA : patrocinioPadrao ?? patrocinioDemo ?? (convite ? CONVITE_PATROCINIO : null)) : null);
+  const patrocinio = patrocinioDb ?? (patrocinioLido ? (fundadores ? PATROCINIO_VEZPA : patrocinioPadrao ?? patrocinioDemo ?? null /* 02/12/2026: sem patrocinador, sem banner (o convite 'Sua marca aqui' saiu das categorias) */) : null);
   // Design nov/2026 — foto completa no fundo do patrocinador master: a do banner; sem ela, a foto do próprio local
   // (pelo id ou, no padrão da página Destaques, pelo nome).
   const fotoPatrocinio = useMemo(() => {
@@ -204,7 +206,10 @@ export default function VitrineCategoria({ slug, titulo, categoriaReal, locais, 
   const pool = useMemo(() => {
     const base = fundadores ? locaisPool : locaisPool.filter((l) => deveExibirGlow(l as any) || pagaPlanoComDireitoADestaque(l as any));
     // Banner em degradê, sem foto: não exige imagem do local.
-    const auto = base.slice().sort((a, b) => a.id.localeCompare(b.id));
+    // 02/12/2026 — quem já é o Patrocínio Master desta página não entra de novo, sozinho, no banner rotativo
+    // (aparecia duas vezes, ex.: Minhoqueens em Festas). A vaga fica para outro parceiro. Fixado pela equipe continua.
+    const idMaster = patrocinioDb?.local_id ?? null;
+    const auto = base.filter((l) => l.id !== idMaster).sort((a, b) => a.id.localeCompare(b.id));
     const marcados = new Set(Object.values(vagas.premium));
     const livres = auto.filter((l) => !marcados.has(l.id));
     const slots: (LocalVitrine | undefined)[] = [];
@@ -215,7 +220,7 @@ export default function VitrineCategoria({ slug, titulo, categoriaReal, locais, 
     }
     // Sem demonstração, vagas vazias saem da fila (o banner roda só com quem existe).
     return MODO_DEMONSTRACAO ? slots : (slots.filter(Boolean) as LocalVitrine[]);
-  }, [locaisPool, fundadores, vagas]);
+  }, [locaisPool, fundadores, vagas, patrocinioDb?.local_id]);
   // 12 vagas de banner rotativo (Premium na categoria; Fundador em Destaques): 4 por vez, a janela avança a cada hora.
   // Em demonstração as vagas sem anunciante aparecem escritas ("Banner Premium Destaque 5 …") como se estivesse tudo cheio.
   const totalVagas = MODO_DEMONSTRACAO ? 12 : pool.length;
@@ -225,7 +230,7 @@ export default function VitrineCategoria({ slug, titulo, categoriaReal, locais, 
     const ini = ((((fundadores ? slot : slotPremium) * 4) % totalVagas) + totalVagas) % totalVagas;
     return Array.from({ length: Math.min(4, totalVagas) }, (_, k) => (ini + k) % totalVagas);
   }, [totalVagas, slot, slotPremium, fundadores]);
-  const destaques = useMemo(() => posicoes.map((i) => pool[i]).filter(Boolean), [posicoes, pool]);
+  const destaques = useMemo(() => posicoes.map((i) => pool[i]).filter((l): l is NonNullable<typeof l> => !!l), [posicoes, pool]);
 
   const idsPool = useMemo(() => destaques.map((l) => l.id).join(','), [destaques]);
   useEffect(() => {
@@ -370,7 +375,7 @@ export default function VitrineCategoria({ slug, titulo, categoriaReal, locais, 
       const lugar = l.bairro_exibicao || l.bairro;
       // Rodada 141 — versão do banner só desta página (ex.: 'cat:bares'), quando o parceiro escolheu uma diferente.
       const vari: any = null; // um banner só por casa (Home = categoria)
-      const chamada = vari?.chamada || com?.headline || com?.oferta || `Conheça ${l.subcategoria ? `um(a) ${String(l.subcategoria).toLowerCase()}` : 'um lugar especial'}${lugar ? ` em ${lugar}` : ''}`;
+      const chamada = vari?.chamada || com?.headline || com?.oferta || `Conheça ${formatarNome(l.nome)}${lugar ? ` · ${lugar}` : ''}`;
       return {
         id: `dest-${l.id}`,
         chave: `dest-${l.id}`,
@@ -405,7 +410,8 @@ export default function VitrineCategoria({ slug, titulo, categoriaReal, locais, 
 
   return (
     <View style={s.raiz}>
-      {fundadores && (
+      {/* 02/12/2026 — cartão de agradecimento dos Fundadores retirado da página Destaques. */}
+      {false && fundadores && (
         // Design nov/2026 — roxo escuro no tom do fundo do app e o mesmo contorno de arco-íris dos cartões dos fundadores.
         <BordaArcoIris raio={16} espessura={2} style={{ marginBottom: 14 }}>
         <View style={s.agradece}>
@@ -470,13 +476,20 @@ export default function VitrineCategoria({ slug, titulo, categoriaReal, locais, 
         </View>
       )}
 
+
       {/* 1) BANNER ROTATIVO — mesmo cartão em degradê da Home (ex.: "Apoio cultural"): etiqueta, chamada, botão, pontinhos. */}
       {/* Design nov/2026 — na página Destaques este banner saiu (o patrocinador master e a lista já mostram os fundadores). */}
+      {!fundadores && bannersDaPagina.length > 0 && !secoesOff.has('__banner') && !!tituloBanner && (
+        <Text style={s.tituloConheca} accessibilityRole="header">{tituloBanner}</Text>
+      )}
       {!fundadores && bannersDaPagina.length > 0 && !secoesOff.has('__banner') && (
         <View style={{ marginHorizontal: -16, marginBottom: -8 }}>
           <CarrosselAnuncios anuncios={bannersDaPagina} onExibir={(id) => { exibirParceiro(id); const l = destaques.find((x) => `dest-${x.id}` === id); if (l) registrarVitrine(l.id, `destaques:${slug}`, 'exibicao'); }} />
         </View>
       )}
+
+      {/* 02/12/2026 — banners sempre primeiro (patrocínio e rotativo); as subcategorias vêm logo depois, antes dos cupons e filtros. */}
+      {!fundadores && !!aposPatrocinio && <View style={{ marginTop: bannersDaPagina.length > 0 ? 4 : 12 }}>{aposPatrocinio}</View>}
 
       {!fundadores && (
         <>
@@ -485,7 +498,8 @@ export default function VitrineCategoria({ slug, titulo, categoriaReal, locais, 
 
       {/* 2) OFERTAS — logo abaixo dos ícones. Só planos Intermediário, Premium e Fundador.
           Quadradinhos pequenos que passam de lado; não mostram o local (só ao tocar), como no Mercado Livre. */}
-      {!semOfertas && !secoesOff.has('__cupons') && (
+      {/* 02/12/2026: sem cupons, nem o espaço do bloco aparece (antes sobrava um vão diferente por subcategoria). */}
+      {!semOfertas && !secoesOff.has('__cupons') && (slotsOferta.length > 0 || MODO_DEMONSTRACAO) && (
       <View style={{ marginTop: 10 }}>
         {slotsOferta.length > 0 || MODO_DEMONSTRACAO ? (
           <>
@@ -540,6 +554,7 @@ export default function VitrineCategoria({ slug, titulo, categoriaReal, locais, 
 }
 
 const s = StyleSheet.create({
+  tituloConheca: { ...TITULO_SECAO, marginTop: 20, marginBottom: 8, marginHorizontal: 2 },
   raiz: { paddingTop: 4, paddingBottom: 6 },
   secao: { ...TITULO_SECAO, marginBottom: 10 }, // Rodada 143 — título discreto
   linha: { gap: 10, paddingHorizontal: 16 },
@@ -571,13 +586,13 @@ const s = StyleSheet.create({
   agradeceTitulo: { fontSize: 18, lineHeight: 23, fontWeight: '900', color: '#FFFFFF' },
   agradeceTexto: { fontSize: 13, lineHeight: 19, color: 'rgba(255,255,255,0.92)' },
   agradeceFecho: { fontSize: 13, fontWeight: '800', color: '#FFFFFF', marginTop: 2 },
-  patroc: { marginBottom: 14, height: 128, borderRadius: 14, overflow: 'hidden', justifyContent: 'center', backgroundColor: C.card },
+  patroc: { marginBottom: 14, height: 96, borderRadius: 14, overflow: 'hidden', justifyContent: 'center', backgroundColor: C.card },
   patrocVeu: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(8,6,16,0.45)' },
-  patrocCorpo: { padding: 14, gap: 6, paddingRight: 24 },
+  patrocCorpo: { paddingHorizontal: 14, paddingVertical: 10, gap: 5, paddingRight: 24 },
   patrocPilula: { alignSelf: 'flex-start', maxWidth: '100%', backgroundColor: 'rgba(255,255,255,0.22)', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3 },
   patrocTag: { fontSize: 10, fontWeight: '800', color: '#FFFFFF', letterSpacing: 0.6 },
-  patrocTitulo: { fontSize: 16, fontWeight: '900', color: '#FFFFFF', lineHeight: 20, textTransform: 'uppercase', letterSpacing: 0.2 },
-  patrocBtn: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#FFFFFF', borderRadius: 18, paddingHorizontal: 13, minHeight: 30 },
+  patrocTitulo: { fontSize: 15, fontWeight: '900', color: '#FFFFFF', lineHeight: 18, textTransform: 'uppercase', letterSpacing: 0.2 },
+  patrocBtn: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#FFFFFF', borderRadius: 18, paddingHorizontal: 12, minHeight: 26 },
   patrocBtnTxt: { fontSize: 12, fontWeight: '800', color: '#1A1020' },
   ofertaVeu: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(8,6,16,0.5)' },
   linhaOfertas: { flexDirection: 'row', gap: 8, paddingHorizontal: 16 },

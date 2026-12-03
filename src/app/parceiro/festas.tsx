@@ -140,7 +140,9 @@ export default function MinhasFestas() {
     const sit = situacaoDaFesta(f);
     const res = resumos[f.id];
     const ligado = emDestaque(f);
-    const podeDestacar = dono && temPlano === true && (ligado || (f.status === 'aprovado' && !encerrada(f)));
+    const acabou = encerrada(f) || f.status === 'cancelado' || f.status === 'rejeitado';
+    // 03/12/2026: festa que já passou ou foi cancelada não oferece destaque (nem "Tirar destaque")
+    const podeDestacar = !acabou && dono && temPlano === true && (ligado || f.status === 'aprovado');
     const lista = f.listas_vip?.find((l) => l.ativa);
     return (
       <TouchableOpacity key={f.id} style={a.cartao} onPress={() => router.push(`/parceiro/festa-editar?id=${f.id}`)} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel={`${f.titulo}. ${sit.txt}. Toque para editar`}>
@@ -153,13 +155,13 @@ export default function MinhasFestas() {
             <Text style={a.sub} numberOfLines={1}>{quando(f.data_inicio)}{lista ? ` · Lista VIP${lista.vagas_limite ? ` ${lista.vagas_ocupadas}/${lista.vagas_limite}` : ''}` : ''}</Text>
             <View style={a.selos}>
               <View style={[a.selo, { backgroundColor: sit.cor + '22' }]}><Text style={[a.seloTxt, { color: sit.cor }]}>{sit.txt}</Text></View>
-              {ligado && <View style={[a.selo, { backgroundColor: '#FFD54F22' }]}><Feather name="star" size={10} color="#FFD54F" /><Text style={[a.seloTxt, { color: '#FFD54F' }]}>Em destaque</Text></View>}
-              {!!vaoPorFesta[f.id] && <View style={[a.selo, { backgroundColor: '#B39DDB22' }]}><Feather name="users" size={10} color="#B39DDB" /><Text style={[a.seloTxt, { color: '#B39DDB' }]}>{vao(vaoPorFesta[f.id])}</Text></View>}
+              {ligado && !acabou && <View style={[a.selo, { backgroundColor: '#A86A0022' }]}><Feather name="star" size={10} color="#FFD54F" /><Text style={[a.seloTxt, { color: '#A86A00' }]}>Em destaque</Text></View>}
+              {!!vaoPorFesta[f.id] && <View style={[a.selo, { backgroundColor: '#B39DDB22' }]}><Feather name="users" size={10} color="#B39DDB" /><Text style={[a.seloTxt, { color: '#6B3FD4' }]}>{vao(vaoPorFesta[f.id])}</Text></View>}
             </View>
           </View>
           <Feather name="edit-2" size={16} color={CP.fraco} />
         </View>
-        {res && (
+        {res && !acabou && (
           <View style={a.numeros}>
             <Numero n={res.vistas} rotulo="vistas" />
             <Numero n={res.cliquesIngresso} rotulo="no ingresso" />
@@ -169,12 +171,12 @@ export default function MinhasFestas() {
         )}
         <View style={a.acoes}>
           <TouchableOpacity style={a.acao} onPress={() => repetir(f)} accessibilityRole="button" accessibilityLabel={`Repetir ${f.titulo} 7 dias depois`}>
-            <Feather name="copy" size={14} color={CP.dim} /><Text style={a.acaoTxt}>Repetir +7 dias</Text>
+            <Feather name="copy" size={14} color={CP.dim} /><Text style={a.acaoTxt}>{acabou ? 'Repetir em nova data' : 'Repetir +7 dias'}</Text>
           </TouchableOpacity>
           {podeDestacar && (
             <TouchableOpacity style={[a.acao, a.destacar, ligado && a.destacarOn]} onPress={() => alternarDestaque(f)} disabled={destacando === f.id} accessibilityRole="button" accessibilityState={{ selected: ligado, busy: destacando === f.id }}>
-              {destacando === f.id ? <ActivityIndicator size="small" color="#FFD54F" /> : <Feather name="star" size={14} color={ligado ? '#1A1020' : '#FFD54F'} />}
-              <Text style={[a.acaoTxt, { color: ligado ? '#1A1020' : '#FFD54F' }]}>{ligado ? 'Tirar destaque' : 'Destacar com o plano'}</Text>
+              {destacando === f.id ? <ActivityIndicator size="small" color="#FFD54F" /> : <Feather name="star" size={14} color={ligado ? '#FCE4EF' : '#A86A00'} />}
+              <Text style={[a.acaoTxt, { color: ligado ? '#FCE4EF' : '#A86A00' }]}>{ligado ? 'Tirar destaque' : 'Destacar com o plano'}</Text>
             </TouchableOpacity>
           )}
         </View>
@@ -183,7 +185,7 @@ export default function MinhasFestas() {
   };
 
   return (
-    <TelaParceiro titulo={ehFesta ? 'Minhas festas' : 'Meus eventos'} subtitulo="Aparecem na aba Eventos do app assim que você publica." atualizando={false} aoAtualizar={() => void carregar()} aoVoltar={() => router.back()}>
+    <TelaParceiro titulo={ehFesta ? 'Minhas festas' : 'Meus eventos'} subtitulo="Publique em 1 minuto: flyer, nome, data e para quem é." atualizando={false} aoAtualizar={() => void carregar()} aoVoltar={() => router.back()}>
 
       <TouchableOpacity style={a.nova} onPress={() => router.push('/parceiro/festa-editar')} activeOpacity={0.85} accessibilityRole="button">
         <Feather name="plus" size={20} color="#FFF" />
@@ -204,14 +206,14 @@ export default function MinhasFestas() {
       {dono && temPlano === true && (
         <View style={a.cota}>
           <View style={{ flex: 1 }}>
-            <Text style={a.titulo}>Destaques de eventos de {mesDe(hojeIso())}: {usadas ?? '–'} de {limite}</Text>
+            <Text style={a.titulo}>Destaques de {mesDe(hojeIso())}: {Math.max(0, limite - (usadas ?? 0))} de {limite} {limite - (usadas ?? 0) === 1 ? 'disponível' : 'disponíveis'}</Text>
             <Text style={a.sub}>{cota?.tipo === 'festas_premium' ? 'Cada destaque fica 7 dias (1 vaga) ou 15 dias (2 vagas), terminando no dia do evento.'
               : cota?.tipo === 'festas_intermediario' ? 'Intermediário Festas: 2 eventos por mês, 7 dias cada, terminando no dia do evento.'
-              : cota?.tipo === 'premium' ? '1 evento por mês em destaque por 7 dias, terminando no dia do evento. Os demais eventos entram na agenda sem destaque.'
+              : cota?.tipo === 'premium' ? 'Toque em "Destacar com o plano" numa festa abaixo: ela fica no topo de Eventos nos 7 dias antes da data.'
               : 'Cada evento conta no mês da data dele.'}</Text>
           </View>
           <View style={a.pontos}>
-            {Array.from({ length: limite }, (_, i) => <View key={i} style={[a.ponto, i < (usadas ?? 0) && { backgroundColor: '#FFD54F' }]} />)}
+            {Array.from({ length: limite }, (_, i) => <View key={i} style={[a.ponto, i < (usadas ?? 0) && { backgroundColor: '#A86A00' }]} />)}
           </View>
         </View>
       )}
@@ -295,31 +297,31 @@ const a = StyleSheet.create({
   voltar: { flexDirection: 'row', alignItems: 'center', gap: 2, marginTop: ESP.s, minHeight: 44, alignSelf: 'flex-start' },
   voltarTxt: { color: CP.dim, fontSize: 12, fontWeight: '700' },
   aviso: { color: CP.dim, fontSize: 13, lineHeight: 19, backgroundColor: CP.card, borderRadius: RAIO.m, padding: ESP.m, marginTop: ESP.l },
-  erro: { color: '#FF7A7A', fontSize: 13, backgroundColor: '#FF7A7A14', borderRadius: RAIO.s, padding: ESP.m, marginTop: ESP.m },
+  erro: { color: '#D70015', fontSize: 13, backgroundColor: '#D7001514', borderRadius: RAIO.s, padding: ESP.m, marginTop: ESP.m },
   nova: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: ESP.s, minHeight: 52, borderRadius: RAIO.m, backgroundColor: '#9B3CFF', marginTop: ESP.m },
   novaTxt: { color: '#FFF', fontSize: 16, fontWeight: '800' },
   repetir: { flexDirection: 'row', alignItems: 'center', gap: ESP.m, marginTop: ESP.s, backgroundColor: CP.card, borderColor: CP.borda, borderWidth: 1, borderRadius: RAIO.m, padding: ESP.m, minHeight: 56 },
   repetirIcone: { width: 36, height: 36, borderRadius: 10, backgroundColor: '#7E57C2', alignItems: 'center', justifyContent: 'center' },
   cota: { flexDirection: 'row', alignItems: 'center', gap: ESP.m, marginTop: ESP.s, backgroundColor: CP.card, borderColor: CP.borda, borderWidth: 1, borderRadius: RAIO.m, padding: ESP.m, minHeight: 56 },
   pontos: { flexDirection: 'row', gap: 4 },
-  ponto: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#2A2938' },
+  ponto: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#E5E5EA' },
   cartao: { backgroundColor: CP.card, borderColor: CP.borda, borderWidth: 1, borderRadius: RAIO.m, padding: ESP.m },
   linha: { flexDirection: 'row', alignItems: 'center', gap: ESP.m },
-  thumb: { width: 52, height: 64, borderRadius: 10, backgroundColor: '#2A1B3D', overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  thumb: { width: 52, height: 64, borderRadius: 10, backgroundColor: '#EFE7FB', overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   titulo: { color: CP.texto, fontSize: 14, fontWeight: '800' },
   sub: { color: CP.dim, fontSize: 12, marginTop: 2 },
   selos: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 },
   selo: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3 },
   seloTxt: { fontSize: 11, fontWeight: '800' },
   numeros: { flexDirection: 'row', gap: ESP.s, marginTop: ESP.m },
-  numero: { flex: 1, backgroundColor: '#0F0E15', borderRadius: RAIO.s, paddingVertical: ESP.s, alignItems: 'center' },
+  numero: { flex: 1, backgroundColor: '#F2F2F7', borderRadius: RAIO.s, paddingVertical: ESP.s, alignItems: 'center' },
   numeroN: { color: CP.texto, fontSize: 16, fontWeight: '800' },
   numeroR: { color: CP.fraco, fontSize: 10, fontWeight: '700', marginTop: 1 },
   acoes: { flexDirection: 'row', gap: ESP.s, marginTop: ESP.m },
   acao: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 44, borderRadius: RAIO.s, borderWidth: 1, borderColor: CP.borda, paddingHorizontal: ESP.m },
   acaoTxt: { color: CP.dim, fontSize: 12, fontWeight: '800' },
-  destacar: { flex: 1, borderColor: '#FFD54F55', backgroundColor: '#FFD54F12' },
-  destacarOn: { backgroundColor: '#FFD54F', borderColor: '#FFD54F' },
+  destacar: { flex: 1, borderColor: '#A86A0055', backgroundColor: '#A86A0012' },
+  destacarOn: { backgroundColor: '#A86A00', borderColor: '#A86A00' },
   vazio: { color: CP.fraco, fontSize: 13 },
   verTodas: { alignItems: 'center', minHeight: 44, justifyContent: 'center' },
   verTodasTxt: { color: CP.rosa, fontSize: 13, fontWeight: '800' },

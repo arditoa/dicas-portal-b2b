@@ -106,7 +106,7 @@ export default function Cupons() {
       {/* Plano: cadeado no Gratuito; nos pagos, o limite e quando libera o próximo */}
       {gratuito ? (
         <TouchableOpacity style={a.plano} onPress={novo} accessibilityRole="button">
-          <View style={[a.planoIcone, { backgroundColor: '#2A2938' }]}><Feather name="lock" size={16} color="#FFF" /></View>
+          <View style={[a.planoIcone, { backgroundColor: '#E5E5EA' }]}><Feather name="lock" size={16} color="#FFF" /></View>
           <View style={{ flex: 1 }}>
             <Text style={a.titulo}>Cupons nos planos pagos</Text>
             <Text style={a.sub}>{MSG_CUPOM_PLANO_PAGO} Toque para falar com a equipe.</Text>
@@ -114,7 +114,7 @@ export default function Cupons() {
         </TouchableOpacity>
       ) : (
         <View style={a.plano}>
-          <View style={[a.planoIcone, { backgroundColor: etiqueta?.livre === false ? '#3A3950' : '#4CAF7D' }]}><Feather name={etiqueta?.livre === false ? 'clock' : 'check'} size={16} color="#FFF" /></View>
+          <View style={[a.planoIcone, { backgroundColor: etiqueta?.livre === false ? '#E5E5EA' : '#248A3D' }]}><Feather name={etiqueta?.livre === false ? 'clock' : 'check'} size={16} color="#FFF" /></View>
           <View style={{ flex: 1 }}>
             <Text style={a.titulo}>{etiqueta?.txt || 'Cupons do plano'}</Text>
             <Text style={a.sub}>{textoDoLimite(plano) || 'Premium e Fundador: 1 a cada 7 dias · Intermediário: 1 a cada 14 dias.'}</Text>
@@ -181,15 +181,15 @@ const a = StyleSheet.create({
   voltar: { flexDirection: 'row', alignItems: 'center', gap: 2, marginTop: ESP.s, minHeight: 44, alignSelf: 'flex-start' },
   voltarTxt: { color: CP.dim, fontSize: 12, fontWeight: '700' },
   aviso: { color: CP.dim, fontSize: 13, lineHeight: 19, backgroundColor: CP.card, borderRadius: RAIO.m, padding: ESP.m, marginTop: ESP.l },
-  erro: { color: '#FF7A7A', fontSize: 13, backgroundColor: '#FF7A7A14', borderRadius: RAIO.s, padding: ESP.m, marginTop: ESP.m },
+  erro: { color: '#D70015', fontSize: 13, backgroundColor: '#D7001514', borderRadius: RAIO.s, padding: ESP.m, marginTop: ESP.m },
   plano: { flexDirection: 'row', alignItems: 'center', gap: ESP.m, marginTop: ESP.m, backgroundColor: CP.card, borderColor: CP.borda, borderWidth: 1, borderRadius: RAIO.m, padding: ESP.m, minHeight: 56 },
   planoIcone: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  novo: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: ESP.s, minHeight: 52, borderRadius: RAIO.m, backgroundColor: '#F2A900', marginTop: ESP.s },
-  novoTravado: { backgroundColor: '#3A3950' },
+  novo: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: ESP.s, minHeight: 52, borderRadius: RAIO.m, backgroundColor: '#A86A00', marginTop: ESP.s },
+  novoTravado: { backgroundColor: '#E5E5EA' },
   novoTxt: { color: '#FFF', fontSize: 15, fontWeight: '800' },
   cartao: { backgroundColor: CP.card, borderColor: CP.borda, borderWidth: 1, borderRadius: RAIO.m, padding: ESP.m },
   linha: { flexDirection: 'row', alignItems: 'flex-start', gap: ESP.m },
-  icone: { width: 36, height: 36, borderRadius: 10, backgroundColor: '#F2A90022', alignItems: 'center', justifyContent: 'center' },
+  icone: { width: 36, height: 36, borderRadius: 10, backgroundColor: '#A86A0022', alignItems: 'center', justifyContent: 'center' },
   titulo: { color: CP.texto, fontSize: 14, fontWeight: '800' },
   sub: { color: CP.dim, fontSize: 12, marginTop: 2, lineHeight: 16 },
   selos: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: ESP.s, marginTop: 6 },

@@ -12,6 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../../lib/authContext';
 import { distanciaMetros, formatarDistancia } from '../../lib/distancia';
 import { buscarRoteiro, linkMapaRoteiro, Roteiro, tagsVisiveis } from '../../lib/roteiros';
+const MOSTRAR_TAGS_TOPO = false;
 import { supabase } from '../../lib/supabase';
 import { GRUPOS_ROTEIRO, rotuloTag } from '../../lib/taxonomia';
 import { carregarDestinos } from '../../lib/destinos';
@@ -204,8 +205,8 @@ export default function RoteiroScreen() {
           )}
         </View>
 
-        {/* Tags principais (máx. 8) */}
-        {visiveis.length > 0 && (
+        {/* 02/12/2026 (Andrea): tags coloridas do topo saíram — confundiam. As informações seguem em "Todas as informações". */}
+        {MOSTRAR_TAGS_TOPO && visiveis.length > 0 && (
           <View style={styles.tagsLinha}>
             {visiveis.map((t, i) => (
               <View key={t} style={[styles.tag, { borderColor: CORES_TAG[i % CORES_TAG.length] }]}>

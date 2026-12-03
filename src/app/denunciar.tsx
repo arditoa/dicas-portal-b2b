@@ -1,148 +1,118 @@
-// Rodada 76 — "Ajuda & Denunciar" agora é a porta de entrada do registro de
-// ocorrências (migration 045): orienta sobre canais oficiais, abre o registro
-// com protocolo e leva para o acompanhamento.
+// Rodada 76 — "Ajuda & Denunciar" é a porta de entrada do registro de ocorrências (migration 045):
+// orienta sobre canais oficiais, abre o registro com protocolo e leva para o acompanhamento.
+// 03/12/2026 — mesmo padrão das telas do app: topo com logo e voltar, título discreto, emergência com o
+// mesmo cartão da tela Segurança, ações num bloco de lista (LinhaLista) e os avisos como rodapé curto.
 import { Feather } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import {
-  Linking,
-  SafeAreaView,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { Linking, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import TopoApp from '../components/TopoApp';
+import { TituloTela } from '../components/CabecalhoTela';
+import { GrupoLista } from '../components/publico/GrupoLista';
+import { LinhaLista } from '../components/publico/LinhaLista';
+import { TituloSecao } from '../components/publico/TituloSecao';
+import { COR } from '../components/publico/tema';
 import { useAuth } from '../lib/authContext';
 import { CANAIS } from '../lib/ocorrencias';
 
 export default function DenunciarScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { session } = useAuth();
 
   return (
-    <View style={styles.container}>
-      <SafeAreaView style={{ flex: 1 }}>
-        <View style={styles.header}>
-          <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
-            <Feather name="chevron-left" size={20} color="#FFF" />
-          </TouchableOpacity>
-          <Text style={styles.title}>Ajuda & Denúncia</Text>
+    <View style={s.tela}>
+      <TopoApp voltar />
+      <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 16, paddingBottom: insets.bottom + 40 }}>
+        <View style={{ marginBottom: 14 }}>
+          <TituloTela titulo="Ajuda & Denúncia" subtitulo="Registre o que aconteceu e acompanhe pelo protocolo." discreto semMargem />
         </View>
 
-        <ScrollView contentContainerStyle={{ padding: 20, gap: 16, paddingBottom: 40 }}>
-          <View style={styles.urgente}>
-            <View style={styles.urgenteTopo}>
-              <Feather name="alert-triangle" size={16} color="#FF6B6B" />
-              <Text style={styles.urgenteTitulo}>Está em perigo agora?</Text>
+        {/* Emergência: mesmo visual da tela Segurança */}
+        <View style={s.urgente}>
+          <View style={s.urgenteTopo}>
+            <View style={s.urgenteIcone}><Feather name="alert-triangle" size={18} color="#FFF" /></View>
+            <View style={{ flex: 1 }}>
+              <Text style={s.urgenteTit}>Está em perigo agora?</Text>
+              <Text style={s.urgenteTxt}>Ligue 190 e vá para um lugar seguro. O Dicas LGBT+ não atende emergências.</Text>
             </View>
-            <Text style={styles.urgenteTexto}>
-              Ligue 190 (Polícia Militar) e, se puder, vá para um lugar seguro. O Dicas LGBT+ não é
-              órgão policial e não atende emergências.
-            </Text>
-            <View style={styles.linhaBotoes}>
-              <TouchableOpacity style={styles.btnUrgente} onPress={() => Linking.openURL(CANAIS.emergencia)}>
-                <Feather name="phone-call" size={14} color="#FFF" />
-                <Text style={styles.btnUrgenteTxt}>Ligar 190</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.btnSecundario} onPress={() => Linking.openURL(CANAIS.disque100)}>
-                <Feather name="phone" size={14} color="#FFF" />
-                <Text style={styles.btnUrgenteTxt}>Disque 100</Text>
-              </TouchableOpacity>
-            </View>
-            <Text style={styles.nota}>
-              O Disque 100 (Direitos Humanos) é gratuito, funciona todos os dias, 24 horas, e também
-              atende por WhatsApp.
-            </Text>
-            <TouchableOpacity onPress={() => Linking.openURL(CANAIS.disque100Whats)}>
-              <Text style={styles.link}>Abrir WhatsApp do Disque 100</Text>
+          </View>
+          <View style={s.botoes}>
+            <TouchableOpacity style={[s.btn, { backgroundColor: '#D6334A' }]} onPress={() => Linking.openURL(CANAIS.emergencia)} accessibilityRole="button" accessibilityLabel="Ligar 190, Polícia Militar">
+              <Feather name="phone-call" size={15} color="#FFF" /><Text style={s.btnTxt}>Ligar 190</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={[s.btn, { backgroundColor: '#3A2030' }]} onPress={() => Linking.openURL(CANAIS.disque100)} accessibilityRole="button" accessibilityLabel="Ligar para o Disque 100, Direitos Humanos">
+              <Feather name="phone" size={15} color="#FFF" /><Text style={s.btnTxt}>Disque 100</Text>
             </TouchableOpacity>
           </View>
-
-          <TouchableOpacity
-            style={styles.cartao}
-            activeOpacity={0.8}
-            onPress={() => router.push('/ocorrencia/nova')}
-          >
-            <View style={styles.icone}>
-              <Feather name="file-text" size={18} color="#E1306C" />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.cartaoTitulo}>Registrar uma ocorrência</Text>
-              <Text style={styles.cartaoTexto}>
-                Conte o que aconteceu com data, local e provas. Você recebe um protocolo e um resumo
-                organizado para levar ao registro do Boletim de Ocorrência.
-              </Text>
-            </View>
-            <Feather name="chevron-right" size={18} color="#8A8AA0" />
+          <TouchableOpacity onPress={() => Linking.openURL(CANAIS.disque100Whats)} style={s.linhaLink} accessibilityRole="button">
+            <Text style={s.nota}>Disque 100 · Direitos Humanos, grátis e 24h.</Text>
+            <Text style={s.link}>WhatsApp</Text>
           </TouchableOpacity>
+        </View>
 
-          <TouchableOpacity
-            style={styles.cartao}
-            activeOpacity={0.8}
-            onPress={() => router.push('/ocorrencia')}
-          >
-            <View style={styles.icone}>
-              <Feather name="clock" size={18} color="#E1306C" />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.cartaoTitulo}>Minhas ocorrências</Text>
-              <Text style={styles.cartaoTexto}>Acompanhe o andamento e converse com a equipe pelo protocolo.</Text>
-            </View>
-            <Feather name="chevron-right" size={18} color="#8A8AA0" />
-          </TouchableOpacity>
+        <TituloSecao texto="Ocorrências" />
+        <GrupoLista>
+          <LinhaLista
+            icone="file-text"
+            corFundo="#E5484D"
+            titulo="Registrar uma ocorrência"
+            detalhe="Data, local e provas. Você recebe um protocolo e um resumo para o Boletim de Ocorrência."
+            onPress={() => router.push('/ocorrencia/nova' as any)}
+          />
+          <LinhaLista
+            icone="clock"
+            corFundo="#6D5BD0"
+            titulo="Minhas ocorrências"
+            detalhe="Acompanhe e converse com a equipe pelo protocolo."
+            onPress={() => router.push('/ocorrencia' as any)}
+          />
+          <LinhaLista
+            icone="flag"
+            corFundo="#2E2545"
+            titulo="Denunciar um local ou avaliação"
+            detalhe="Na página do local ou da festa, toque na bandeira."
+          />
+          <LinhaLista
+            icone="list"
+            corFundo="#8E8E93"
+            titulo="Minhas denúncias"
+            detalhe="Acompanhe se a equipe já resolveu."
+            onPress={() => router.push('/minhas-denuncias' as any)}
+          />
+        </GrupoLista>
 
-          {!session && (
-            <View style={styles.aviso}>
-              <Feather name="lock" size={14} color="#A0A0B2" />
-              <Text style={styles.avisoTxt}>
-                Para registrar e acompanhar, entre na sua conta (aba Perfil). O login garante que só
-                você e a equipe responsável vejam o seu relato.
-              </Text>
-            </View>
-          )}
-
-          <View style={styles.aviso}>
-            <Feather name="shield" size={14} color="#A0A0B2" />
-            <Text style={styles.avisoTxt}>
-              Seu relato é tratado como informação sensível: só você e a equipe responsável do Dicas
-              LGBT+ têm acesso, e nada é publicado. O registro aqui não substitui o Boletim de
-              Ocorrência feito na delegacia ou no serviço online da Polícia Civil, que é o que dá
-              início a uma investigação.
-            </Text>
+        {!session && (
+          <View style={s.rodapeLinha}>
+            <Feather name="lock" size={13} color={COR.detalhe} />
+            <Text style={s.rodape}>Para registrar e acompanhar, entre na sua conta (aba Conta).</Text>
           </View>
-
-          <View style={styles.aviso}>
-            <Feather name="flag" size={14} color="#A0A0B2" />
-            <Text style={styles.avisoTxt}>
-              Quer denunciar um local ou avaliação específica? Abra a página dele e use o botão de
-              denúncia.
-            </Text>
-          </View>
-        </ScrollView>
-      </SafeAreaView>
+        )}
+        <View style={s.rodapeLinha}>
+          <Feather name="shield" size={13} color={COR.detalhe} />
+          <Text style={s.rodape}>
+            Seu relato é sigiloso: só você e a equipe responsável do Dicas LGBT+ veem, e nada é publicado. Ele não substitui o
+            Boletim de Ocorrência na delegacia ou no site da Polícia Civil, que é o que abre uma investigação.
+          </Text>
+        </View>
+      </ScrollView>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#121216' },
-  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingTop: 16, gap: 16 },
-  backBtn: { width: 36, height: 36, borderRadius: 10, backgroundColor: '#1C1B26', justifyContent: 'center', alignItems: 'center' },
-  title: { fontSize: 17, fontWeight: '800', color: '#FFF' },
-  urgente: { backgroundColor: '#2A1519', borderRadius: 14, borderWidth: 1, borderColor: '#5A2A31', padding: 14, gap: 10 },
-  urgenteTopo: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  urgenteTitulo: { color: '#FFF', fontSize: 14, fontWeight: '800' },
-  urgenteTexto: { color: '#E3C9CD', fontSize: 13, lineHeight: 19 },
-  linhaBotoes: { flexDirection: 'row', gap: 10 },
-  btnUrgente: { flex: 1, flexDirection: 'row', gap: 8, backgroundColor: '#D6334A', height: 44, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
-  btnSecundario: { flex: 1, flexDirection: 'row', gap: 8, backgroundColor: '#3A2A31', height: 44, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
-  btnUrgenteTxt: { color: '#FFF', fontSize: 13, fontWeight: '700' },
-  nota: { color: '#C9B3B7', fontSize: 12, lineHeight: 17 },
-  link: { color: '#FF9DB8', fontSize: 12, fontWeight: '700' },
-  cartao: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#1C1B26', borderRadius: 14, borderWidth: 1, borderColor: '#2D2B3D', padding: 14 },
-  icone: { width: 38, height: 38, borderRadius: 10, backgroundColor: '#2A1B2A', justifyContent: 'center', alignItems: 'center' },
-  cartaoTitulo: { color: '#FFF', fontSize: 14, fontWeight: '800', marginBottom: 3 },
-  cartaoTexto: { color: '#A0A0B2', fontSize: 12, lineHeight: 17 },
-  aviso: { flexDirection: 'row', gap: 10, backgroundColor: '#1C1B26', borderRadius: 10, borderWidth: 1, borderColor: '#2D2B3D', padding: 12 },
-  avisoTxt: { color: '#A0A0B2', fontSize: 12, lineHeight: 18, flex: 1 },
+const s = StyleSheet.create({
+  tela: { flex: 1, backgroundColor: COR.fundo },
+  urgente: { backgroundColor: '#2A1219', borderRadius: 18, borderWidth: 1, borderColor: '#4A2030', padding: 16, marginBottom: 4 },
+  urgenteTopo: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  urgenteIcone: { width: 40, height: 40, borderRadius: 12, backgroundColor: '#D6334A', alignItems: 'center', justifyContent: 'center' },
+  urgenteTit: { color: '#FFF', fontSize: 16, fontWeight: '800' },
+  urgenteTxt: { color: '#E8C9D0', fontSize: 13, lineHeight: 18, marginTop: 2 },
+  botoes: { flexDirection: 'row', gap: 8, marginTop: 14 },
+  btn: { flex: 1, flexDirection: 'row', gap: 8, height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  btnTxt: { color: '#FFF', fontSize: 15, fontWeight: '800' },
+  linhaLink: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, minHeight: 40, marginTop: 6 },
+  nota: { color: '#C9AEB5', fontSize: 12.5, flex: 1 },
+  link: { color: '#FF8AC4', fontSize: 13, fontWeight: '800' },
+  rodapeLinha: { flexDirection: 'row', gap: 8, marginTop: 12, marginHorizontal: 4 },
+  rodape: { flex: 1, color: COR.detalhe, fontSize: 12, lineHeight: 17 },
 });

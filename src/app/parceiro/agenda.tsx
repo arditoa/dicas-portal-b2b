@@ -120,7 +120,7 @@ export default function Agenda() {
     }
     Alert.alert(
       semana ? 'Destacar o cartaz da semana?' : 'Destacar este dia?',
-      `${rotulo} aparece em Bares › Agenda, em "Em destaque nessa semana", ${semana ? 'de segunda a domingo' : 'até o fim do dia'}. Usa 1 dos ${LIMITE_DESTAQUES} destaques de ${mes}.`,
+      `${rotulo} aparece na frente em Eventos › Nos bares, ${semana ? 'de segunda a domingo' : 'até o fim do dia'}. Usa 1 dos ${LIMITE_DESTAQUES} destaques de ${mes}.`,
       [{ text: 'Agora não', style: 'cancel' }, { text: 'Destacar', onPress: () => void executar() }],
     );
   };
@@ -176,10 +176,10 @@ export default function Agenda() {
         <View style={a.cota}>
           <View style={{ flex: 1 }}>
             <Text style={a.cotaTitulo}>Destaques de {nomeDoMes(hoje)}: {usadas ?? '–'} de {LIMITE_DESTAQUES}</Text>
-            <Text style={a.cotaSub}>4 destaques por mês, só da agenda (eventos têm cota própria). Aparecem em Bares › Agenda.</Text>
+            <Text style={a.cotaSub}>4 destaques por mês, só da agenda (eventos têm cota própria). Aparecem na frente em Eventos › Nos bares.</Text>
           </View>
           <View style={a.pontos}>
-            {Array.from({ length: LIMITE_DESTAQUES }, (_, i) => <View key={i} style={[a.ponto, i < (usadas ?? 0) && { backgroundColor: '#FFD54F' }]} />)}
+            {Array.from({ length: LIMITE_DESTAQUES }, (_, i) => <View key={i} style={[a.ponto, i < (usadas ?? 0) && { backgroundColor: '#A86A00' }]} />)}
           </View>
         </View>
       )}
@@ -198,10 +198,10 @@ export default function Agenda() {
       ) : (
         <>
           {/* Cartaz da semana */}
-          <TituloSecao texto="Cartaz da semana (opcional)" info="Já tem a arte com a programação da semana inteira? Envie aqui. Ela aparece no topo de Eventos › Essa semana." />
+          <TituloSecao texto="Cartaz da semana (opcional)" info="Já tem a arte com a programação da semana inteira? Envie a mesma do post do Instagram (4:5). Ela aparece em Eventos › Hoje, Amanhã e Essa semana." />
           <TouchableOpacity style={a.cartao} onPress={() => setEditCartaz({ ...cartaz })} activeOpacity={0.85} accessibilityRole="button">
             <View style={a.linha}>
-              <View style={[a.icone, { backgroundColor: cartaz.id ? '#7E57C2' : '#2A2938' }]}><Feather name="image" size={16} color="#FFF" /></View>
+              <View style={[a.icone, { backgroundColor: cartaz.id ? '#7E57C2' : '#E5E5EA' }]}><Feather name="image" size={16} color="#FFF" /></View>
               <View style={{ flex: 1 }}>
                 <Text style={a.diaTitulo}>{cartaz.id ? cartaz.titulo || 'Programação da semana' : 'Enviar o cartaz da semana'}</Text>
                 <Text style={a.diaSub} numberOfLines={1}>
@@ -261,7 +261,7 @@ export default function Agenda() {
           <Previa onde="Eventos › Essa semana" vazio="Preencha um dia ou o cartaz para ver a prévia.">
             {fotoDestaques.length > 0 && (
               <View style={{ marginBottom: ESP.m }}>
-                <Text style={a.previaRotulo}>Bares › Agenda · Em destaque nessa semana</Text>
+                <Text style={a.previaRotulo}>Eventos › Nos bares · em destaque</Text>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: ESP.s }}>
                   {fotoDestaques.map((x) => <DestaquePrevia key={x.k} foto_url={x.foto || undefined} titulo={x.titulo} />)}
                 </ScrollView>
@@ -322,8 +322,8 @@ export default function Agenda() {
 function BotaoDestaque({ ligado, rotulo, carregando, aoTocar }: { ligado: boolean; rotulo: string; carregando: boolean; aoTocar: () => void }) {
   return (
     <TouchableOpacity style={[a.destacar, ligado && a.destacarOn]} onPress={aoTocar} disabled={carregando} accessibilityRole="button" accessibilityState={{ selected: ligado, busy: carregando }}>
-      {carregando ? <ActivityIndicator size="small" color="#FFD54F" /> : <Feather name="star" size={14} color={ligado ? '#1A1020' : '#FFD54F'} />}
-      <Text style={[a.destacarTxt, ligado && { color: '#1A1020' }]}>{ligado ? 'Em destaque · toque para tirar' : rotulo}</Text>
+      {carregando ? <ActivityIndicator size="small" color="#FFD54F" /> : <Feather name="star" size={14} color={ligado ? '#FCE4EF' : '#A86A00'} />}
+      <Text style={[a.destacarTxt, ligado && { color: '#FCE4EF' }]}>{ligado ? 'Em destaque · toque para tirar' : rotulo}</Text>
     </TouchableOpacity>
   );
 }
@@ -380,11 +380,12 @@ function EditorDia({ dia, localId, aoFechar, aoSalvo }: { dia: DiaAgenda; localI
             <TouchableOpacity style={f.fechar} onPress={fechar} accessibilityLabel="Fechar"><Feather name="x" size={22} color={CP.texto} /></TouchableOpacity>
           </View>
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: ESP.m }}>
-            <Campo rotulo="O que rola?" valor={d.titulo} aoMudar={(v) => { setD({ ...d, titulo: v }); setErroTitulo(null); }} erro={erroTitulo} max={80} exemplo="Ex.: Noite do Karaokê com a Drag Lola" ajuda="É o título que aparece em Eventos." />
-            <Campo rotulo="Horário" valor={d.horario} aoMudar={(v) => setD({ ...d, horario: v })} max={40} exemplo="Ex.: 21h ou a partir das 22h" />
+            {/* 03/12/2026 (Andrea): a arte vem primeiro e basta sozinha; o resto é opcional */}
+            <FotoUpload rotulo="Arte ou foto" valor={d.foto_url || null} aoMudar={(u) => { setD({ ...d, foto_url: u || '' }); setErroTitulo(null); }} bucket="fotos-locais" pasta={localId} prefixo={`agenda-${d.chave}`} altura={180} recorteApp={[4, 5]} ajuda="Só a arte já basta. Ajuste no formato do Instagram (4:5) ou use inteira." />
+            <Campo rotulo="O que rola? (opcional)" valor={d.titulo} aoMudar={(v) => { setD({ ...d, titulo: v }); setErroTitulo(null); }} erro={erroTitulo} max={80} exemplo="Ex.: Noite do Karaokê com a Drag Lola" ajuda="Título em Eventos. Sem título, aparece o nome do bar." />
+            <Campo rotulo="Horário (opcional)" valor={d.horario} aoMudar={(v) => setD({ ...d, horario: v })} max={40} exemplo="Ex.: 21h ou a partir das 22h" />
             <Campo rotulo="Detalhes (opcional)" valor={d.descricao} aoMudar={(v) => setD({ ...d, descricao: v })} max={300} linhas exemplo="Entrada, atrações, dress code…" />
             <Campo rotulo="Link (opcional)" valor={d.link} aoMudar={(v) => setD({ ...d, link: v })} icone="link" teclado="url" autoCapitalize="none" exemplo="Post do Instagram, ingressos…" ajuda='Vira o botão "Ver mais" no cartão.' />
-            <FotoUpload rotulo="Arte ou foto (opcional)" valor={d.foto_url || null} aoMudar={(u) => setD({ ...d, foto_url: u || '' })} bucket="fotos-locais" pasta={localId} prefixo={`agenda-${d.chave}`} altura={140} ajuda="Aparece pequena no cartão e grande se o dia for destacado." />
             <Chips
               rotulo="Público da noite"
               opcoes={PUBLICOS_AGENDA}
@@ -410,7 +411,7 @@ function EditorDia({ dia, localId, aoFechar, aoSalvo }: { dia: DiaAgenda; localI
             />
             <Interruptor titulo="Aparece no app" explicacao="Desligue para guardar sem mostrar em Eventos." valor={d.ativo} aoMudar={(v) => setD({ ...d, ativo: v })} />
           </ScrollView>
-          <BarraSalvar emFolha rotulo="Salvar" salvando={salvando} aoSalvar={() => void salvar()} secundario={existe || d.titulo ? { rotulo: 'Limpar', aoTocar: limpar, perigo: true } : undefined} />
+          <BarraSalvar emFolha rotulo="Salvar" salvando={salvando} aoSalvar={() => void salvar()} secundario={existe || d.titulo || d.foto_url ? { rotulo: 'Limpar', aoTocar: limpar, perigo: true } : undefined} />
         </View>
       </KeyboardAvoidingView>
     </Modal>
@@ -461,7 +462,7 @@ function EditorCartaz({ cartaz, localId, chaveSegunda, rotuloSemana, aoFechar, a
             <TouchableOpacity style={f.fechar} onPress={fechar} accessibilityLabel="Fechar"><Feather name="x" size={22} color={CP.texto} /></TouchableOpacity>
           </View>
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: ESP.m }}>
-            <FotoUpload rotulo="Imagem do cartaz" valor={c.foto_url || null} aoMudar={(u) => setC({ ...c, foto_url: u || '' })} bucket="fotos-locais" pasta={localId} prefixo="agenda-cartaz" altura={220} encaixe="contain" ajuda="Aparece no topo de Eventos › Essa semana." />
+            <FotoUpload rotulo="Imagem do cartaz" valor={c.foto_url || null} aoMudar={(u) => setC({ ...c, foto_url: u || '' })} bucket="fotos-locais" pasta={localId} prefixo="agenda-cartaz" recorteApp={[4, 5]} altura={300} encaixe="contain" ajuda="Escolha a arte e ajuste a moldura no formato do post do Instagram (4:5), ou toque em “Usar inteira”." />
             <Campo rotulo="Ou escreva a programação" valor={c.descricao} aoMudar={(v) => setC({ ...c, descricao: v })} max={1200} linhas exemplo="Uma linha por dia" />
             <Campo rotulo="Link (opcional)" valor={c.link} aoMudar={(v) => setC({ ...c, link: v })} icone="link" teclado="url" autoCapitalize="none" exemplo="Post do Instagram, ingressos…" />
             <Interruptor titulo="Aparece no app" explicacao="Desligue para guardar sem mostrar em Eventos." valor={c.ativo} aoMudar={(v) => setC({ ...c, ativo: v })} />
@@ -478,26 +479,26 @@ const a = StyleSheet.create({
   voltarTxt: { color: CP.dim, fontSize: 12, fontWeight: '700' },
   aviso: { color: CP.dim, fontSize: 13, lineHeight: 19, backgroundColor: CP.card, borderRadius: RAIO.m, padding: ESP.m, marginTop: ESP.l },
   semana: { color: CP.dim, fontSize: 12, marginTop: ESP.s },
-  erro: { color: '#FF7A7A', fontSize: 13, backgroundColor: '#FF7A7A14', borderRadius: RAIO.s, padding: ESP.m, marginTop: ESP.m },
-  alerta: { color: '#FFD54F', fontSize: 12, lineHeight: 17, backgroundColor: '#FFD54F14', borderRadius: RAIO.s, padding: ESP.m, marginTop: ESP.m },
+  erro: { color: '#D70015', fontSize: 13, backgroundColor: '#D7001514', borderRadius: RAIO.s, padding: ESP.m, marginTop: ESP.m },
+  alerta: { color: '#A86A00', fontSize: 12, lineHeight: 17, backgroundColor: '#A86A0014', borderRadius: RAIO.s, padding: ESP.m, marginTop: ESP.m },
   cota: { flexDirection: 'row', alignItems: 'center', gap: ESP.m, marginTop: ESP.m, backgroundColor: CP.card, borderColor: CP.borda, borderWidth: 1, borderRadius: RAIO.m, padding: ESP.m, minHeight: 56 },
   cotaTitulo: { color: CP.texto, fontSize: 14, fontWeight: '800' },
   cotaSub: { color: CP.dim, fontSize: 12, lineHeight: 16, marginTop: 2 },
   pontos: { flexDirection: 'row', gap: 4 },
-  ponto: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#2A2938' },
+  ponto: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#E5E5EA' },
   cartao: { backgroundColor: CP.card, borderColor: CP.borda, borderWidth: 1, borderRadius: RAIO.m, padding: ESP.m },
   linha: { flexDirection: 'row', alignItems: 'center', gap: ESP.m, minHeight: 44 },
   icone: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  data: { width: 52, height: 44, borderRadius: 12, backgroundColor: '#0F0E15', alignItems: 'center', justifyContent: 'center' },
+  data: { width: 52, height: 44, borderRadius: 12, backgroundColor: '#F2F2F7', alignItems: 'center', justifyContent: 'center' },
   dataDia: { color: CP.rosa, fontSize: 11, fontWeight: '800' },
   dataNum: { color: CP.texto, fontSize: 13, fontWeight: '800' },
   diaTitulo: { color: CP.texto, fontSize: 14, fontWeight: '800' },
   diaSub: { color: CP.dim, fontSize: 12, marginTop: 2 },
   vazio: { color: CP.fraco, fontSize: 13 },
-  destacar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: ESP.m, minHeight: 44, borderRadius: RAIO.s, borderWidth: 1, borderColor: '#FFD54F55', backgroundColor: '#FFD54F12' },
-  destacarOn: { backgroundColor: '#FFD54F', borderColor: '#FFD54F' },
-  destacarTxt: { color: '#FFD54F', fontSize: 13, fontWeight: '800' },
-  previaRotulo: { color: '#FFFFFF', fontSize: 13, fontWeight: '800', marginBottom: ESP.s },
+  destacar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: ESP.m, minHeight: 44, borderRadius: RAIO.s, borderWidth: 1, borderColor: '#A86A0055', backgroundColor: '#A86A0012' },
+  destacarOn: { backgroundColor: '#A86A00', borderColor: '#A86A00' },
+  destacarTxt: { color: '#A86A00', fontSize: 13, fontWeight: '800' },
+  previaRotulo: { color: CP.texto, fontSize: 13, fontWeight: '800', marginBottom: ESP.s },
   dica: { color: CP.dim, fontSize: 12, lineHeight: 17, marginBottom: ESP.s },
   botoes: { flexDirection: 'row', gap: ESP.s },
   compartilhar: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: ESP.s + 2, minHeight: 60, borderRadius: RAIO.m, backgroundColor: CP.card, borderColor: CP.borda, borderWidth: 1, paddingHorizontal: ESP.m, paddingVertical: ESP.s + 2 },

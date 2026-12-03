@@ -1,6 +1,10 @@
 import { Feather, Ionicons } from '@expo/vector-icons';
+import BolinhaDegrade from '../../components/publico/BolinhaDegrade';
+import { tituloBonito } from '../../lib/nomeBonito';
 import { estiloDoCartao } from '../../lib/estiloBanner';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import TourInicial from '../../components/TourInicial';
+import { useAlvoTour } from '../../lib/tourAlvos';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -9,6 +13,7 @@ import {
   Easing,
   Image,
   Linking,
+  Modal,
   ScrollView,
   StyleSheet,
   Text,
@@ -28,11 +33,12 @@ import AvaliacaoSegurancaPendente from '../../components/AvaliacaoSegurancaPende
 import PresentesAniversario from '../../components/PresentesAniversario';
 import FaixaMarcas from '../../components/FaixaMarcas';
 import FundoCaixaDegrade from '../../components/FundoCaixaDegrade';
-import MarcaApp from '../../components/MarcaApp';
+import CabecalhoAba from '../../components/CabecalhoAba';
 import DestaqueHora, { ParceiroHora } from '../../components/DestaqueHora';
 import FundoDegrade from '../../components/FundoDegrade';
 import FundoFaixaPremium from '../../components/FundoFaixaPremium';
 import { useCidadeAtual } from '../../hooks/useCidadeAtual';
+import EscolherCidade from '../../components/EscolherCidade';
 import { useSlotHora } from '../../hooks/useSlotHora';
 import { blocoFixoDiario, inicioDoSlot, temImagemParaFaixa } from '../../lib/rodizio';
 import { formatarNome } from '../../lib/texto';
@@ -40,6 +46,8 @@ import { categoriaMostraEndereco, textoLocalizacao } from '../../lib/localizacao
 import { CONFIG_RODIZIO_PADRAO, ConfigRodizio, lerConfigRodizio } from '../../lib/rodizioConfig';
 import { abertoAgora } from '../../lib/horario';
 import { useAuth } from '../../lib/authContext';
+import { lerUltimasCasas } from '../../lib/ultimasCasas';
+const MOSTRAR_ULTIMAS_CASAS = false; // 02/12/2026 — Andrea pediu para tirar "Últimas casas" da Home
 import { registrarAviso } from '../../lib/avisos';
 import { useAnunciosApp } from '../../lib/banners';
 import { IDIOMAS, useI18n } from '../../lib/i18n';
@@ -96,6 +104,15 @@ const ABERTAS_HOME: string[] = ['destaques', 'bares', 'festas', 'servicos', 'tur
 let idadeConfirmada = false;
 const emBreveHome = (cat: { slug: string; emBreve?: boolean }) => !!cat.emBreve || !ABERTAS_HOME.includes(cat.slug);
 const ORDEM_GRADE = ORDEM_HOME;
+const saudacaoDoDia = () => { const h = new Date().getHours(); return h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite'; };
+// Fundo do ícone da categoria: a própria cor bem suave (15%). Cor fora do formato #RRGGBB cai no cartão padrão.
+const corSuave = (cor?: string) => (cor && /^#[0-9a-f]{6}$/i.test(cor) ? `${cor}26` : '#1C1B26');
+// Ícone sobre a cor cheia da categoria: escuro nas cores claras (amarelo, verde-claro, azul-claro), branco nas demais.
+const corDoIcone = (cor?: string) => {
+  if (!cor || !/^#[0-9a-f]{6}$/i.test(cor)) return '#FFFFFF';
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(cor.slice(i, i + 2), 16) / 255);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.55 ? '#1A0B2E' : '#FFFFFF';
+};
 const LARGURA_TILE = 84;
 // Rótulos curtos da barra de categorias (cabem 6 por linha); o nome completo continua no leitor de tela e na página.
 const ROTULO_CURTO = ROTULO_CURTO_HOME;
@@ -309,11 +326,16 @@ function bairroExibicao(item: Pick<LocalCard, 'bairro_exibicao' | 'bairro' | 'ci
   return item.bairro_exibicao || item.bairro || item.cidade;
 }
 
+function normalizarCidade(c?: string | null): string {
+  return (c || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+}
+
 interface EventoHoje {
   id: string;
   titulo: string;
   data_inicio: string;
-  locais: { nome: string; bairro: string | null; bairro_exibicao: string | null } | null;
+  locais: { nome: string; bairro: string | null; bairro_exibicao: string | null; cidade?: string | null } | null;
+  foto_capa_url?: string | null;
 }
 
 interface LocalTurismo {
@@ -333,8 +355,37 @@ interface LocalTurismo {
 export default function HomeScreen() {
   useRastrearTela('home');
   const router = useRouter();
+  // 03/12/2026 (Andrea: "Como usar o app não funciona") — o guia rápido não estava montado na Home.
+  // Conta › Ajuda › "Como usar o app" abre a Home com ?tour=1; na primeira visita ele abre sozinho.
+  const { tour } = useLocalSearchParams<{ tour?: string }>();
+  const [tourVez, setTourVez] = useState(0);
+  useEffect(() => { if (tour) setTourVez((v) => v + 1); }, [tour]);
+  const alvoBusca = useAlvoTour('busca');
+  const alvoCategorias = useAlvoTour('categorias');
   const insets = useSafeAreaInsets();
   const { user, session } = useAuth();
+  useEffect(() => {
+    let vivo = true;
+    const meta = ((user as any)?.user_metadata || {}) as Record<string, string>;
+    const doMeta = meta.display_name || meta.full_name || '';
+    if (doMeta) { setNomeCurto(doMeta.trim().split(/\s+/)[0]); return; }
+    if (!user?.id) { setNomeCurto(''); return; }
+    void supabase.from('profiles').select('display_name').eq('id', user.id).maybeSingle().then(({ data }) => {
+      const n = ((data as any)?.display_name || '').trim();
+      if (vivo) setNomeCurto(n ? n.split(/\s+/)[0] : '');
+    });
+    return () => { vivo = false; };
+  }, [user?.id]);
+  useFocusEffect(useCallback(() => {
+    let vivo = true;
+    void lerUltimasCasas().then(async (ids) => {
+      if (!ids.length) { if (vivo) setUltimas([]); return; }
+      const { data } = await supabase.from('locais').select('id, nome, logo_url, foto_capa_url').in('id', ids).eq('status', 'aprovado');
+      const porId = new Map(((data as any[]) || []).map((l) => [l.id, l]));
+      if (vivo) setUltimas(ids.map((i) => porId.get(i)).filter(Boolean).slice(0, 8) as any);
+    });
+    return () => { vivo = false; };
+  }, []));
   const { t, idioma, proximoIdioma } = useI18n();
   const { anuncios: anunciosApp, aoExibir: aoExibirBanner } = useAnunciosApp('home');
   // Rodada 144 — carrosséis extras da Home, criados em Banners e parceiros (só aparecem quando têm banner).
@@ -345,7 +396,29 @@ export default function HomeScreen() {
   // 6 categorias cabem inteiras e a 7ª aparece pela metade (+ seta): fica claro que há mais ao lado.
   const larguraCat = Math.floor((larguraTela - 16 - 5 * 4) / 6.35);
   const [catRolou, setCatRolou] = useState(false);
+  const [catsAbertas, setCatsAbertas] = useState(false);
+  const [breveAberto, setBreveAberto] = useState(false);
+  // 02/12/2026 — primeiro nome para a saudação e "Últimas casas" (guardadas no aparelho ao abrir uma casa).
+  const [nomeCurto, setNomeCurto] = useState<string>('');
+  const [ultimas, setUltimas] = useState<{ id: string; nome: string; logo_url: string | null; foto_capa_url: string | null }[]>([]);
+  // 01/12/2026 — grade de 4 por linha: largura útil (tela - 16 de cada lado) dividida por 4.
+  const larguraGrade = Math.floor((larguraTela - 32) / 4);
   const local = useCidadeAtual();
+  // 02/12/2026 — cidade pequena (poucos lugares, ex.: Goiânia com 1): a Home lista "Em <cidade>" todos os lugares,
+  // porque eles podem estar em categorias que não aparecem nos ícones (ex.: Cultura) ou sem foto (fora do Em Alta).
+  // Cidade grande (mais de LIMITE_LISTA_CIDADE lugares) não mostra a lista: as categorias e caixas dão conta.
+  const LIMITE_LISTA_CIDADE = 20;
+  const [locaisCidade, setLocaisCidade] = useState<{ id: string; nome: string; categoria: string; bairro: string | null; foto_capa_url: string | null; logo_url: string | null }[]>([]);
+  useEffect(() => {
+    let vivo = true;
+    if (!local.cidade) { setLocaisCidade([]); return; }
+    (supabase.from('locais') as any)
+      .select('id, nome, categoria, bairro, foto_capa_url, logo_url')
+      .eq('status', 'aprovado').ilike('cidade', local.cidade).order('nome').limit(LIMITE_LISTA_CIDADE + 1)
+      .then((r: any) => { if (vivo) setLocaisCidade(r.error || !r.data || r.data.length > LIMITE_LISTA_CIDADE ? [] : r.data); }, () => {});
+    return () => { vivo = false; };
+  }, [local.cidade]);
+  const [escolherAberto, setEscolherAberto] = useState(false);
 
   const [busca, setBusca] = useState('');
   const [favoritos, setFavoritos] = useState<string[]>([]);
@@ -368,11 +441,69 @@ export default function HomeScreen() {
   // nova ao banco, é derivado dos mesmos dados já buscados pra "Em
   // Alta" (emAltaRes) logo abaixo.
   const [destaqueSemana, setDestaqueSemana] = useState<LocalCard[]>([]);
-  const [agendaHoje, setAgendaHoje] = useState<EventoHoje[]>([]);
+  const [agendaHojeTodas, setAgendaHoje] = useState<EventoHoje[]>([]);
+  // Dez/2026 — "Hoje em <cidade>" só mostra o que é da cidade do usuário.
+  // Cidade conhecida e sem evento → lista vazia (a seção some). Cidade
+  // desconhecida (web, sem permissão) → mostra tudo, como antes.
+  const agendaHoje = useMemo(() => {
+    const alvo = normalizarCidade(local.cidade);
+    if (!alvo) return agendaHojeTodas;
+    return agendaHojeTodas.filter((e) => normalizarCidade(e.locais?.cidade) === alvo);
+  }, [agendaHojeTodas, local.cidade]);
+  // 03/12/2026 (Andrea) — "Hoje em <cidade>" com menos de 10 festas completa com a agenda dos bares de hoje
+  // (dia com flyer; se a casa não preencheu o dia, o cartaz da semana). Ordem: Fundador/Premium → Intermediário → demais.
+  type AgendaHojeBar = { id: string; local_id: string; titulo: string; foto_url: string | null; horario?: string | null; tipo?: string | null; data?: string | null; dia_semana: number;
+    locais: { nome: string; cidade: string | null; plano_comercial?: string | null; plano_comercial_status?: string | null } | null };
+  const [baresHojeTodos, setBaresHoje] = useState<AgendaHojeBar[]>([]);
+  useEffect(() => {
+    let vivo = true;
+    (async () => {
+      const hoje = new Date();
+      const p2 = (n: number) => String(n).padStart(2, '0');
+      const chave = (d: Date) => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
+      const seg = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() - ((hoje.getDay() + 6) % 7));
+      const { data, error } = await (supabase.from('agenda_semanal') as any)
+        .select('id, local_id, dia_semana, titulo, foto_url, data, tipo, horario, locais(nome, cidade, plano_comercial, plano_comercial_status)')
+        .eq('ativo', true)
+        .not('foto_url', 'is', null)
+        .or(`and(data.is.null,dia_semana.eq.${hoje.getDay()}),data.eq.${chave(hoje)},and(tipo.eq.semana,data.eq.${chave(seg)})`)
+        .limit(200);
+      if (!vivo || error || !data) return;
+      const lista = data as AgendaHojeBar[];
+      const doDia = lista.filter((a) => a.tipo !== 'semana');
+      // datado vence o fixo da mesma casa; cartaz da semana só para casa sem o dia preenchido
+      const datados = doDia.filter((a) => a.data === chave(hoje));
+      const fixos = doDia.filter((a) => !a.data && !datados.some((x) => x.local_id === a.local_id));
+      const dia = [...datados, ...fixos];
+      const cartazes = lista.filter((a) => a.tipo === 'semana' && !dia.some((x) => x.local_id === a.local_id));
+      const nivel = (a: AgendaHojeBar) => (a.locais?.plano_comercial_status !== 'ativo' ? 2 : a.locais?.plano_comercial === 'fundador' || a.locais?.plano_comercial === 'premium' ? 0 : a.locais?.plano_comercial === 'intermediario' ? 1 : 2);
+      const giro = Math.floor(Date.now() / 600000);
+      const ordenar = (l: AgendaHojeBar[]) => [0, 1, 2].flatMap((n) => {
+        const g = l.filter((a) => nivel(a) === n).sort((x, y) => x.local_id.localeCompare(y.local_id));
+        const i = g.length ? giro % g.length : 0;
+        return [...g.slice(i), ...g.slice(0, i)];
+      });
+      setBaresHoje([...ordenar(dia), ...ordenar(cartazes)]);
+    })();
+    return () => { vivo = false; };
+  }, []);
+  const LIMITE_HOJE = 10;
+  const baresHoje = useMemo(() => {
+    if (agendaHoje.length >= LIMITE_HOJE) return [];
+    const alvo = normalizarCidade(local.cidade);
+    const daCidade = alvo ? baresHojeTodos.filter((a) => normalizarCidade(a.locais?.cidade) === alvo) : baresHojeTodos;
+    return daCidade.slice(0, LIMITE_HOJE - agendaHoje.length);
+  }, [baresHojeTodos, agendaHoje.length, local.cidade]);
+
   // Rodada 44 — locais fixados manualmente em "O que fazer hoje" pelo
   // /admin (destaque_secoes contém 'hoje'), além dos eventos automáticos
   // de hoje já buscados acima. Ver estaFixadoParaHoje em lib/destaque.ts.
-  const [locaisHoje, setLocaisHoje] = useState<LocalCard[]>([]);
+  const [locaisHojeTodos, setLocaisHoje] = useState<LocalCard[]>([]);
+  const locaisHoje = useMemo(() => {
+    const alvo = normalizarCidade(local.cidade);
+    if (!alvo) return locaisHojeTodos;
+    return locaisHojeTodos.filter((l: any) => normalizarCidade(l.cidade) === alvo);
+  }, [locaisHojeTodos, local.cidade]);
   const [dicasTrip, setDicasTrip] = useState<LocalTurismo[]>([]);
   // Rodada 56 (4ª rodada) — logos dos locais com o selo "Membro Fundador"
   // (local_badges.rotulo ilike '%fundador%'), pro banner de topo (ver
@@ -697,12 +828,12 @@ export default function HomeScreen() {
           .limit(1000),
         supabase
           .from('eventos')
-          .select('id, titulo, data_inicio, locais(nome, bairro, bairro_exibicao)')
+          .select('id, titulo, data_inicio, foto_capa_url, locais(nome, bairro, bairro_exibicao, cidade)')
           .eq('status', 'aprovado')
           .gte('data_inicio', inicioHoje.toISOString())
           .lte('data_inicio', fimHoje.toISOString())
           .order('data_inicio', { ascending: true })
-          .limit(5),
+          .limit(60),
         // Rodada 44 — locais fixados manualmente em "O que fazer hoje"
         // pelo /admin (novo valor 'hoje' em destaque_secoes, migration
         // 025). Antes só entravam eventos com data de hoje.
@@ -730,7 +861,7 @@ export default function HomeScreen() {
         // 026 libera 'hoje' também pra destaque_secoes de eventos).
         supabase
           .from('eventos')
-          .select('id, titulo, data_inicio, destaque_secoes, destaque_ate, locais(nome, bairro, bairro_exibicao)')
+          .select('id, titulo, data_inicio, destaque_secoes, destaque_ate, foto_capa_url, locais(nome, bairro, bairro_exibicao, cidade)')
           .eq('status', 'aprovado')
           .contains('destaque_secoes', ['hoje'])
           .limit(10),
@@ -979,53 +1110,40 @@ export default function HomeScreen() {
   return (
     <View style={styles.container}>
       <FundoDegrade />
-      {/* HEADER — logo + frase à esquerda; localização | idioma à direita.
-          A localização só é lida se já foi autorizada; senão o botão pede a
-          permissão no toque (nunca ao abrir o app — App Store 5.1.1). */}
-      <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
-        <View style={styles.headerEsquerda}>
-          {/* Design nov/2026 — no topo da Home fica só o logo, sem a frase. */}
-          <MarcaApp semFrase />
-        </View>
-        <View style={styles.headerDireita}>
-          <TouchableOpacity
-            style={styles.localChip}
-            activeOpacity={0.8}
-            onPress={() => (local.autorizado ? router.push('/(tabs)/explore') : local.ativar())}
-            accessibilityRole="button"
-            accessibilityLabel={local.cidade ? `${t('home.voceEstaEm')} ${local.cidade}` : t('home.ativarLocalizacao')}
-          >
-            <Image source={require('../../assets/images/pin-localizacao.png')} style={styles.localPin} resizeMode="contain" />
-            <Text style={styles.localChipTexto} numberOfLines={1}>{local.cidade || t('home.localizacao')}</Text>
-          </TouchableOpacity>
-          {/* Migração 136 — Segurança a 1 toque em qualquer momento: Cheguei bem, Me ajuda aqui, 190 */}
-          <TouchableOpacity
-            style={styles.idiomaBtn}
-            onPress={() => router.push('/seguranca' as any)}
-            activeOpacity={0.8}
-            accessibilityRole="button"
-            accessibilityLabel="Segurança"
-          >
-            <Feather name="shield" size={15} color="#34D399" />
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={styles.idiomaBtn}
-            onPress={proximoIdioma}
-            activeOpacity={0.8}
-            accessibilityRole="button"
-            accessibilityLabel={`${t('conta.idioma')}: ${idiomaAtual.nome}`}
-          >
-            <Feather name="globe" size={14} color={COLORS.textPrimary} />
-            <Text style={styles.idiomaBtnTexto}>{idiomaAtual.sigla}</Text>
-          </TouchableOpacity>
-        </View>
-      </View>
+      <TourInicial key={`tour-${tourVez}`} forcar={tourVez > 0} />
+      {/* 01/12/2026 — cabeçalho único das abas (logo à esquerda; Segurança e idioma à direita). */}
+      <CabecalhoAba />
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+        {/* 02/12/2026 (modelo iFood) — saudação + cidade. Tocar na cidade troca/ativa a localização (só no toque — App Store 5.1.1). */}
+        <TouchableOpacity
+          style={styles.saudacao}
+          activeOpacity={0.7}
+          onPress={() => setEscolherAberto(true)}
+          accessibilityRole="button"
+          accessibilityLabel={local.cidade ? `${t('home.voceEstaEm')} ${local.cidade}. Trocar` : t('home.ativarLocalizacao')}
+        >
+          <Text style={styles.saudacaoTxt}>{saudacaoDoDia()}{nomeCurto ? `, ${nomeCurto}` : ''}</Text>
+          <View style={styles.cidadeLinha}>
+            <Feather name="map-pin" size={16} color="#FF4FA3" />
+            <Text style={styles.cidadeTxt} numberOfLines={1}>{local.cidade || t('home.localizacao')}</Text>
+            <Feather name="chevron-down" size={18} color={COLORS.textPrimary} />
+            {!!local.escolhida && <View style={styles.cidadeEscolhida}><Text style={styles.cidadeEscolhidaTxt}>VIAGEM</Text></View>}
+          </View>
+        </TouchableOpacity>
+        <EscolherCidade
+          visivel={escolherAberto}
+          onFechar={() => setEscolherAberto(false)}
+          cidadeGps={local.cidadeGps}
+          escolhida={local.escolhida}
+          autorizado={local.autorizado}
+          ativar={local.ativar}
+        />
         {/* BUSCA — pílula única, tipo o "Para onde?" do Uber */}
         {/* Rodada 69 — abre a tela de busca (recentes, sugestões, populares e
             resultados por tipo: lugares, eventos, roteiros). */}
         <TouchableOpacity
+          {...alvoBusca}
           style={styles.buscaContainer}
           activeOpacity={0.85}
           onPress={() => router.push({ pathname: '/busca' as any, params: local.cidade ? { cidade: local.cidade } : {} })}
@@ -1033,19 +1151,26 @@ export default function HomeScreen() {
           accessibilityLabel={t('home.busca')}
         >
           <Feather name="search" size={20} color={COLORS.textPrimary} />
-          <Text style={[styles.buscaInput, { color: COLORS.textSecondary }]}>{t('home.busca')}</Text>
+          <Text style={[styles.buscaInput, { color: COLORS.textSecondary }]} numberOfLines={1}>{t('home.busca')}</Text>
         </TouchableOpacity>
 
         <View style={{ height: 14 }} />
 
+
+
+        {/* 02/12/2026 — ordem da Home: busca → os dois banners → categorias → as 3 caixas. */}
+        <View style={{ marginTop: 6 }}>
         {/* FUNDADORES (pequenos) + VITRINE DE DESTAQUES — abaixo dos quadradinhos giram, a cada 5 s,
             banners do Museu e dos Recomendados (mesmo tamanho dos de parceiros). */}
         {/* Etapa 3 — banner de Fundador que apareceu conta no painel do parceiro (registrarVitrine também grava visualizacao_banner). */}
         <CarrosselAnuncios anuncios={anunciosVitrine} onExibir={(id) => { if (id.startsWith('fund-') && !id.startsWith('fund-demo-')) registrarVitrine(id.slice(5), 'home:destaques', 'exibicao'); }} />
-
-        {/* ANÚNCIOS (acima das categorias) — carrossel que passa sozinho (Copa 2027, Embratur, Câmara LGBT).
+        </View>
+        <View style={{ marginTop: 4, marginBottom: 6 }}>
+        {/* 02/12/2026: desceu para logo abaixo das categorias. ANÚNCIOS — carrossel que passa sozinho (Copa 2027, Embratur, Câmara LGBT).
             Para trocar os anúncios (ex.: durante a Copa), mude só esta lista. */}
+        {/* 02/12/2026 — cartão baixo (compacto): o anúncio branco grande ficava desproporcional na Home escura. */}
         <CarrosselAnuncios
+          compacto
           onExibir={aoExibirBanner}
           anuncios={[...(anunciosApp ? anunciosApp.filter((a) => a.chave !== 'museu' && a.chave !== 'trip') : [
             {
@@ -1082,62 +1207,53 @@ export default function HomeScreen() {
               cor: COLORS.purple,
               onPress: () => Linking.openURL('https://camaralgbt.com.br/').catch(() => {}),
             },
-          ])]}
+          ] as Anuncio[])]}
         />
-
+        </View>
+        <View style={{ height: 14 }} />
         {/* CATEGORIAS — ícones redondos de sempre (cor própria por categoria,
             vinda de lib/categorias.ts), numa linha com rolagem lateral. Dicas
             Trip segue o mesmo formato das demais. Em breve = "avise-me" real
             (avisos_interesse, migration 035). */}
-        <View style={styles.secaoBloco}>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.categoriaScrollContent}
-            scrollEventThrottle={32}
-            onScroll={(e) => { const rolou = e.nativeEvent.contentOffset.x > 12; if (rolou !== catRolou) setCatRolou(rolou); }}
-          >
-            {ordemGrade.filter((slug) => estadosCat[slug] !== 'oculta').map((slug) => {
-              const cat = CATEGORIAS[slug];
-              const completo = t(`cat.${slug}`) === `cat.${slug}` ? cat.label : t(`cat.${slug}`);
-              const label = idioma === 'pt' && ROTULO_CURTO[slug] ? ROTULO_CURTO[slug] : completo;
-              return (
-                <TouchableOpacity
-                  key={slug}
-                  style={[styles.categoriaHorizontalItem, { width: larguraCat }]}
-                  onPress={() => (slug === 'turismo' ? router.push('/(tabs)/tourism') : handleCategoryPress(cat))}
-                  activeOpacity={0.7}
-                  accessibilityRole="button"
-                  accessibilityLabel={emBreveCat(cat) ? `${completo}, ${t('home.emBreve')}` : completo}
-                >
-                  {/* Destaques (Membros Fundadores): o próprio selo oficial no lugar da bolinha com estrela. */}
-                  {slug === 'destaques' ? (
-                    <SeloFundador tamanho={46} />
-                  ) : (
-                  <View style={[styles.categoriaCircle, emBreveCat(cat) && styles.categoriaDisabled]}>
-                    <Feather name={cat.icon as any} size={20} color={emBreveCat(cat) ? COLORS.purple : cat.color} />
-                    {emBreveCat(cat) && (
-                      <View style={styles.emBreveBadge}>
-                        <Text style={styles.emBreveTexto}>{t('home.emBreve')}</Text>
-                      </View>
-                    )}
-                  </View>
-                  )}
-                  <View style={styles.categoriaLabelBox}>
-                    <Text style={[styles.categoriaLabel, emBreveCat(cat) && { color: COLORS.textMuted }]} numberOfLines={label.includes(' ') ? 2 : 1} adjustsFontSizeToFit minimumFontScale={0.75} maxFontSizeMultiplier={1}>
-                      {label}
-                    </Text>
-                  </View>
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
-          {!catRolou && (
-            <View style={styles.categoriaMais} pointerEvents="none">
-              <Feather name="chevron-right" size={16} color="#FFFFFF" />
+        {/* 01/12/2026 — categorias: só as que já funcionam, em 2 linhas de 4 (ícone em quadrado arredondado com a cor da
+            categoria bem suave). As "em breve" saíram da grade: ficam numa linha discreta que abre a lista com "Avise-me".
+            Se um dia houver mais de 8 ativas, a 8ª vira "Mais" e, aberta, a grade ganha "Menos" no fim. */}
+        {(() => {
+          const visiveis = ordemGrade.filter((slug) => estadosCat[slug] !== 'oculta');
+          const ativas = visiveis.filter((slug) => !emBreveCat(CATEGORIAS[slug]));
+          const comMais = ativas.length > 8 && !catsAbertas;
+          const naGrade = comMais ? ativas.slice(0, 7) : ativas;
+          const rotulo = (slug: string) => {
+            const cat = CATEGORIAS[slug as keyof typeof CATEGORIAS];
+            const completo = t(`cat.${slug}`) === `cat.${slug}` ? cat.label : t(`cat.${slug}`);
+            return { completo, curto: idioma === 'pt' && ROTULO_CURTO[slug] ? ROTULO_CURTO[slug] : completo };
+          };
+          const Item = ({ chave, label, a11y, onPress, children }: { chave: string; label: string; a11y: string; onPress: () => void; children: React.ReactNode }) => (
+            <TouchableOpacity key={chave} style={[styles.catItem, { width: larguraGrade }]} onPress={onPress} activeOpacity={0.7} accessibilityRole="button" accessibilityLabel={a11y}>
+              {children}
+              <Text style={styles.catRotulo} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.85} maxFontSizeMultiplier={1.2}>{label}</Text>
+            </TouchableOpacity>
+          );
+          return (
+            <View style={[styles.secaoBloco, { marginTop: 22, marginBottom: 24 }]}>
+              <View style={styles.categoriaGrade} {...alvoCategorias}>
+                {naGrade.map((slug) => {
+                  const cat = CATEGORIAS[slug];
+                  const { completo, curto } = rotulo(slug);
+                  return Item({
+                    chave: slug, label: curto, a11y: completo,
+                    onPress: () => (slug === 'turismo' ? router.push('/(tabs)/tourism') : handleCategoryPress(cat)),
+                    children: slug === 'destaques'
+                      ? <SeloFundador tamanho={50} mini />
+                      : <BolinhaDegrade cor={cat.color} tamanho={50}><Feather name={cat.icon as any} size={22} color={corDoIcone(cat.color)} /></BolinhaDegrade>,
+                  });
+                })}
+                {comMais && Item({ chave: 'mais', label: 'Mais', a11y: 'Mais categorias', onPress: () => setCatsAbertas(true), children: <View style={[styles.catIcone, styles.catIconeNeutro]}><Feather name="grid" size={23} color={COLORS.textPrimary} /></View> })}
+                {catsAbertas && ativas.length > 8 && Item({ chave: 'menos', label: 'Menos', a11y: 'Mostrar menos categorias', onPress: () => setCatsAbertas(false), children: <View style={[styles.catIcone, styles.catIconeNeutro]}><Feather name="chevron-up" size={25} color={COLORS.textPrimary} /></View> })}
+              </View>
             </View>
-          )}
-        </View>
+          );
+        })()}
         {/* ACONTECIMENTO RÁPIDO — pílula "Hoje · 14h · ..." (abre /secao/hoje) */}
         {MOSTRAR_FAIXA_HOJE && itensHoje.length > 0 && <FaixaHoje itens={itensHoje} onAbrir={(rota) => router.push(rota as any)} />}
 
@@ -1191,25 +1307,110 @@ export default function HomeScreen() {
               accessibilityRole="button"
               accessibilityLabel={b.titulo}
             >
-              <View style={styles.secaoBox}>
-                <FundoCaixaDegrade id={`cx-${b.tipo}`} cores={b.degrade} meio={b.meio} ondas />
-                <Feather name={b.icone as any} size={22} color="#FFFFFF" />
+              <View style={[styles.secaoBox, { backgroundColor: `${(b.meio || b.degrade[1])}33`, borderColor: `${(b.meio || b.degrade[1])}66` }]}>
+                {/* 02/12/2026: cartão escuro com o ícone numa bolinha colorida (antes, degradê chapado que brigava com as categorias) */}
+                <View style={[styles.secaoBoxIcone, { backgroundColor: b.meio || b.degrade[1] }]}>
+                  <Feather name={b.icone as any} size={19} color="#FFFFFF" />
+                </View>
                 <Text style={styles.secaoBoxTitulo} numberOfLines={2}>{b.titulo}</Text>
               </View>
             </TouchableOpacity>
           ))}
         </View>
 
+        {/* 02/12/2026 — cidade pequena: todos os lugares dela numa lista simples (some em cidade grande ou sem lugares) */}
+        {locaisCidade.length > 0 && (
+          <View style={[styles.secaoBloco, { marginTop: 22 }]}>
+            <View style={styles.hojeCab}>
+              <Text style={styles.hojeTitulo}>{`Em ${local.cidade}`}</Text>
+              <Text style={styles.cidadeQtd}>{locaisCidade.length} {locaisCidade.length === 1 ? 'lugar' : 'lugares'}</Text>
+            </View>
+            <View style={styles.cidadeLista}>
+              {locaisCidade.map((l, i) => {
+                const foto = l.foto_capa_url || l.logo_url;
+                return (
+                  <TouchableOpacity key={l.id} style={[styles.cidadeItem, i < locaisCidade.length - 1 && styles.cidadeLinhaBorda]} onPress={() => router.push(`/business/${l.id}` as any)} accessibilityRole="button" accessibilityLabel={l.nome}>
+                    {foto ? <Image source={{ uri: foto }} style={styles.cidadeFoto} /> : (
+                      <View style={[styles.cidadeFoto, { alignItems: 'center', justifyContent: 'center', backgroundColor: '#2A2142' }]}><Feather name="map-pin" size={16} color="#FF4FA3" /></View>
+                    )}
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text style={styles.cidadeNome} numberOfLines={1}>{l.nome}</Text>
+                      <Text style={styles.cidadeSub} numberOfLines={1}>{[CATEGORIA_REAL_LABEL[l.categoria] || l.categoria, l.bairro].filter(Boolean).join(' · ')}</Text>
+                    </View>
+                    <Feather name="chevron-right" size={16} color="#8E86A3" />
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+        )}
+
+        {/* 02/12/2026 — "Hoje em <cidade>": as festas de hoje com o flyer, logo abaixo das caixas Hoje na cidade · Experiências · Em Alta (some se não houver). */}
+        {(agendaHoje.length > 0 || baresHoje.length > 0) && (
+          <View style={[styles.secaoBloco, { marginTop: 22 }]}>
+            <View style={styles.hojeCab}>
+              <Text style={styles.hojeTitulo}>{local.cidade ? `Hoje em ${local.cidade}` : 'Hoje na cidade'}</Text>
+              <TouchableOpacity onPress={() => router.push('/(tabs)/events')} accessibilityRole="button" hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+                <View style={styles.verTudo}>
+                  <Text style={styles.hojeVerTudo}>Ver tudo</Text>
+                  <Feather name="chevron-right" size={15} color="#FF4FA3" />
+                </View>
+              </TouchableOpacity>
+            </View>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, gap: 10 }}>
+              {agendaHoje.slice(0, 8).map((ev) => {
+                const d = new Date(ev.data_inicio);
+                const hora = `${d.getHours()}h${d.getMinutes() ? String(d.getMinutes()).padStart(2, '0') : ''}`;
+                const nomeCasa = ev.locais ? (ev.locais.nome || '') : '';
+                const casa = nomeCasa && normalizarCidade(nomeCasa) !== normalizarCidade(ev.titulo) ? nomeCasa : '';
+                return (
+                  <TouchableOpacity key={ev.id} style={styles.hojeCartao} onPress={() => router.push(`/evento/${ev.id}` as any)} activeOpacity={0.9} accessibilityRole="button" accessibilityLabel={`${ev.titulo}, hoje às ${hora}${casa ? `, ${casa}` : ''}`}>
+                    <View style={styles.hojeFlyer}>
+                      {ev.foto_capa_url ? <Image source={{ uri: ev.foto_capa_url }} style={{ width: '100%', height: '100%' }} resizeMode="cover" /> : <Feather name="music" size={26} color="rgba(255,255,255,0.5)" />}
+                    </View>
+                    <Text style={styles.hojeHora}>{`HOJE · ${hora}`}</Text>
+                    <Text style={styles.hojeNome} numberOfLines={2}>{tituloBonito(ev.titulo)}</Text>
+                    {!!casa && <Text style={styles.hojeCasa} numberOfLines={1}>{casa}</Text>}
+                  </TouchableOpacity>
+                );
+              })}
+              {/* 03/12/2026 — agenda dos bares de hoje completa a fileira quando há menos de 10 festas */}
+              {baresHoje.map((a) => {
+                const m = /^(\d{1,2}):(\d{2})/.exec((a.horario || '').trim());
+                const hora = m ? `${Number(m[1])}h${m[2] !== '00' ? m[2] : ''}` : '';
+                const semana = a.tipo === 'semana';
+                const nomeCasa = a.locais?.nome || '';
+                const titulo = semana || a.titulo === 'Programação do dia' ? nomeCasa || a.titulo : tituloBonito(a.titulo);
+                const casa = titulo === nomeCasa ? 'Agenda do bar' : nomeCasa;
+                const quando = semana ? 'ESTA SEMANA' : hora ? `HOJE · ${hora}` : 'HOJE';
+                return (
+                  <TouchableOpacity key={`bar-${a.id}`} style={styles.hojeCartao} onPress={() => router.push(`/business/${a.local_id}` as any)} activeOpacity={0.9} accessibilityRole="button" accessibilityLabel={`${titulo}, ${quando.toLowerCase()}, ${casa}`}>
+                    <View style={styles.hojeFlyer}>
+                      {a.foto_url ? <Image source={{ uri: a.foto_url }} style={{ width: '100%', height: '100%' }} resizeMode="cover" /> : <Feather name="calendar" size={26} color="rgba(255,255,255,0.5)" />}
+                    </View>
+                    <Text style={styles.hojeHora}>{quando}</Text>
+                    <Text style={styles.hojeNome} numberOfLines={2}>{titulo}</Text>
+                    {!!casa && <Text style={styles.hojeCasa} numberOfLines={1}>{casa}</Text>}
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          </View>
+        )}
         {/* AÇÕES DA SEMANA (só o admin libera): ações de marca no ar (some sozinha quando não há nenhuma) */}
         {/* Migração 130 — quem fez check-in recebe a enquete da casa */}
         {/* Migração 136 — Termômetro da noite e avaliação do selo Lugar seguro */}
-        <TouchableOpacity style={styles.termometroLinha} onPress={() => router.push('/termometro' as any)} activeOpacity={0.85} accessibilityRole="button">
-          <Feather name="thermometer" size={18} color="#F59E0B" />
-          <View style={{ flex: 1 }}>
-            <Text style={styles.termometroTit}>Termômetro da noite</Text>
-            <Text style={styles.termometroSub}>Onde está bombando agora, contado por quem está lá</Text>
+        {/* 02/12/2026 — Termômetro mais profissional: ícone em círculo, selo AO VIVO e a cidade. */}
+        <TouchableOpacity style={styles.termometroLinha} onPress={() => router.push('/termometro' as any)} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel="Termômetro da noite: onde está movimentado agora">
+          <View style={styles.termometroIcone}><Feather name="thermometer" size={20} color="#1A0B2E" /></View>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <View style={styles.termometroTopo}>
+              <Text style={styles.termometroTit}>Termômetro da noite</Text>
+              <View style={styles.aoVivo}><View style={styles.aoVivoPonto} /><Text style={styles.aoVivoTxt}>AO VIVO</Text></View>
+            </View>
+            <Text style={styles.termometroSub} numberOfLines={1}>{local.cidade ? `Onde está movimentado agora em ${local.cidade}` : 'Onde está movimentado agora'}</Text>
           </View>
-          <Feather name="chevron-right" size={18} color="#626274" />
+          <Feather name="chevron-right" size={20} color="#8E86A0" />
         </TouchableOpacity>
         <PresentesAniversario margem={16} />
         <AvaliacaoSegurancaPendente margem={16} />
@@ -1223,11 +1424,32 @@ export default function HomeScreen() {
           </View>
         )}
 
+        {/* 02/12/2026 (modelo iFood) — Últimas casas que a pessoa abriu, para voltar com 1 toque. */}
+        {/* 02/12/2026 (Andrea) — seção desligada na Home. Para voltar, troque MOSTRAR_ULTIMAS_CASAS para true. */}
+        {MOSTRAR_ULTIMAS_CASAS && ultimas.length > 0 && (
+          <View style={[styles.secaoBloco, { marginTop: 28 }]}>
+            <Text style={styles.ultimasTitulo}>Últimas casas</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, gap: 14 }}>
+              {ultimas.map((c) => {
+                const img = c.logo_url || c.foto_capa_url;
+                const ini = (c.nome || '').split(/\s+/).filter((w) => w.length > 2).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+                return (
+                  <TouchableOpacity key={c.id} style={styles.ultimaItem} onPress={() => router.push(`/business/${c.id}` as any)} activeOpacity={0.8} accessibilityRole="button" accessibilityLabel={`Abrir ${c.nome}`}>
+                    <View style={styles.ultimaLogo}>
+                      {img ? <Image source={{ uri: img }} style={{ width: '100%', height: '100%' }} resizeMode="cover" /> : <Text style={styles.ultimaIni}>{ini || '•'}</Text>}
+                    </View>
+                    <Text style={styles.ultimaNome} numberOfLines={2}>{c.nome}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          </View>
+        )}
         {/* RODAPÉ — canais oficiais */}
         <View style={styles.rodape}>
           {[
             { label: t('rodape.site'), icone: 'globe', onPress: () => Linking.openURL('https://www.dicaslgbt.com.br') },
-            { label: t('rodape.produtos'), icone: 'shopping-bag', onPress: () => router.push({ pathname: '/category/produtos' as any, params: { title: encodeURIComponent(t('rodape.produtos')) } }) },
+            // 02/12/2026: link "Produtos e serviços" saiu do rodapé da Home (a categoria segue acessível pelas categorias/busca)
             { label: 'Instagram', icone: 'instagram', onPress: () => Linking.openURL('https://www.instagram.com/dicaslgbtbrasil/') },
             { label: t('rodape.parceiro'), icone: 'briefcase', onPress: () => Linking.openURL('https://www.dicaslgbt.com.br/parceiro-fundador') },
           ].map((l) => (
@@ -1246,11 +1468,7 @@ export default function HomeScreen() {
         )}
         {/* MEMBROS FUNDADORES — só os logos passando devagar (sem título, nov/2026), no fim da Home, abaixo de "Seja um parceiro".
             Só aparece com 3 ou mais fundadores com imagem. */}
-        {fundadoresFaixa.length >= 3 && (
-          <View style={[styles.secaoBloco, { marginTop: 28, marginBottom: 0 }]}>
-            <FaixaPremium itens={fundadoresFaixa} onAbrir={(id) => router.push(`/business/${id}` as any)} />
-          </View>
-        )}
+        {/* 02/12/2026: a faixa de logos rodando dos fundadores saiu (os fundadores já aparecem nos banners e no selo). */}
         <Text style={styles.rodapeAssinatura}>Dicas LGBT+</Text>
       </ScrollView>
     </View>
@@ -1268,9 +1486,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     marginBottom: 14,
   },
-  termometroLinha: { flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 16, marginTop: 16, backgroundColor: '#161520', borderWidth: 1, borderColor: '#F59E0B44', borderRadius: 16, paddingHorizontal: 14, paddingVertical: 12 },
-  termometroTit: { color: '#FFFFFF', fontSize: 14.5, fontWeight: '800' },
-  termometroSub: { color: '#A0A0B2', fontSize: 12, marginTop: 2 },
+  termometroLinha: { flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 16, marginTop: 18, marginBottom: 8, backgroundColor: '#1C1530', borderRadius: 18, paddingHorizontal: 14, paddingVertical: 14 },
+  termometroIcone: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#F5C451', alignItems: 'center', justifyContent: 'center' },
+  termometroTopo: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  aoVivo: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(255,59,48,0.16)', borderRadius: 8, paddingHorizontal: 6, paddingVertical: 2 },
+  aoVivoPonto: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#FF453A' },
+  aoVivoTxt: { color: '#FF6961', fontSize: 10, fontWeight: '800', letterSpacing: 0.5 },
+  termometroTit: { color: '#FFFFFF', fontSize: 16, fontWeight: '800' },
+  termometroSub: { color: '#B8B0C8', fontSize: 13, marginTop: 3 },
   idiomaBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1299,8 +1522,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
     height: 36,
-    maxWidth: 130,
-    paddingHorizontal: 10,
+    maxWidth: 150,
+    paddingHorizontal: 12,
     borderRadius: 18,
     backgroundColor: COLORS.card,
     borderWidth: 1,
@@ -1364,10 +1587,12 @@ const styles = StyleSheet.create({
   rodapeLink: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 11 },
   rodapeTexto: { flex: 1, fontSize: 13, fontWeight: '600', color: COLORS.textPrimary },
   rodapeAssinatura: { fontSize: 11, color: COLORS.textMuted, textAlign: 'center', marginTop: 4 },
-  gradeSecoes: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 16, marginBottom: 18 },
-  secaoBoxTouch: { width: '31.5%' },
-  secaoBox: { height: 92, borderRadius: 14, overflow: 'hidden', backgroundColor: COLORS.card, alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 6, borderWidth: 1, borderColor: 'rgba(255,255,255,0.18)' },
-  secaoBoxTitulo: { fontSize: 12, fontWeight: '700', color: '#FFFFFF', textAlign: 'center', textShadowColor: 'rgba(0,0,0,0.28)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 2 },
+  gradeSecoes: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12, paddingHorizontal: 16, marginTop: 16, marginBottom: 26 },
+  secaoBoxTouch: { width: '30.5%' },
+  // 02/12/2026: fundo na cor da caixa, mais suave (tom 20% + borda 40%) — destaca sem brigar com as categorias
+  secaoBox: { height: 96, borderRadius: 18, overflow: 'hidden', backgroundColor: '#1C1530', borderWidth: 1, alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 6 },
+  secaoBoxIcone: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
+  secaoBoxTitulo: { fontSize: 12.5, fontWeight: '700', color: '#FFFFFF', textAlign: 'center' },
   recomendadosCard: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 16, overflow: 'hidden', backgroundColor: COLORS.card },
   recomendadosIcone: { width: 40, height: 40, borderRadius: 20, borderWidth: 1, borderColor: 'rgba(255,255,255,0.85)', backgroundColor: 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center' },
   recomendadosTitulo: { fontSize: 14, fontWeight: '800', color: '#FFFFFF' },
@@ -1412,7 +1637,8 @@ const styles = StyleSheet.create({
     gap: 12,
     marginHorizontal: 16,
     marginBottom: 4,
-    paddingHorizontal: 18,
+    paddingLeft: 18,
+    paddingRight: 5,
     height: 46,
     borderRadius: 23,
     backgroundColor: COLORS.border,
@@ -1566,6 +1792,54 @@ const styles = StyleSheet.create({
 
   categoriaScrollContent: { paddingHorizontal: 16, gap: 4 },
   categoriaHorizontalItem: { alignItems: 'center', width: 56 },
+  categoriaGrade: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 16, rowGap: 20 },
+  catItem: { alignItems: 'center', gap: 8 },
+  saudacao: { marginHorizontal: 16, marginBottom: 12 },
+  hojeCab: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginHorizontal: 16, marginBottom: 12, marginTop: 6 },
+  hojeTitulo: { ...TITULO_SECAO },
+  cidadeQtd: { color: '#8E86A3', fontSize: 13, fontWeight: '600' },
+  cidadeLista: { marginHorizontal: 16, backgroundColor: '#1C1530', borderRadius: 18, overflow: 'hidden' },
+  // 03/12: era um segundo "cidadeLinha" (nome repetido); linhas da lista "Em <cidade>"
+  cidadeItem: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 12 },
+  cidadeLinhaBorda: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(255,255,255,0.08)' },
+  cidadeFoto: { width: 44, height: 44, borderRadius: 12 },
+  cidadeNome: { color: '#FFF', fontSize: 15, fontWeight: '700' },
+  cidadeSub: { color: '#B8B0C8', fontSize: 12, marginTop: 2 },
+  hojeVerTudo: { color: '#FF4FA3', fontSize: 13.5, fontWeight: '600' },
+  verTudo: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingVertical: 4, paddingLeft: 10, paddingRight: 6, borderRadius: 999, backgroundColor: 'rgba(225,48,108,0.12)' },
+  hojeCartao: { width: 108 },
+  hojeFlyer: { width: 108, height: 135, borderRadius: 12, overflow: 'hidden', backgroundColor: '#3B1C6B', alignItems: 'center', justifyContent: 'center' },
+  hojeHora: { color: '#FF4FA3', fontSize: 10.5, fontWeight: '800', marginTop: 6 },
+  hojeNome: { color: '#FFFFFF', fontSize: 13, lineHeight: 16, fontWeight: '700', marginTop: 2 },
+  hojeCasa: { color: '#B8B0C8', fontSize: 11, marginTop: 2 },
+  saudacaoTxt: { fontSize: 14, color: '#B8B0C8' },
+  cidadeEscolhida: { backgroundColor: 'rgba(245,196,81,0.16)', borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, marginLeft: 2 },
+  cidadeEscolhidaTxt: { color: '#F5C451', fontSize: 10, fontWeight: '800', letterSpacing: 0.6 },
+  cidadeLinha: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2, alignSelf: 'flex-start', minHeight: 30 },
+  cidadeTxt: { fontSize: 18, fontWeight: '800', color: COLORS.textPrimary, maxWidth: 260 },
+  ultimasTitulo: { ...TITULO_SECAO, marginHorizontal: 16, marginBottom: 12 },
+  ultimaItem: { width: 72, alignItems: 'center', gap: 6 },
+  ultimaLogo: { width: 64, height: 64, borderRadius: 32, overflow: 'hidden', backgroundColor: '#2E2545', borderWidth: 1, borderColor: 'rgba(255,255,255,0.10)', alignItems: 'center', justifyContent: 'center' },
+  ultimaIni: { color: '#FFFFFF', fontSize: 18, fontWeight: '800' },
+  ultimaNome: { color: COLORS.textPrimary, fontSize: 12, fontWeight: '600', textAlign: 'center', lineHeight: 15 },
+  // 01/12/2026 — círculo cheio na cor da categoria (igual ao formato redondo do selo de Destaques), sem borda.
+  catIcone: { width: 50, height: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  catIconeNeutro: { backgroundColor: '#1C1B26' },
+  catRotulo: { fontSize: 12, lineHeight: 15, fontWeight: '600', color: COLORS.textPrimary, textAlign: 'center', paddingHorizontal: 2 }, // 03/12: 2 linhas ("Membros Fundadores")
+  emBreveLinha: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 16, marginTop: 14, minHeight: 40, paddingHorizontal: 14, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.05)' },
+  emBreveLinhaTxt: { flex: 1, fontSize: 13, color: '#B8B0C8', fontWeight: '500' },
+  folhaFundo: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'flex-end' },
+  folha: { backgroundColor: '#161520', borderTopLeftRadius: 22, borderTopRightRadius: 22, paddingHorizontal: 16, paddingTop: 8 },
+  folhaAlca: { alignSelf: 'center', width: 36, height: 5, borderRadius: 3, backgroundColor: '#3A3950', marginBottom: 10 },
+  folhaTopo: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  folhaTitulo: { fontSize: 20, fontWeight: '800', color: COLORS.textPrimary },
+  folhaFechar: { width: 44, height: 44, alignItems: 'flex-end', justifyContent: 'center' },
+  folhaSub: { fontSize: 13, color: '#B8B0C8', marginBottom: 8 },
+  folhaLinha: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, borderBottomWidth: 1, borderBottomColor: '#232230' },
+  folhaIcone: { width: 36, height: 36, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  folhaNome: { flex: 1, fontSize: 16, fontWeight: '600', color: COLORS.textPrimary },
+  aviseMe: { height: 34, paddingHorizontal: 14, borderRadius: 17, borderWidth: 1, borderColor: '#FF4FA3', justifyContent: 'center' },
+  aviseMeTxt: { fontSize: 13, fontWeight: '700', color: '#FF4FA3' },
   categoriaCircleDestaque: { borderColor: 'rgba(255,213,79,0.7)', backgroundColor: 'rgba(255,213,79,0.12)' },
   categoriaMais: { position: 'absolute', right: 4, top: 12, width: 24, height: 24, borderRadius: 12, backgroundColor: 'rgba(225,48,108,0.9)', alignItems: 'center', justifyContent: 'center' },
   categoriaCircle: {

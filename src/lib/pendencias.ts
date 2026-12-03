@@ -11,6 +11,8 @@ import { supabase } from './supabase';
 export type PedidoVip = {
   id: string; nome: string; acompanhantes: number; criado_em: string;
   festa: { id: string; titulo: string; data_inicio: string };
+  /** Visitas do cliente nesta casa (0 = primeira vez). Sem a migração 165, fica sem valor. */
+  visitas?: number;
 };
 export type CheckinPendente = { id: string; codigo: string; cliente: string; cupom: string | null; criado_em: string; distancia: number | null };
 export type ReservaPendente = { id: string; nome: string; area: string; data: string; horario: string; pessoas: number; ocasiao: string | null; observacao: string | null; telefone: string | null };
@@ -21,9 +23,18 @@ export type Pendencias = {
   reservas: ReservaPendente[];
   festaHoje: FestaHoje | null;
   emAnalise: { id: string; titulo: string; data_inicio: string }[];
+  /** Check-ins por código confirmados nesta noite (das 6h às 6h, Brasília). null = sem permissão de check-ins. */
+  validadosHoje: number | null;
   total: number;
 };
-const VAZIO: Pendencias = { vip: [], checkins: [], reservas: [], festaHoje: null, emAnalise: [], total: 0 };
+const VAZIO: Pendencias = { vip: [], checkins: [], reservas: [], festaHoje: null, emAnalise: [], validadosHoje: null, total: 0 };
+
+// Início da "noite" de agora: 6h de Brasília (mesma regra de noite_de, migração 145).
+function inicioDaNoite(agora: number): number {
+  const brasilia = agora - 3 * 36e5; // Brasília = UTC-3 (sem horário de verão)
+  const comecoNoiteBr = Math.floor((brasilia - 6 * 36e5) / 864e5) * 864e5 + 6 * 36e5;
+  return comecoNoiteBr + 3 * 36e5;
+}
 
 // Janela da porta — espelho de evento_na_janela_da_porta (migração 099): de 12h antes do início
 // até 12h depois do fim (sem fim, conta o início). Usada para "festa de hoje" aqui e no Início.
@@ -81,6 +92,14 @@ export async function carregarPendencias(local: LocalDoParceiro, pode: (p: Permi
             festa: { id: l.listas_vip.eventos.id, titulo: l.listas_vip.eventos.titulo, data_inicio: l.listas_vip.eventos.data_inicio },
           }))
           .sort((a, b) => a.festa.data_inicio.localeCompare(b.festa.data_inicio) || a.criado_em.localeCompare(b.criado_em));
+        // Migração 165: "Primeira vez" / "N visitas" em cada pedido. Sem a migração, os pedidos aparecem sem isso.
+        if (out.vip.length) {
+          const { data: vis, error: eVis } = await supabase.rpc('visitas_dos_pedidos_vip', { p_local: local.local_id, p_pedidos: out.vip.map((v) => v.id) });
+          if (!eVis) {
+            const mapa = new Map(((vis as { pedido_id: string; visitas: number }[]) || []).map((v) => [v.pedido_id, v.visitas]));
+            out.vip = out.vip.map((v) => (mapa.has(v.id) ? { ...v, visitas: mapa.get(v.id) } : v));
+          }
+        }
       }
     })());
   }
@@ -89,9 +108,12 @@ export async function carregarPendencias(local: LocalDoParceiro, pode: (p: Permi
     tarefas.push((async () => {
       const { data, error } = await supabase.rpc('checkins_do_local', { p_local_id: local.local_id, p_dias: 2 });
       if (error) return;
-      out.checkins = ((data as {
+      const lista = (data as {
         checkin_id: string; codigo_checkin: string; cliente: string; cupom: string | null; criado_em: string; situacao: string; distancia: number | null;
-      }[]) || [])
+      }[]) || [];
+      const desde = inicioDaNoite(agora);
+      out.validadosHoje = lista.filter((c) => c.situacao === 'confirmado' && new Date(c.criado_em).getTime() >= desde).length;
+      out.checkins = lista
         .filter((c) => c.situacao === 'pendente')
         .map((c) => ({ id: c.checkin_id, codigo: c.codigo_checkin, cliente: c.cliente, cupom: c.cupom, criado_em: c.criado_em, distancia: c.distancia }));
     })());

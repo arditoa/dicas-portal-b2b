@@ -57,7 +57,7 @@ const a = StyleSheet.create({
   voltarTxt: { color: CP.dim, fontSize: 12, fontWeight: '700' },
   resumo: { flexDirection: 'row', alignItems: 'center', gap: ESP.m, marginTop: ESP.m, backgroundColor: CP.card, borderColor: CP.borda, borderWidth: 1, borderRadius: RAIO.m, padding: ESP.m },
   pct: { color: CP.verde, fontSize: 28, fontWeight: '900' },
-  barra: { height: 8, borderRadius: 4, backgroundColor: '#232230', overflow: 'hidden', marginTop: 6 },
+  barra: { height: 8, borderRadius: 4, backgroundColor: '#E5E5EA', overflow: 'hidden', marginTop: 6 },
   barraOn: { height: 8, backgroundColor: CP.verde },
   lista: { backgroundColor: CP.card, borderColor: CP.borda, borderWidth: 1, borderRadius: RAIO.m, overflow: 'hidden', marginTop: ESP.s },
   linha: { flexDirection: 'row', alignItems: 'center', gap: ESP.m, paddingHorizontal: ESP.m, paddingVertical: 12, minHeight: 60 },

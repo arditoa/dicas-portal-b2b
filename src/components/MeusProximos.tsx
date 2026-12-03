@@ -187,8 +187,8 @@ export default function MeusProximos({ userId }: { userId: string | null }) {
 
 const s = StyleSheet.create({
   bloco: { marginBottom: 18 },
-  secao: { ...TITULO_SECAO, marginTop: 8, marginBottom: 8, marginLeft: 6 },
-  card: { backgroundColor: '#161520', borderColor: '#232230', borderWidth: 1, borderRadius: 16, overflow: 'hidden' },
+  secao: { ...TITULO_SECAO, marginTop: 28, marginBottom: 10, marginLeft: 4 },
+  card: { backgroundColor: '#1C1530', borderRadius: 18, overflow: 'hidden' },
   linha: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, paddingVertical: 11 },
   borda: { borderBottomWidth: 1, borderBottomColor: '#232230' },
   data: { width: 42, height: 46, borderRadius: 10, backgroundColor: '#232230', alignItems: 'center', justifyContent: 'center' },
@@ -201,8 +201,8 @@ const s = StyleSheet.create({
   qrBtnTxt: { color: '#FFF', fontSize: 12, fontWeight: '800' },
   verTodos: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingVertical: 10, borderTopWidth: 1, borderTopColor: '#232230' },
   verTodosTxt: { fontSize: 12, fontWeight: '700', color: '#A0A0B2' },
-  vazio: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#161520', borderColor: '#232230', borderWidth: 1, borderRadius: 16, padding: 14 },
-  vazioTxt: { flex: 1, color: '#A0A0B2', fontSize: 12, lineHeight: 17 },
+  vazio: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#1C1530', borderRadius: 18, padding: 14 },
+  vazioTxt: { flex: 1, color: '#B8B0C8', fontSize: 13, lineHeight: 18 },
   veu: { flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', alignItems: 'center', justifyContent: 'center', padding: 20 },
   folha: { width: '100%', maxWidth: 380, backgroundColor: '#14131C', borderColor: '#232230', borderWidth: 1, borderRadius: 20, padding: 20, alignItems: 'center' },
   folhaTipo: { color: '#4CAF7D', fontSize: 11, fontWeight: '800', letterSpacing: 1.2 },

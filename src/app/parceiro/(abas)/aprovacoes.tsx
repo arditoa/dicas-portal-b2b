@@ -1,22 +1,50 @@
 // Rodada 145 — aba Aprovações: a ÚNICA tela de operação do parceiro, para não confundir.
 // Tudo o que o cliente mostra ou pede passa por aqui: QR da Lista VIP, código de check-in/cupom,
 // porta da festa de hoje, pedidos de Lista VIP e check-ins a confirmar. Pensada para a noite corrida do bar.
-import { Feather } from '@expo/vector-icons';
+// 01/12/2026 — redesenho estilo Apple (desenho "Aprovações" do Modo parceiro): mesmas ações, layout novo.
+//   Ordem: título · Ler QR · Código · Lista VIP esperando · Reservas · Check-ins a confirmar · Entraram hoje · Em análise.
+//   Versão anterior: _to_delete/antes-dez-2026/src__app__parceiro__(abas)__aprovacoes.tsx
+import { Feather, Ionicons } from '@expo/vector-icons';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Linking, StyleSheet, Text, TextInput, TouchableOpacity, Vibration, View } from 'react-native';
-import FundoCaixaDegrade from '../../../components/FundoCaixaDegrade';
-import { CP, TelaParceiro, TituloSecao } from '../../../components/parceiro/TelaParceiro';
+import { ActivityIndicator, Alert, Linking, Pressable, StyleSheet, Text, TextInput, Vibration, View } from 'react-native';
+import { BotaoPrincipal } from '../../../components/parceiro/BotaoPrincipal';
+import { LinhaLista } from '../../../components/parceiro/LinhaLista';
+import { ListaGrupo } from '../../../components/parceiro/ListaGrupo';
+import { TelaTema } from '../../../components/parceiro/TelaTema';
+import { CoresParceiro, MEDIDA, TIPO, useTemaParceiro } from '../../../components/parceiro/tema';
+import { TituloGrande } from '../../../components/parceiro/TituloGrande';
 import { useModoParceiro } from '../../../lib/modoParceiro';
 import { PedidoVip, ReservaPendente, responderPedido, responderReserva, usePendencias } from '../../../lib/pendencias';
 import { supabase } from '../../../lib/supabase';
 
 const hora = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+// "23h" / "23h30"
+const horaCurta = (iso: string) => {
+  const d = new Date(iso);
+  const m = d.getMinutes();
+  return `${d.getHours()}h${m ? String(m).padStart(2, '0') : ''}`;
+};
 const dia = (iso: string) => new Date(iso).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' }).replace('.', '');
+const iniciais = (nome: string) => {
+  const partes = nome.trim().split(/\s+/).filter(Boolean);
+  const ini = partes.length > 1 ? partes[0][0] + partes[partes.length - 1][0] : (partes[0] || '?').slice(0, 2);
+  return ini.toUpperCase();
+};
+const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
+// Linha de apoio do pedido: "+1 acompanhante · 4 visitas" / "Primeira vez". Sem a migração 165, só acompanhante.
+const apoioDoPedido = (p: PedidoVip) => {
+  const partes: string[] = [];
+  if (p.acompanhantes > 0) partes.push(`+${plural(p.acompanhantes, 'acompanhante', 'acompanhantes')}`);
+  if (p.visitas === 0) partes.push('Primeira vez');
+  else if (p.visitas != null) partes.push(plural(p.visitas, 'visita', 'visitas'));
+  return partes.length ? partes.join(' · ') : `Pediu ${dia(p.criado_em)} · ${hora(p.criado_em)}`;
+};
 
 export default function Aprovacoes() {
   const router = useRouter();
+  const c = useTemaParceiro();
   const { localAtivo, pode } = useModoParceiro();
   const P = usePendencias(localAtivo, pode, 30000);
   const [ocupado, setOcupado] = useState<string | null>(null);
@@ -31,27 +59,49 @@ export default function Aprovacoes() {
 
   if (!localAtivo) return null;
 
-  // ---------- validar: QR da Lista VIP ou código (pedido da festa de hoje ou check-in/cupom) ----------
+  const podeLista = pode('porta') || pode('lista_vip');
+
+  // ---------- validar: QR da Lista VIP, código (pedido da festa de hoje ou check-in/cupom) ou nome ----------
   const abrirPedido = (id: string) => router.push({ pathname: '/parceiro/porta', params: { pedido: id } });
+  // Nome: abre a lista da festa de hoje já filtrada (a busca é a da tela da porta).
+  const podeBuscarNome = podeLista && !!P.festaHoje;
+  const buscarNome = (nome: string) => {
+    setCodigo(''); setCamera(false);
+    router.push({ pathname: '/parceiro/porta', params: { busca: nome } });
+  };
   const validar = async (bruto: string) => {
     const txt = (bruto || '').trim();
+    if (!txt) return;
     const qr = /^dicasvip:([0-9a-f-]{36})$/i.exec(txt);
     if (qr) { Vibration.vibrate(60); setCamera(false); return abrirPedido(qr[1].toLowerCase()); }
-    const c = txt.replace(/[^0-9a-z]/gi, '').toUpperCase().slice(0, 6);
-    if (c.length < 6) return Alert.alert('Código', 'O código tem 6 letras e números.');
+    const c6 = txt.replace(/[^0-9a-z]/gi, '').toUpperCase();
+    const soLetras = /^[A-Za-zÀ-ÖØ-öø-ÿ\s.'-]+$/.test(txt);
+    // Não tem cara de código (6 letras e números)? Se for nome, procura na lista da festa de hoje.
+    if (c6.length !== 6 || /\s/.test(txt)) {
+      if (soLetras && txt.length >= 2) {
+        if (podeBuscarNome) return buscarNome(txt);
+        return Alert.alert('Sem festa hoje', 'A busca por nome é na Lista VIP da festa de hoje. Para check-in e cupom, digite o código de 6 letras e números.');
+      }
+      return Alert.alert('Código', 'O código tem 6 letras e números.');
+    }
     setValidando(true);
     try {
       // 1) pedido de Lista VIP da festa de hoje (código = 6 primeiros caracteres do pedido)
       if (P.festaHoje) {
         const { data } = await supabase.from('listas_vip_solicitacoes').select('id, listas_vip!inner(evento_id)').eq('listas_vip.evento_id', P.festaHoje.id);
-        const achado = ((data as { id: string }[]) || []).find((x) => x.id.replace(/-/g, '').slice(0, 6).toUpperCase() === c);
+        const achado = ((data as { id: string }[]) || []).find((x) => x.id.replace(/-/g, '').slice(0, 6).toUpperCase() === c6);
         if (achado) { setCodigo(''); setCamera(false); Vibration.vibrate(60); return abrirPedido(achado.id); }
       }
       // 2) check-in (com ou sem cupom)
-      if (!pode('checkins')) return Alert.alert('Código não encontrado', 'Não achei este código na Lista VIP de hoje.');
-      const { data, error } = await supabase.rpc('validar_checkin', { p_codigo: c });
+      if (!pode('checkins')) {
+        if (soLetras && podeBuscarNome) return buscarNome(txt);
+        return Alert.alert('Código não encontrado', 'Não achei este código na Lista VIP de hoje.');
+      }
+      const { data, error } = await supabase.rpc('validar_checkin', { p_codigo: c6 });
       if (error) {
         const m = error.message || '';
+        // "THIAGO" tem 6 letras: se não for código, tenta como nome.
+        if (/não encontrado/i.test(m) && soLetras && podeBuscarNome) return buscarNome(txt);
         return Alert.alert('Não foi possível validar',
           /não encontrado/i.test(m) ? 'Código não encontrado. Confira as letras e números.'
           : /já foi usado/i.test(m) ? 'Este código já foi usado.'
@@ -105,9 +155,9 @@ export default function Aprovacoes() {
       },
     ]);
 
-  const confirmarCheckin = async (codigo: string, id: string) => {
+  const confirmarCheckin = async (codigoCheckin: string, id: string) => {
     setOcupado(id);
-    const { error } = await supabase.rpc('validar_checkin', { p_codigo: codigo });
+    const { error } = await supabase.rpc('validar_checkin', { p_codigo: codigoCheckin });
     setOcupado(null);
     if (error) return Alert.alert('Não foi possível', error.message.includes('expirado') ? 'Este código já expirou.' : error.message);
     Vibration.vibrate(30);
@@ -119,12 +169,12 @@ export default function Aprovacoes() {
       { text: 'Cancelar check-in', style: 'destructive', onPress: async () => { setOcupado(id); await supabase.rpc('cancelar_checkin_local', { p_checkin_id: id }); setOcupado(null); void P.recarregar(); } },
     ]);
 
-  // pedidos agrupados por festa
+  // pedidos agrupados por festa (a de hoje primeiro: a lista já vem por data)
   const porFesta = P.vip.reduce<Record<string, { titulo: string; data: string; itens: PedidoVip[] }>>((acc, p) => {
     (acc[p.festa.id] ||= { titulo: p.festa.titulo, data: p.festa.data_inicio, itens: [] }).itens.push(p);
     return acc;
   }, {});
-  const tudoEmDia = !P.festaHoje && !P.vip.length && !P.checkins.length && !P.reservas.length;
+  const tudoEmDia = !P.vip.length && !P.checkins.length && !P.reservas.length;
   const OCASIAO: Record<string, string> = { date: 'date', aniversario: 'aniversário', amigos: 'amigos', trabalho: 'trabalho', outro: 'outro' };
   const diaReserva = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' }).replace('.', '');
   const tratarReserva = async (rv: ReservaPendente, status: 'confirmada' | 'recusada') => {
@@ -146,232 +196,254 @@ export default function Aprovacoes() {
     );
 
   const atualizar = async () => { setAtualizando(true); await P.recarregar(); setAtualizando(false); };
+  const temValidar = pode('porta') || pode('lista_vip') || pode('checkins');
+  const temEntraram = P.validadosHoje != null || (!!P.festaHoje && podeLista);
 
   return (
-    <TelaParceiro titulo="Aprovações" subtitulo="QR, código, Lista VIP, check-in e cupom: tudo o que precisa de resposta, num lugar só." atualizando={atualizando} aoAtualizar={atualizar}>
-      {/* Validar: um lugar só para QR da Lista VIP e código de check-in/cupom */}
-      {(pode('porta') || pode('lista_vip') || pode('checkins')) && (
-        <View style={e.validar}>
+    <TelaTema atualizando={atualizando} aoAtualizar={atualizar}>
+      <TituloGrande titulo="Aprovações" complemento="hoje" />
+
+      {/* Validar: um lugar só para QR da Lista VIP, código de check-in/cupom e nome */}
+      {temValidar && (
+        <View style={{ marginTop: 8 }}>
           {camera ? (
-            <View style={e.cameraCaixa}>
+            <View style={st.cameraCaixa}>
               <CameraView style={StyleSheet.absoluteFill} facing="back" barcodeScannerSettings={{ barcodeTypes: ['qr'] }} onBarcodeScanned={aoLerQR} />
-              <View style={e.mira} pointerEvents="none" />
-              <TouchableOpacity style={e.fecharCamera} onPress={() => setCamera(false)} accessibilityLabel="Fechar câmera"><Feather name="x" size={20} color="#FFF" /></TouchableOpacity>
-              <Text style={e.cameraDica}>Aponte para o QR no celular do cliente</Text>
+              <View style={st.mira} pointerEvents="none" />
+              <Pressable style={st.fecharCamera} onPress={() => setCamera(false)} accessibilityRole="button" accessibilityLabel="Fechar câmera">
+                <Feather name="x" size={20} color="#FFF" />
+              </Pressable>
+              <Text style={st.cameraDica}>Aponte para o QR no celular do cliente</Text>
             </View>
           ) : (
-            <TouchableOpacity style={e.botaoQR} onPress={abrirCamera} activeOpacity={0.88} accessibilityRole="button">
-              <Feather name="maximize" size={24} color="#FFF" />
-              <View><Text style={e.botaoQRTxt}>Ler QR do cliente</Text><Text style={e.botaoQRSub}>Lista VIP na porta</Text></View>
-            </TouchableOpacity>
+            <BotaoPrincipal titulo="Ler QR do cliente" icone="maximize" onPress={() => void abrirCamera()} />
           )}
-          <View style={e.codigoLinha}>
+          <View style={[st.codigoBloco, { backgroundColor: c.bloco }]}>
+            <Text style={[TIPO.texto, { color: c.secundario }]}>Código</Text>
             <TextInput
-              style={[e.codigoInput, !codigo && e.codigoInputVazio]} value={codigo} onChangeText={setCodigo} placeholder="Ou digite o código (6)"
-              placeholderTextColor={CP.fraco} autoCapitalize="characters" autoCorrect={false} maxLength={8}
-              onSubmitEditing={() => validar(codigo)} returnKeyType="done"
+              style={[TIPO.texto, st.codigoInput, { color: c.texto }]}
+              value={codigo}
+              onChangeText={setCodigo}
+              placeholder={podeLista ? 'Digite o código ou o nome' : 'Digite o código'}
+              placeholderTextColor={c.secundario}
+              autoCapitalize="words"
+              autoCorrect={false}
+              maxLength={40}
+              returnKeyType="search"
+              onSubmitEditing={() => void validar(codigo)}
+              accessibilityLabel="Código do cliente ou nome"
+              keyboardAppearance={c.escuro ? 'dark' : 'light'}
             />
-            <TouchableOpacity style={e.codigoBotao} onPress={() => validar(codigo)} disabled={validando}>
-              {validando ? <ActivityIndicator color="#FFF" /> : <Text style={e.codigoBotaoTxt}>Validar</Text>}
-            </TouchableOpacity>
+            {validando ? (
+              <ActivityIndicator color={c.rosa} style={st.codigoAcao} />
+            ) : !!codigo.trim() && (
+              <Pressable onPress={() => void validar(codigo)} style={st.codigoAcao} accessibilityRole="button" accessibilityLabel="Validar">
+                {({ pressed }) => <Text style={[TIPO.textoForte, { color: c.rosa, opacity: pressed ? 0.5 : 1 }]}>Validar</Text>}
+              </Pressable>
+            )}
           </View>
-          <Text style={e.validarDica}>Serve para Lista VIP, check-in e cupom: o app descobre sozinho o que é.</Text>
         </View>
       )}
 
-      {/* Resumo em 3 quadradinhos */}
-      <View style={e.resumo}>
-        <Resumo n={P.vip.length} rotulo="Lista VIP" icone="users" cor="#9B3CFF" />
-        <Resumo n={P.checkins.length} rotulo="Check-ins" icone="check-circle" cor="#4CAF7D" />
-        <Resumo n={P.festaHoje ? P.festaHoje.faltam : 0} rotulo="Faltam entrar" icone="log-in" cor="#E1306C" />
-      </View>
+      {P.carregando && tudoEmDia && !P.emAnalise.length ? <ActivityIndicator color={c.rosa} style={{ marginTop: 24 }} /> : null}
 
-      {P.carregando && tudoEmDia && !P.emAnalise.length ? <ActivityIndicator color={CP.rosa} style={{ marginTop: 24 }} /> : null}
-
-      {/* Porta da festa de hoje */}
-      {P.festaHoje && (pode('porta') || pode('lista_vip')) && (
-        <TouchableOpacity style={e.porta} onPress={() => router.push('/parceiro/porta')} activeOpacity={0.88} accessibilityRole="button">
-          <FundoCaixaDegrade id="aprov-porta" cores={['#C2185B', '#6A1B9A']} />
-          <View style={{ flex: 1 }}>
-            <Text style={e.portaRotulo}>Hoje tem festa · {hora(P.festaHoje.data_inicio)}</Text>
-            <Text style={e.portaTitulo} numberOfLines={1}>{P.festaHoje.titulo}</Text>
-            <Text style={e.portaSub}>{P.festaHoje.entraram} entraram · {P.festaHoje.faltam} faltam</Text>
-          </View>
-          <View style={e.portaBotao}><Feather name="list" size={20} color="#1A0F1F" /><Text style={e.portaBotaoTxt}>Lista da festa</Text></View>
-        </TouchableOpacity>
-      )}
-
-      {/* Lista VIP esperando */}
-      {Object.entries(porFesta).map(([fid, f]) => (
-        <View key={fid}>
-          <TituloSecao
-            texto={`Lista VIP · ${f.titulo}`}
-            direita={pode('lista_vip') && f.itens.length > 1 ? (
-              <TouchableOpacity onPress={() => aprovarTodos(fid, f.titulo, f.itens)} disabled={ocupado === fid}>
-                <Text style={e.todos}>{ocupado === fid ? 'Aprovando…' : `Aprovar todos (${f.itens.length})`}</Text>
-              </TouchableOpacity>
-            ) : <Text style={e.data}>{dia(f.data)}</Text>}
-          />
-          <View style={e.cartao}>
+      {/* Lista VIP esperando: um grupo por festa */}
+      {Object.entries(porFesta).map(([fid, f]) => {
+        const ehHoje = P.festaHoje?.id === fid;
+        const todos = pode('lista_vip') && f.itens.length > 1;
+        return (
+          <ListaGrupo
+            key={fid}
+            titulo={ehHoje ? 'Lista VIP · esperando' : `Lista VIP · ${dia(f.data)}`}
+            direita={<Text style={[TIPO.legenda, { color: c.rosa, fontWeight: '600' }]}>{f.itens.length}</Text>}
+            explicacao={`${ehHoje ? 'Festa de hoje' : `Festa de ${dia(f.data)}`}: ${f.titulo}, ${horaCurta(f.data)}. Quem for aprovado recebe o QR no app.`}
+          >
             {f.itens.map((p, i) => (
-              <View key={p.id} style={[e.linha, i > 0 && e.borda]}>
-                <View style={{ flex: 1 }}>
-                  <Text style={e.nome} numberOfLines={1}>{p.nome}{p.acompanhantes ? `  +${p.acompanhantes}` : ''}</Text>
-                  <Text style={e.sub}>pediu {dia(p.criado_em)} · {hora(p.criado_em)}</Text>
-                </View>
-                {ocupado === p.id ? <ActivityIndicator color={CP.rosa} /> : (
-                  <>
-                    <TouchableOpacity style={[e.redondo, e.nao]} onPress={() => responder(p, 'rejeitada')} accessibilityLabel={`Recusar ${p.nome}`}>
-                      <Feather name="x" size={20} color="#FF7A7A" />
-                    </TouchableOpacity>
-                    <TouchableOpacity style={[e.redondo, e.sim]} onPress={() => responder(p, 'aprovada')} accessibilityLabel={`Aprovar ${p.nome}`}>
-                      <Feather name="check" size={20} color="#FFFFFF" />
-                    </TouchableOpacity>
-                  </>
-                )}
-              </View>
+              <LinhaPedido
+                key={p.id}
+                c={c}
+                nome={p.nome}
+                apoio={apoioDoPedido(p)}
+                ultimo={!todos && i === f.itens.length - 1}
+                ocupado={ocupado === p.id}
+                aoRecusar={() => void responder(p, 'rejeitada')}
+                aoAprovar={() => void responder(p, 'aprovada')}
+                rotuloRecusar={`Recusar ${p.nome}`}
+                rotuloAprovar={`Aprovar ${p.nome}`}
+              />
             ))}
-          </View>
-        </View>
-      ))}
+            {todos ? (
+              <Pressable
+                onPress={() => aprovarTodos(fid, f.titulo, f.itens)}
+                disabled={ocupado === fid}
+                accessibilityRole="button"
+                accessibilityLabel={`Aprovar todos os ${f.itens.length} pedidos`}
+                style={({ pressed }) => [st.linhaAcao, pressed && { backgroundColor: c.tocando }]}
+              >
+                <Text style={[TIPO.texto, { color: c.rosa }]}>{ocupado === fid ? 'Aprovando…' : `Aprovar todos (${f.itens.length})`}</Text>
+              </Pressable>
+            ) : null}
+          </ListaGrupo>
+        );
+      })}
 
       {/* Reservas esperando confirmação (Rodada 146) */}
       {P.reservas.length > 0 && (
-        <>
-          <TituloSecao texto="Reservas a confirmar" />
-          <View style={e.cartao}>
-            {P.reservas.map((rv, i) => (
-              <View key={rv.id} style={[e.linha, i > 0 && e.borda]}>
-                <TouchableOpacity style={{ flex: 1 }} onPress={() => abrirDetalheReserva(rv)} accessibilityRole="button">
-                  <Text style={e.nome} numberOfLines={1}>{rv.nome}  · {rv.pessoas}p</Text>
-                  <Text style={e.sub} numberOfLines={1}>
-                    {rv.area} · {diaReserva(rv.data)} às {rv.horario}{rv.ocasiao ? ` · ${OCASIAO[rv.ocasiao] || rv.ocasiao}` : ''}{rv.observacao ? ' · 💬' : ''}
-                  </Text>
-                </TouchableOpacity>
-                {ocupado === rv.id ? <ActivityIndicator color={CP.rosa} /> : (
-                  <>
-                    <TouchableOpacity style={[e.redondo, e.nao]} onPress={() => tratarReserva(rv, 'recusada')} accessibilityLabel={`Recusar reserva de ${rv.nome}`}>
-                      <Feather name="x" size={20} color="#FF7A7A" />
-                    </TouchableOpacity>
-                    <TouchableOpacity style={[e.redondo, e.sim]} onPress={() => tratarReserva(rv, 'confirmada')} accessibilityLabel={`Confirmar reserva de ${rv.nome}`}>
-                      <Feather name="check" size={20} color="#FFFFFF" />
-                    </TouchableOpacity>
-                  </>
-                )}
-              </View>
-            ))}
-          </View>
-        </>
+        <ListaGrupo
+          titulo="Reservas a confirmar"
+          direita={<Text style={[TIPO.legenda, { color: c.rosa, fontWeight: '600' }]}>{P.reservas.length}</Text>}
+          explicacao="Toque no nome para ver os detalhes."
+        >
+          {P.reservas.map((rv, i) => (
+            <LinhaPedido
+              key={rv.id}
+              c={c}
+              nome={`${rv.nome} · ${rv.pessoas}p`}
+              apoio={`${rv.area} · ${diaReserva(rv.data)} às ${rv.horario}${rv.ocasiao ? ` · ${OCASIAO[rv.ocasiao] || rv.ocasiao}` : ''}${rv.observacao ? ' · com recado' : ''}`}
+              ultimo={i === P.reservas.length - 1}
+              ocupado={ocupado === rv.id}
+              aoAbrir={() => abrirDetalheReserva(rv)}
+              aoRecusar={() => void tratarReserva(rv, 'recusada')}
+              aoAprovar={() => void tratarReserva(rv, 'confirmada')}
+              rotuloRecusar={`Recusar reserva de ${rv.nome}`}
+              rotuloAprovar={`Confirmar reserva de ${rv.nome}`}
+            />
+          ))}
+        </ListaGrupo>
       )}
 
       {/* Check-ins a confirmar */}
       {P.checkins.length > 0 && (
-        <>
-          <TituloSecao texto="Check-ins a confirmar" direita={<Text style={e.data}>confirmam sozinhos às 6h</Text>} />
-          <View style={e.cartao}>
-            {P.checkins.map((c, i) => (
-              <View key={c.id} style={[e.linha, i > 0 && e.borda]}>
-                <View style={{ flex: 1 }}>
-                  <Text style={e.nome} numberOfLines={1}>{c.cliente}</Text>
-                  <Text style={e.sub}>{hora(c.criado_em)} · código {c.codigo}{c.cupom ? ` · cupom ${c.cupom}` : ''}{c.distancia != null ? ` · a ${c.distancia} m` : ''}</Text>
-                </View>
-                {ocupado === c.id ? <ActivityIndicator color={CP.rosa} /> : (
-                  <>
-                    <TouchableOpacity style={[e.redondo, e.nao]} onPress={() => cancelarCheckin(c.id)} accessibilityLabel="Cancelar check-in">
-                      <Feather name="x" size={20} color="#FF7A7A" />
-                    </TouchableOpacity>
-                    <TouchableOpacity style={[e.redondo, e.sim]} onPress={() => confirmarCheckin(c.codigo, c.id)} accessibilityLabel="Confirmar check-in">
-                      <Feather name="check" size={20} color="#FFFFFF" />
-                    </TouchableOpacity>
-                  </>
-                )}
-              </View>
-            ))}
-          </View>
-        </>
+        <ListaGrupo
+          titulo="Check-ins a confirmar"
+          direita={<Text style={[TIPO.legenda, { color: c.rosa, fontWeight: '600' }]}>{P.checkins.length}</Text>}
+          explicacao="Confirmam sozinhos às 6h."
+        >
+          {P.checkins.map((ck, i) => (
+            <LinhaPedido
+              key={ck.id}
+              c={c}
+              nome={ck.cliente}
+              apoio={`${hora(ck.criado_em)} · código ${ck.codigo}${ck.cupom ? ` · cupom ${ck.cupom}` : ''}${ck.distancia != null ? ` · a ${ck.distancia} m` : ''}`}
+              ultimo={i === P.checkins.length - 1}
+              ocupado={ocupado === ck.id}
+              aoRecusar={() => cancelarCheckin(ck.id)}
+              aoAprovar={() => void confirmarCheckin(ck.codigo, ck.id)}
+              rotuloRecusar={`Cancelar check-in de ${ck.cliente}`}
+              rotuloAprovar={`Confirmar check-in de ${ck.cliente}`}
+            />
+          ))}
+        </ListaGrupo>
       )}
 
       {/* Tudo em dia */}
       {tudoEmDia && !P.carregando && (
-        <View style={e.emDia}>
-          <View style={e.emDiaIcone}><Feather name="check" size={28} color="#4CAF7D" /></View>
-          <Text style={e.emDiaTitulo}>Tudo em dia</Text>
-          <Text style={e.emDiaSub}>Nenhum pedido de Lista VIP, reserva ou check-in esperando você. Esta tela se atualiza sozinha.</Text>
+        <View style={st.emDia} accessible accessibilityLabel="Tudo em dia por aqui. Nada esperando resposta.">
+          <Ionicons name="checkmark-circle" size={52} color={c.verde} />
+          <Text style={[TIPO.textoForte, { color: c.texto, marginTop: 8 }]}>Tudo em dia por aqui</Text>
+          <Text style={[TIPO.detalhe, st.emDiaSub, { color: c.secundario }]}>Nada esperando resposta. A tela se atualiza sozinha.</Text>
         </View>
+      )}
+
+      {/* Entraram hoje */}
+      {temEntraram && (
+        <ListaGrupo titulo="Entraram hoje">
+          {P.validadosHoje != null ? <LinhaLista nome="Check-ins validados" valor={P.validadosHoje} /> : null}
+          {P.festaHoje && podeLista ? (
+            <LinhaLista
+              nome="Lista da festa"
+              detalhe={`${P.festaHoje.entraram} entraram · ${P.festaHoje.faltam} faltam`}
+              onPress={() => router.push('/parceiro/porta')}
+            />
+          ) : null}
+        </ListaGrupo>
       )}
 
       {/* Festas em análise (só informação) */}
       {P.emAnalise.length > 0 && (
-        <>
-          <TituloSecao texto="Em análise pela equipe Dicas" />
-          <View style={e.cartao}>
-            {P.emAnalise.map((f, i) => (
-              <View key={f.id} style={[e.linha, i > 0 && e.borda]}>
-                <Feather name="clock" size={16} color={CP.dim} />
-                <View style={{ flex: 1 }}>
-                  <Text style={e.nome} numberOfLines={1}>{f.titulo}</Text>
-                  <Text style={e.sub}>{dia(f.data_inicio)} · {hora(f.data_inicio)} · aparece no app depois da aprovação</Text>
-                </View>
-              </View>
-            ))}
-          </View>
-        </>
+        <ListaGrupo titulo="Em análise pela equipe Dicas" explicacao="Aparecem no app depois da aprovação.">
+          {P.emAnalise.map((f) => (
+            <LinhaLista key={f.id} icone="clock" corIcone="#8E8E93" nome={f.titulo} detalhe={`${dia(f.data_inicio)} · ${hora(f.data_inicio)}`} />
+          ))}
+        </ListaGrupo>
       )}
-    </TelaParceiro>
+    </TelaTema>
   );
 }
 
-function Resumo({ n, rotulo, icone, cor }: { n: number; rotulo: string; icone: keyof typeof Feather.glyphMap; cor: string }) {
+// Linha de pedido: iniciais em círculo, nome, linha de apoio e botões redondos ✕ (cinza) e ✓ (verde).
+// Botões desenhados com 34 px, mas a área de toque tem 44 px.
+function LinhaPedido({
+  c, nome, apoio, ultimo, ocupado, aoAbrir, aoRecusar, aoAprovar, rotuloRecusar, rotuloAprovar,
+}: {
+  c: CoresParceiro; nome: string; apoio: string; ultimo: boolean; ocupado: boolean;
+  aoAbrir?: () => void; aoRecusar: () => void; aoAprovar: () => void; rotuloRecusar: string; rotuloAprovar: string;
+}) {
+  const textos = (
+    <>
+      <Text style={[TIPO.texto, { color: c.texto }]} numberOfLines={1}>{nome}</Text>
+      <Text style={[TIPO.legenda, { color: c.secundario }]} numberOfLines={1}>{apoio}</Text>
+    </>
+  );
   return (
-    <View style={[e.resumoCaixa, n > 0 && { borderColor: cor + '88' }]}>
-      <Feather name={icone} size={16} color={n > 0 ? cor : CP.fraco} />
-      <Text style={[e.resumoN, n > 0 && { color: '#FFF' }]}>{n}</Text>
-      <Text style={e.resumoRot}>{rotulo}</Text>
+    <View style={st.pedido}>
+      <View style={[st.avatar, { backgroundColor: c.barraAtiva }]} accessible={false}>
+        <Text style={[st.avatarTxt, { color: c.escuro ? '#E5E5EA' : '#3A3A3C' }]}>{iniciais(nome)}</Text>
+      </View>
+      <View style={[st.pedidoMiolo, !ultimo && { borderBottomColor: c.separador, borderBottomWidth: StyleSheet.hairlineWidth }]}>
+        {aoAbrir ? (
+          <Pressable style={{ flex: 1 }} onPress={aoAbrir} accessibilityRole="button" accessibilityLabel={`${nome}. ${apoio}. Ver detalhes`}>
+            {textos}
+          </Pressable>
+        ) : (
+          <View style={{ flex: 1 }} accessible accessibilityLabel={`${nome}. ${apoio}`}>{textos}</View>
+        )}
+        {ocupado ? (
+          <ActivityIndicator color={c.rosa} style={{ width: 92 }} />
+        ) : (
+          <>
+            <Pressable onPress={aoRecusar} style={st.toque} accessibilityRole="button" accessibilityLabel={rotuloRecusar}>
+              {({ pressed }) => (
+                <View style={[st.redondo, { backgroundColor: c.barraAtiva, opacity: pressed ? 0.6 : 1 }]}>
+                  <Feather name="x" size={16} color={c.secundario} />
+                </View>
+              )}
+            </Pressable>
+            <Pressable onPress={aoAprovar} style={st.toque} accessibilityRole="button" accessibilityLabel={rotuloAprovar}>
+              {({ pressed }) => (
+                <View style={[st.redondo, { backgroundColor: c.verde, opacity: pressed ? 0.7 : 1 }]}>
+                  <Feather name="check" size={18} color="#FFFFFF" />
+                </View>
+              )}
+            </Pressable>
+          </>
+        )}
+      </View>
     </View>
   );
 }
 
-const e = StyleSheet.create({
-  validar: { backgroundColor: CP.card, borderColor: CP.borda, borderWidth: 1, borderRadius: 16, padding: 12, marginTop: 16, marginBottom: 8 },
-  botaoQR: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12, backgroundColor: CP.rosa, borderRadius: 14, minHeight: 64 },
-  botaoQRTxt: { color: '#FFF', fontSize: 17, fontWeight: '800' },
-  botaoQRSub: { color: 'rgba(255,255,255,0.85)', fontSize: 11, fontWeight: '600' },
-  cameraCaixa: { height: 280, borderRadius: 14, overflow: 'hidden', backgroundColor: '#000' },
+const st = StyleSheet.create({
+  cameraCaixa: { height: 280, borderRadius: MEDIDA.canto, overflow: 'hidden', backgroundColor: '#000' },
   mira: { position: 'absolute', left: '18%', right: '18%', top: '14%', bottom: '24%', borderWidth: 3, borderColor: 'rgba(255,255,255,0.9)', borderRadius: 16 },
-  fecharCamera: { position: 'absolute', top: 10, right: 10, width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center' },
+  fecharCamera: { position: 'absolute', top: 10, right: 10, width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center' },
   cameraDica: { position: 'absolute', bottom: 12, left: 0, right: 0, textAlign: 'center', color: '#FFF', fontSize: 13, fontWeight: '600' },
-  codigoLinha: { flexDirection: 'row', gap: 8, marginTop: 10 },
-  codigoInput: { flex: 1, backgroundColor: '#0F0E15', borderColor: CP.borda, borderWidth: 1, borderRadius: 12, paddingHorizontal: 14, minHeight: 48, color: CP.texto, fontSize: 17, letterSpacing: 3, fontWeight: '800' },
-  // Espaçamento largo só no código digitado; o texto de exemplo fica normal.
-  codigoInputVazio: { letterSpacing: 0, fontSize: 15, fontWeight: '600' },
-  codigoBotao: { backgroundColor: '#2E9E62', borderRadius: 12, paddingHorizontal: 18, justifyContent: 'center', minWidth: 92, alignItems: 'center' },
-  codigoBotaoTxt: { color: '#FFF', fontWeight: '800', fontSize: 15 },
-  validarDica: { color: CP.dim, fontSize: 11, marginTop: 8, textAlign: 'center' },
-  resumo: { flexDirection: 'row', gap: 8 },
-  resumoCaixa: { flex: 1, backgroundColor: CP.card, borderColor: CP.borda, borderWidth: 1, borderRadius: 14, padding: 12, minHeight: 88 },
-  resumoN: { color: CP.fraco, fontSize: 26, fontWeight: '800', marginTop: 4 },
-  resumoRot: { color: CP.dim, fontSize: 11, fontWeight: '600' },
 
-  porta: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 16, overflow: 'hidden', padding: 16, marginTop: 8, backgroundColor: CP.card },
-  portaRotulo: { color: 'rgba(255,255,255,0.85)', fontSize: 11, fontWeight: '800', letterSpacing: 1.1, textTransform: 'uppercase' },
-  portaTitulo: { color: '#FFF', fontSize: 18, fontWeight: '800', marginTop: 4 },
-  portaSub: { color: 'rgba(255,255,255,0.88)', fontSize: 13, marginTop: 2 },
-  portaBotao: { backgroundColor: '#FFF', borderRadius: 14, paddingHorizontal: 12, paddingVertical: 10, alignItems: 'center', gap: 2 },
-  portaBotaoTxt: { color: '#1A0F1F', fontSize: 11, fontWeight: '800' },
+  codigoBloco: {
+    flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 10, borderRadius: MEDIDA.canto,
+    paddingLeft: MEDIDA.margem, paddingRight: 6, minHeight: MEDIDA.linhaMin,
+  },
+  codigoInput: { flex: 1, minWidth: 0, paddingVertical: 12 },
+  codigoAcao: { minHeight: 44, minWidth: 44, paddingHorizontal: 10, alignItems: 'center', justifyContent: 'center' },
 
-  cartao: { backgroundColor: CP.card, borderColor: CP.borda, borderWidth: 1, borderRadius: 16, overflow: 'hidden' },
-  linha: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 10, minHeight: 64 },
-  borda: { borderTopColor: CP.borda, borderTopWidth: StyleSheet.hairlineWidth },
-  nome: { color: CP.texto, fontSize: 15, fontWeight: '700' },
-  sub: { color: CP.dim, fontSize: 11, marginTop: 2 },
-  redondo: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-  sim: { backgroundColor: '#2E9E62' },
-  nao: { backgroundColor: '#3A1D22' },
-  todos: { color: CP.rosa, fontSize: 12, fontWeight: '800' },
-  data: { color: CP.dim, fontSize: 11, fontWeight: '600' },
+  pedido: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 14 },
+  avatar: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  avatarTxt: { fontSize: 14, fontWeight: '600' },
+  pedidoMiolo: { flex: 1, flexDirection: 'row', alignItems: 'center', minHeight: 60, paddingVertical: 6, paddingRight: 8 },
+  toque: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  redondo: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+  linhaAcao: { minHeight: MEDIDA.linhaMin, justifyContent: 'center', paddingHorizontal: MEDIDA.margem },
 
-  emDia: { alignItems: 'center', paddingVertical: 34, paddingHorizontal: 20 },
-  emDiaIcone: { width: 64, height: 64, borderRadius: 32, backgroundColor: '#14301F', alignItems: 'center', justifyContent: 'center' },
-  emDiaTitulo: { color: CP.texto, fontSize: 18, fontWeight: '800', marginTop: 12 },
-  emDiaSub: { color: CP.dim, fontSize: 13, textAlign: 'center', marginTop: 4, lineHeight: 19 },
+  emDia: { alignItems: 'center', paddingTop: 36, paddingBottom: 12, paddingHorizontal: 20 },
+  emDiaSub: { textAlign: 'center', marginTop: 4 },
 });

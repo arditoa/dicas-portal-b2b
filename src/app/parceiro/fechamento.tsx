@@ -90,7 +90,7 @@ const s = StyleSheet.create({
   nav: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: ESP.m },
   seta: { padding: 8 },
   dia: { color: CP.texto, fontSize: 15, fontWeight: '800', textTransform: 'capitalize' },
-  destaque: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#F2C94C1A', borderRadius: RAIO.m, padding: ESP.m, marginBottom: ESP.m },
+  destaque: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#A86A001A', borderRadius: RAIO.m, padding: ESP.m, marginBottom: ESP.m },
   destaqueTxt: { color: CP.texto, fontSize: 14, fontWeight: '800' },
   grade: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   caixa: { width: '48.5%', backgroundColor: CP.card, borderWidth: 1, borderColor: CP.borda, borderRadius: RAIO.m, padding: ESP.m, gap: 4 },

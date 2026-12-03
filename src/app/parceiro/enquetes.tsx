@@ -12,7 +12,7 @@ import { useModoParceiro } from '../../lib/modoParceiro';
 import { falarComEquipe, nivelDoPlano } from '../../lib/parceiroMenu';
 import { supabase } from '../../lib/supabase';
 
-const VERDE = '#34D399';
+const VERDE = '#248A3D';
 type TipoQ = 'escolha' | 'nota' | 'aberta';
 type PerguntaForm = { texto: string; tipo: TipoQ; opcoes: string };
 type Enquete = { id: string; titulo: string; premio: string; regra: string | null; perguntas: { id: string; texto: string; tipo: TipoQ; opcoes?: string[] }[]; limite_total: number | null; inicio: string; fim: string; ativa: boolean };
@@ -275,12 +275,12 @@ const e = StyleSheet.create({
   card: { backgroundColor: CP.card, borderWidth: 1, borderColor: CP.borda, borderRadius: RAIO.m, padding: ESP.m, gap: 6 },
   tag: { fontSize: 11, fontWeight: '800', letterSpacing: 1, color: VERDE },
   passo: { flexDirection: 'row', gap: ESP.m, alignItems: 'flex-start', marginTop: ESP.xs },
-  passoIcone: { width: 30, height: 30, borderRadius: 9, backgroundColor: '#34D3991F', alignItems: 'center', justifyContent: 'center' },
+  passoIcone: { width: 30, height: 30, borderRadius: 9, backgroundColor: '#248A3D1F', alignItems: 'center', justifyContent: 'center' },
   itemTit: { color: CP.texto, fontSize: 14, fontWeight: '800' },
   itemSub: { color: CP.dim, fontSize: 12.5, lineHeight: 17 },
   link: { color: CP.rosa, fontSize: 13, fontWeight: '800', marginTop: 4 },
   botao: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: VERDE, borderRadius: 999, minHeight: 46, marginTop: ESP.s },
-  botaoTxt: { color: '#0B0B0E', fontSize: 14, fontWeight: '800' },
+  botaoTxt: { color: '#F2F2F7', fontSize: 14, fontWeight: '800' },
   modelos: { flexDirection: 'row', flexWrap: 'wrap', gap: ESP.s },
   modelo: { borderWidth: 1, borderColor: CP.borda, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 6 },
   modeloTxt: { color: CP.dim, fontSize: 12, fontWeight: '700' },
@@ -293,15 +293,15 @@ const e = StyleSheet.create({
   numeroN: { color: CP.texto, fontSize: 22, fontWeight: '900' },
   numeroR: { color: CP.dim, fontSize: 12 },
   barraLinha: { flexDirection: 'row', justifyContent: 'space-between' },
-  barraTxt: { color: '#D6D3E0', fontSize: 12.5 },
-  barraFundo: { height: 6, borderRadius: 3, backgroundColor: '#232230', marginTop: 4, overflow: 'hidden' },
+  barraTxt: { color: '#3C3C43', fontSize: 12.5 },
+  barraFundo: { height: 6, borderRadius: 3, backgroundColor: '#E5E5EA', marginTop: 4, overflow: 'hidden' },
   barra: { height: 6, backgroundColor: VERDE },
   media: { color: VERDE, fontSize: 18, fontWeight: '900', marginTop: 4 },
-  texto: { color: '#D6D3E0', fontSize: 13, lineHeight: 18, marginTop: 6 },
+  texto: { color: '#3C3C43', fontSize: 13, lineHeight: 18, marginTop: 6 },
   lista: { backgroundColor: CP.card, borderWidth: 1, borderColor: CP.borda, borderRadius: RAIO.m },
   item: { flexDirection: 'row', alignItems: 'center', gap: ESP.s, padding: ESP.m },
   itemBorda: { borderBottomWidth: 1, borderBottomColor: CP.borda },
   status: { fontSize: 12, fontWeight: '800' },
   encerrar: { alignSelf: 'center', paddingVertical: ESP.l },
-  encerrarTxt: { color: '#F87171', fontSize: 14, fontWeight: '800' },
+  encerrarTxt: { color: '#D70015', fontSize: 14, fontWeight: '800' },
 });

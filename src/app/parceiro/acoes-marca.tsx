@@ -22,14 +22,14 @@ type Escolhas = { pergunta: string; total: number; opcoes: { valor: string; n: n
 type Rel = { escolhas?: Escolhas | null; questionario?: ResQ | null; fotos?: { fotos: number; compartilhadas: number; salvas: number; checkins?: number } | null; funil: Record<string, Num>; custo_por_presenca: number | null; aceitam_ofertas_de_marcas: Num; pesquisa: { pergunta: string; responderam: Num; respostas: { valor: string; n: Num }[] } | null; perfil: { status: string; idade?: Record<string, Num> } };
 
 const CORES = [
-  { valor: '#F2C94C', rotulo: 'Amarelo' }, { valor: '#4CAF7D', rotulo: 'Verde' }, { valor: '#E5484D', rotulo: 'Vermelho' },
+  { valor: '#A86A00', rotulo: 'Amarelo' }, { valor: '#248A3D', rotulo: 'Verde' }, { valor: '#E5484D', rotulo: 'Vermelho' },
   { valor: '#4B8BF5', rotulo: 'Azul' }, { valor: '#FFFFFF', rotulo: 'Branco' },
 ];
 const hoje = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
 const br = (iso: string) => iso.slice(0, 10).split('-').reverse().slice(0, 2).join('/');
 const txt = (n: Num | undefined | null) => (n == null ? '—' : typeof n === 'number' ? n.toLocaleString('pt-BR') : n);
 const reais = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-const VAZIA = { marca: '', nome: '', inicio: hoje(), fim: '', chamada: '', cor: '#F2C94C', investimento: '', moldura: '', brindePergunta: '', brindeOpcoes: '', participacao: 'ambos', brinde: '', limite: '', regra: '', eventoId: '' };
+const VAZIA = { marca: '', nome: '', inicio: hoje(), fim: '', chamada: '', cor: '#A86A00', investimento: '', moldura: '', brindePergunta: '', brindeOpcoes: '', participacao: 'ambos', brinde: '', limite: '', regra: '', eventoId: '' };
 // Questionário para quem foi (migração 123): até 5 perguntas de 3 tipos.
 type TipoQ = 'escolha' | 'nota' | 'aberta';
 type PerguntaForm = { texto: string; tipo: TipoQ; opcoes: string };
@@ -277,7 +277,7 @@ export default function AcoesDeMarca() {
                 <Text style={a.itemTit}>Questionário para quem foi</Text>
                 <Text style={a.itemSub}>Só responde quem foi de verdade, até 14 dias depois</Text>
               </View>
-              <Switch value={comQuestionario} onValueChange={setComQuestionario} trackColor={{ true: CP.verde, false: '#3A3950' }} thumbColor="#FFF" accessibilityLabel="Fazer questionário" />
+              <Switch value={comQuestionario} onValueChange={setComQuestionario} trackColor={{ true: CP.verde, false: '#E5E5EA' }} thumbColor="#FFF" accessibilityLabel="Fazer questionário" />
             </View>
             {comQuestionario && (
               <View style={{ gap: ESP.m, marginTop: ESP.m }}>
@@ -330,15 +330,15 @@ export default function AcoesDeMarca() {
             <Text style={a.itemTit} numberOfLines={1}>{it.titulo}</Text>
             <Text style={a.itemSub}>{outra ? 'Em outra ação' : it.extra}</Text>
           </View>
-          <Switch value={dentro} disabled={!podeEditar || outra} onValueChange={(v) => void ligar(tabela, it.id, v)} trackColor={{ true: CP.verde, false: '#3A3950' }} thumbColor="#FFF" accessibilityLabel={`Incluir ${it.titulo} na ação`} />
+          <Switch value={dentro} disabled={!podeEditar || outra} onValueChange={(v) => void ligar(tabela, it.id, v)} trackColor={{ true: CP.verde, false: '#E5E5EA' }} thumbColor="#FFF" accessibilityLabel={`Incluir ${it.titulo} na ação`} />
         </View>
       );
     };
     return (
       <TelaParceiro titulo={sel.marca} subtitulo={sel.nome}>
         {Voltar}
-        <View style={[a.resumo, { borderColor: `${sel.cor || '#F2C94C'}66` }]}>
-          <Text style={[a.resumoTag, { color: sel.cor || '#F2C94C' }]}>{ativaHoje ? 'NO PERÍODO' : sel.ativa ? (sel.inicio > hoje() ? 'AGENDADA' : 'TERMINOU') : 'ENCERRADA'}</Text>
+        <View style={[a.resumo, { borderColor: `${sel.cor || '#A86A00'}66` }]}>
+          <Text style={[a.resumoTag, { color: sel.cor || '#A86A00' }]}>{ativaHoje ? 'NO PERÍODO' : sel.ativa ? (sel.inicio > hoje() ? 'AGENDADA' : 'TERMINOU') : 'ENCERRADA'}</Text>
           <Text style={a.resumoSub}>Onde aparece no app: a equipe Dicas revisa e libera.</Text>
           <Text style={a.resumoTit}>{sel.brinde || sel.chamada || sel.nome}</Text>
           <Text style={a.resumoSub}>De {br(sel.inicio)} a {br(sel.fim)}{sel.investimento != null ? ` · ${reais(sel.investimento)}` : ''}</Text>
@@ -475,7 +475,7 @@ export default function AcoesDeMarca() {
             <View style={a.lista}>
               {acoes.map((x, i) => (
                 <TouchableOpacity key={x.id} style={[a.item, i < acoes.length - 1 && a.itemBorda]} onPress={() => setSel(x)} accessibilityRole="button">
-                  <View style={[a.bolinha, { backgroundColor: x.cor || '#F2C94C' }]} />
+                  <View style={[a.bolinha, { backgroundColor: x.cor || '#A86A00' }]} />
                   <View style={{ flex: 1 }}>
                     <Text style={a.itemTit} numberOfLines={1}>{x.marca} · {x.nome}</Text>
                     <Text style={a.itemSub}>{br(x.inicio)} a {br(x.fim)}{!x.ativa ? ' · encerrada' : ''}</Text>
@@ -492,23 +492,23 @@ export default function AcoesDeMarca() {
 }
 
 const a = StyleSheet.create({
-  quest: { backgroundColor: CP.card, borderColor: '#F2C94C44', borderWidth: 1, borderRadius: RAIO.m, padding: ESP.m },
+  quest: { backgroundColor: CP.card, borderColor: '#A86A0044', borderWidth: 1, borderRadius: RAIO.m, padding: ESP.m },
   questTopo: { flexDirection: 'row', alignItems: 'center', gap: ESP.m },
-  questIcone: { width: 32, height: 32, borderRadius: 10, backgroundColor: '#F2C94C1F', alignItems: 'center', justifyContent: 'center' },
-  modelo: { flexDirection: 'row', alignItems: 'center', gap: ESP.s, borderWidth: 1, borderColor: '#F2C94C55', borderRadius: RAIO.s, padding: ESP.m },
-  modeloTxt: { color: '#F2C94C', fontSize: 13, fontWeight: '700', flex: 1 },
+  questIcone: { width: 32, height: 32, borderRadius: 10, backgroundColor: '#A86A001F', alignItems: 'center', justifyContent: 'center' },
+  modelo: { flexDirection: 'row', alignItems: 'center', gap: ESP.s, borderWidth: 1, borderColor: '#A86A0055', borderRadius: RAIO.s, padding: ESP.m },
+  modeloTxt: { color: '#A86A00', fontSize: 13, fontWeight: '700', flex: 1 },
   pergunta: { borderTopWidth: 1, borderTopColor: CP.borda, paddingTop: ESP.m, gap: ESP.s },
   perguntaTopo: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   perguntaN: { color: CP.secao, fontSize: 12, fontWeight: '800', letterSpacing: 0.6 },
   addPergunta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderWidth: 1, borderStyle: 'dashed', borderColor: CP.borda, borderRadius: RAIO.s, minHeight: 44 },
   addTxt: { color: CP.rosa, fontSize: 13, fontWeight: '800' },
-  hero: { backgroundColor: '#1A1810', borderColor: '#F2C94C55', borderWidth: 1, borderRadius: RAIO.m, padding: ESP.l, marginTop: ESP.s, gap: ESP.s },
+  hero: { backgroundColor: '#1A1810', borderColor: '#A86A0055', borderWidth: 1, borderRadius: RAIO.m, padding: ESP.l, marginTop: ESP.s, gap: ESP.s },
   heroTit: { color: CP.texto, fontSize: 19, fontWeight: '900', letterSpacing: -0.3 },
-  heroTxt: { color: '#D6D3E0', fontSize: 13.5, lineHeight: 20 },
+  heroTxt: { color: '#3C3C43', fontSize: 13.5, lineHeight: 20 },
   pitch: { backgroundColor: CP.card, borderColor: CP.borda, borderWidth: 1, borderRadius: RAIO.m, padding: ESP.l, marginTop: ESP.m, gap: ESP.m },
-  pitchTag: { color: '#F2C94C', fontSize: 11, fontWeight: '800', letterSpacing: 1.2 },
+  pitchTag: { color: '#A86A00', fontSize: 11, fontWeight: '800', letterSpacing: 1.2 },
   ganho: { flexDirection: 'row', gap: ESP.m, alignItems: 'flex-start' },
-  ganhoIcone: { width: 32, height: 32, borderRadius: 10, backgroundColor: '#F2C94C1F', alignItems: 'center', justifyContent: 'center' },
+  ganhoIcone: { width: 32, height: 32, borderRadius: 10, backgroundColor: '#A86A001F', alignItems: 'center', justifyContent: 'center' },
   ganhoTit: { color: CP.texto, fontSize: 14, fontWeight: '800' },
   ganhoTxt: { color: CP.dim, fontSize: 12.5, lineHeight: 18, marginTop: 2 },
   pitchNota: { color: CP.fraco, fontSize: 11.5, lineHeight: 16 },
@@ -517,7 +517,7 @@ const a = StyleSheet.create({
   voltarTxt: { color: CP.dim, fontSize: 12, fontWeight: '700' },
   aviso: { color: CP.dim, fontSize: 13, lineHeight: 19, backgroundColor: CP.card, borderRadius: RAIO.m, padding: ESP.m, marginTop: ESP.l },
   trava: { backgroundColor: CP.card, borderColor: CP.borda, borderWidth: 1, borderRadius: RAIO.m, padding: ESP.l, marginTop: ESP.l, gap: ESP.s },
-  travaIcone: { width: 36, height: 36, borderRadius: 18, backgroundColor: '#3A3950', alignItems: 'center', justifyContent: 'center' },
+  travaIcone: { width: 36, height: 36, borderRadius: 18, backgroundColor: '#E5E5EA', alignItems: 'center', justifyContent: 'center' },
   travaTitulo: { color: CP.texto, fontSize: 16, fontWeight: '800' },
   travaTxt: { color: CP.dim, fontSize: 13, lineHeight: 19 },
   travaBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: CP.rosa, borderRadius: RAIO.s, minHeight: 48, marginTop: ESP.s },
@@ -546,5 +546,5 @@ const a = StyleSheet.create({
   numeroR: { color: CP.fraco, fontSize: 11, fontWeight: '700', marginTop: 2 },
   nota: { color: CP.fraco, fontSize: 11, lineHeight: 16 },
   encerrar: { alignSelf: 'center', paddingVertical: ESP.m, marginTop: ESP.xl },
-  encerrarTxt: { color: '#FF6B6B', fontSize: 13, fontWeight: '700' },
+  encerrarTxt: { color: '#D70015', fontSize: 13, fontWeight: '700' },
 });

@@ -39,7 +39,7 @@ export default function DestinosTrip() {
 
   return (
     <View style={[s.tela, { paddingTop: insets.top }]}>
-      <CabecalhoTela titulo="Destinos" />
+      <CabecalhoTela comCidade titulo="Destinos" />
       <ScrollView contentContainerStyle={{ paddingBottom: 48 }}>
         <Text style={s.titulo}>Destinos e viagens</Text>
         <Text style={s.sub}>Escolha o destino: cada cidade tem seus roteiros LGBT+, a melhor época e as casas parceiras.</Text>

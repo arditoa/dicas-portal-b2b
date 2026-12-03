@@ -8,6 +8,7 @@ import EstouAquiAgora from '../components/EstouAquiAgora';
 import { SeloPequeno } from '../components/SeloLugarSeguro';
 import TopoApp from '../components/TopoApp';
 import { TituloTela } from '../components/CabecalhoTela';
+import { useI18n } from '../lib/i18n';
 import { CasaTermometro, ROTULO, termometro, textoPessoas } from '../lib/seguranca';
 
 const CALOR = ['#3B3A4F', '#60A5FA', '#F59E0B', '#EF4444']; // frio → quente
@@ -20,6 +21,7 @@ const nivel = (c: CasaTermometro) => (c.clima ?? 0) >= 3 || (c.lotacao ?? 0) >= 
 
 export default function Termometro() {
   const router = useRouter();
+  const { t } = useI18n();
   const [lista, setLista] = useState<CasaTermometro[] | null>(null);
   const [erro, setErro] = useState('');
   const [cidade, setCidade] = useState<string | null>(null);
@@ -30,8 +32,8 @@ export default function Termometro() {
   }, []);
   useFocusEffect(useCallback(() => {
     void carregar();
-    const t = setInterval(() => { void carregar(); }, 60000);
-    return () => clearInterval(t);
+    const relogio = setInterval(() => { void carregar(); }, 60000);
+    return () => clearInterval(relogio);
   }, [carregar]));
 
   const cidades = useMemo(() => Array.from(new Set((lista || []).map((c) => c.cidade))).sort(), [lista]);
@@ -42,7 +44,7 @@ export default function Termometro() {
       <TopoApp voltar />
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 48 }}
         refreshControl={<RefreshControl refreshing={atualizando} tintColor="#E1306C" onRefresh={async () => { setAtualizando(true); await carregar(); setAtualizando(false); }} />}>
-        <View style={{ marginBottom: 12 }}><TituloTela titulo="Termômetro da noite" subtitulo="Onde está movimentado agora, contado por quem está lá." discreto semMargem /></View>
+        <View style={{ marginBottom: 12 }}><TituloTela titulo={t('termo.titulo')} subtitulo={t('termo.sub')} discreto semMargem /></View>
 
         {cidades.length > 1 && (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingBottom: 12 }}>
@@ -57,8 +59,17 @@ export default function Termometro() {
         {lista === null ? <ActivityIndicator color="#E1306C" style={{ marginTop: 30 }} /> : !!erro ? <Text style={s.lead}>{erro}</Text> : visiveis.length === 0 ? (
           <View style={s.vazio}>
             <Feather name="moon" size={28} color="#626274" />
-            <Text style={s.vazioTit}>A noite ainda não começou</Text>
-            <Text style={s.vazioSub}>Está numa casa? Abra a página dela e toque em "Estou aqui agora".</Text>
+            {/* 03/12/2026 — estado vazio novo + atalho para a programação de hoje (aba Eventos em "Hoje") */}
+            <Text style={s.vazioTit}>{t('termo.vazioTit')}</Text>
+            <Text style={s.vazioSub}>{t('termo.vazioTxt')}</Text>
+            <TouchableOpacity
+              style={s.vazioBotao}
+              onPress={() => router.navigate({ pathname: '/(tabs)/events', params: { quando: 'hoje', t: String(Date.now()) } } as any)}
+              accessibilityRole="button"
+            >
+              <Feather name="calendar" size={15} color="#FFF" />
+              <Text style={s.vazioBotaoTxt}>{t('termo.verHoje')}</Text>
+            </TouchableOpacity>
           </View>
         ) : visiveis.map((c) => {
           const n = nivel(c);
@@ -124,6 +135,9 @@ const s = StyleSheet.create({
   vazio: { alignItems: 'center', backgroundColor: '#161520', borderWidth: 1, borderColor: '#232230', borderRadius: 16, padding: 20, gap: 6 },
   vazioTit: { color: '#FFF', fontSize: 14, fontWeight: '700', marginTop: 6 },
   vazioSub: { color: '#A0A0B2', fontSize: 12, lineHeight: 17, textAlign: 'center' },
+  // botão secundário: contorno, sem preenchimento rosa
+  vazioBotao: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingHorizontal: 18, borderRadius: 12, borderWidth: 1, borderColor: '#3A3850', marginTop: 10 },
+  vazioBotaoTxt: { color: '#FFF', fontSize: 13.5, fontWeight: '700' },
   seg: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#161520', borderWidth: 1, borderColor: '#232230', borderRadius: 16, paddingHorizontal: 14, paddingVertical: 13, marginTop: 8 },
   segTxt: { color: '#FFF', fontSize: 12, fontWeight: '600' },
   segSub: { color: '#A0A0B2', fontSize: 10, marginTop: 1 },

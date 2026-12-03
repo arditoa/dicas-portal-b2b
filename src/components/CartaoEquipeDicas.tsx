@@ -8,7 +8,8 @@ import { ActivityIndicator, StyleSheet, Text, TextInput, TouchableOpacity, View 
 import { confirmarCodigoAdmin, sessaoComCodigo, useContaAdmin } from '../lib/admin';
 import { useAuth } from '../lib/authContext';
 
-export default function CartaoEquipeDicas() {
+// dez/2026 (B5): `naLista` = linha dentro de um grupo da Conta (sem moldura própria).
+export default function CartaoEquipeDicas({ naLista = false }: { naLista?: boolean } = {}) {
   const router = useRouter();
   const { user } = useAuth();
   const eh = useContaAdmin(user?.id);
@@ -37,7 +38,7 @@ export default function CartaoEquipeDicas() {
   };
 
   return (
-    <View style={s.card}>
+    <View style={naLista ? s.naLista : s.card}>
       <TouchableOpacity style={s.linha} onPress={abrir} disabled={ocupado} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel="Abrir o Modo equipe">
         <View style={s.icone}><Feather name="shield" size={16} color="#FFF" /></View>
         <View style={{ flex: 1 }}>
@@ -64,6 +65,7 @@ export default function CartaoEquipeDicas() {
 }
 
 const s = StyleSheet.create({
+  naLista: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#2E2545' },
   card: { backgroundColor: '#161520', borderWidth: 1, borderColor: '#232230', borderRadius: 16, marginBottom: 12, overflow: 'hidden' },
   linha: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 13 },
   icone: { width: 32, height: 32, borderRadius: 10, backgroundColor: '#0F766E', alignItems: 'center', justifyContent: 'center' },

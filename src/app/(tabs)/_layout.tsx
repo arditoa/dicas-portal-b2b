@@ -18,7 +18,7 @@ export default function TabLayout() {
           backgroundColor: '#0B0B0E',
           borderTopColor: '#232230',
           // No navegador do iPhone a barra do Safari cobre o pé da página: mais altura e respiro embaixo para os nomes das abas não cortarem
-          ...(Platform.OS === 'web' ? { height: 68, paddingTop: 6, paddingBottom: 14 } : null),
+          ...(Platform.OS === 'web' ? { height: 76, paddingTop: 6, paddingBottom: 18 } : null),
         },
         tabBarLabelStyle: { fontSize: 11, fontWeight: '700' },
       }}

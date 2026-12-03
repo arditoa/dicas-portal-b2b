@@ -117,7 +117,7 @@ export default function RoteirosScreen() {
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
       <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 40 }} keyboardShouldPersistTaps="handled">
-<CabecalhoTela titulo="Experiências e roteiros" subtitulo="Descubra roteiros e experiências para viver cada destino do seu jeito." />
+<CabecalhoTela comCidade titulo="Experiências e roteiros" subtitulo="Descubra roteiros e experiências para viver cada destino do seu jeito." />
 
         {carregando ? (
           <ActivityIndicator color={C.pink} style={{ marginTop: 40 }} />

@@ -1,5 +1,5 @@
 import { Feather } from '@expo/vector-icons';
-import { ReactNode, useEffect, useRef, useState } from 'react';
+import { ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Image, NativeScrollEvent, NativeSyntheticEvent, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useReduzirMovimento } from '../hooks/useReduzirMovimento';
 import FundoCaixaDegrade from './FundoCaixaDegrade';
@@ -62,7 +62,16 @@ const FAIXA = 72;
 const ALTURA_DEGRADE = 128;
 
 // `compacto`: cartão baixo (páginas de categoria) — etiqueta + chamada e uma setinha, sem botão, para a lista de locais subir na tela.
-export default function CarrosselAnuncios({ anuncios, onExibir, compacto = false, altura }: { anuncios: Anuncio[]; onExibir?: (id: string) => void; compacto?: boolean; altura?: number }) {
+export default function CarrosselAnuncios({ anuncios: recebidos, onExibir, compacto = false, altura }: { anuncios: Anuncio[]; onExibir?: (id: string) => void; compacto?: boolean; altura?: number }) {
+  // 03/12/2026 (Apple: "espaço vazio na Trip") — banner só de imagem cuja foto não carregou (ou sem foto e sem texto)
+  // sai do carrossel; sem nenhum cartão, o bloco inteiro some (return null abaixo).
+  const [falhas, setFalhas] = useState<Record<string, true>>({});
+  const falhou = (id: string) => setFalhas((f) => (f[id] ? f : { ...f, [id]: true }));
+  const anuncios = useMemo(() => recebidos.filter((a) => {
+    if (a.custom || (a.titulo || '').trim()) return true;
+    const img = a.fotoUrl || a.logoUrl;
+    return !!img && !falhas[a.id];
+  }), [recebidos, falhas]);
   const reduzir = useReduzirMovimento();
   const ref = useRef<any>(null); // RN 0.88: ScrollView deixou de ser classe
   const [largura, setLargura] = useState(0);
@@ -95,22 +104,12 @@ export default function CarrosselAnuncios({ anuncios, onExibir, compacto = false
     if (largura > 0) setAtual(Math.round(e.nativeEvent.contentOffset.x / largura));
   };
 
-  return (
-    <View style={[styles.wrap, compacto && styles.wrapCompacto]} onLayout={(e) => setLargura(Math.round(e.nativeEvent.layout.width))}>
-      {largura > 0 && (
-      <ScrollView
-        ref={ref}
-        horizontal
-        pagingEnabled
-        showsHorizontalScrollIndicator={false}
-        onScrollBeginDrag={() => { tocando.current = true; }}
-        onMomentumScrollEnd={aoParar}
-        scrollEventThrottle={16}
-      >
-        {anuncios.map((a) => a.custom ? (
-          <View key={a.id} style={{ width: largura }}>{a.custom}</View>
+  const unico = anuncios.length === 1;
+  const largCartao = unico ? ('100%' as const) : largura;
+  const cartoes = anuncios.map((a) => a.custom ? (
+          <View key={a.id} style={{ width: largCartao }}>{a.custom}</View>
         ) : a.degrade ? (
-          <TouchableOpacity key={a.id} activeOpacity={0.9} onPress={a.onPress} style={{ width: largura }} accessibilityRole="button" accessibilityLabel={`${a.cta}: ${a.titulo}`}>
+          <TouchableOpacity key={a.id} activeOpacity={0.9} onPress={a.onPress} style={{ width: largCartao }} accessibilityRole="button" accessibilityLabel={`${a.cta}: ${a.titulo}`}>
             {compacto ? (
               <View style={styles.cardCompacto}>
                 <FundoCaixaDegrade id={`anc-${a.id}`} cores={a.degrade} />
@@ -125,7 +124,7 @@ export default function CarrosselAnuncios({ anuncios, onExibir, compacto = false
                 </View>
                 {a.fotoUrl ? (
                   <View style={styles.fotoCompacto}>
-                    <Image source={{ uri: a.fotoUrl }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+                    <Image source={{ uri: a.fotoUrl }} style={StyleSheet.absoluteFill} resizeMode="cover" onError={() => falhou(a.id)} />
                   </View>
                 ) : (
                 <View style={styles.setaCompacto}>
@@ -138,7 +137,7 @@ export default function CarrosselAnuncios({ anuncios, onExibir, compacto = false
               <FundoCaixaDegrade id={`anc-${a.id}`} cores={a.degrade} />
               {a.fotoUrl ? (
                 <>
-                  <Image source={{ uri: a.fotoUrl }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+                  <Image source={{ uri: a.fotoUrl }} style={StyleSheet.absoluteFill} resizeMode="cover" onError={() => falhou(a.id)} />
                   <VeuFoto id={`veu-${a.id.replace(/[^a-zA-Z0-9]/g, '')}`} />
                 </>
               ) : (
@@ -169,8 +168,8 @@ export default function CarrosselAnuncios({ anuncios, onExibir, compacto = false
             )}
           </TouchableOpacity>
         ) : (
-          <View key={a.id} style={[styles.card, { width: largura }]}>
-            <View style={[styles.corpo, { width: largura - FAIXA }]}>
+          <View key={a.id} style={[styles.card, { width: largCartao }]}>
+            <View style={[styles.corpo, unico ? { flex: 1 } : { width: largura - FAIXA }]}>
               <Text style={styles.tag} numberOfLines={1}>{a.tag}</Text>
               {!!a.rotulo && <Text style={styles.rotulo} numberOfLines={1}>{a.rotulo}</Text>}
               <Text style={styles.titulo} numberOfLines={2}>{a.titulo}</Text>
@@ -181,14 +180,30 @@ export default function CarrosselAnuncios({ anuncios, onExibir, compacto = false
             <TouchableOpacity style={[styles.faixa, { backgroundColor: a.cor }]} activeOpacity={0.85} onPress={a.onPress} accessibilityElementsHidden importantForAccessibility="no">
               {a.logoUrl ? (
                 <View style={styles.logoBox}>
-                  <Image source={{ uri: a.logoUrl }} style={styles.logoImg} resizeMode="contain" />
+                  <Image source={{ uri: a.logoUrl }} style={styles.logoImg} resizeMode="contain" onError={() => falhou(a.id)} />
                 </View>
               ) : (
                 <Feather name={a.icone} size={34} color="#FFFFFF" />
               )}
             </TouchableOpacity>
           </View>
-        ))}
+        ));
+
+  return (
+    <View style={[styles.wrap, compacto && styles.wrapCompacto]} onLayout={(e) => setLargura(Math.round(e.nativeEvent.layout.width))}>
+      {/* 03/12/2026 (vão na Trip) — um cartão só: desenha direto, sem rolagem lateral e sem esperar medir a largura.
+          Vários: rolagem lateral depois de medir. O bloco não reserva altura antes (antes: minHeight 112 vazio). */}
+      {unico ? <View>{cartoes}</View> : largura > 0 && (
+      <ScrollView
+        ref={ref}
+        horizontal
+        pagingEnabled
+        showsHorizontalScrollIndicator={false}
+        onScrollBeginDrag={() => { tocando.current = true; }}
+        onMomentumScrollEnd={aoParar}
+        scrollEventThrottle={16}
+      >
+        {cartoes}
       </ScrollView>
       )}
       {anuncios.length > 1 && (
@@ -203,7 +218,7 @@ export default function CarrosselAnuncios({ anuncios, onExibir, compacto = false
 }
 
 const styles = StyleSheet.create({
-  wrap: { marginHorizontal: 16, marginBottom: 18, minHeight: 112 },
+  wrap: { marginHorizontal: 16, marginBottom: 18 },
   card: { flexDirection: 'row', borderRadius: 14, overflow: 'hidden', backgroundColor: COR_TILE, minHeight: 112 },
   cardDegrade: { borderRadius: 14, overflow: 'hidden', height: ALTURA_DEGRADE, backgroundColor: '#2A1B4A', justifyContent: 'center' },
   wrapCompacto: { marginBottom: 8, minHeight: 0 },

@@ -47,7 +47,7 @@ export const CATEGORIAS: Record<CategoriaSlugUI, CategoriaConfig> = {
   // Não entra em CATEGORIA_ORDER (esse array alimenta o mapa e os filtros); a Home a coloca na frente.
   destaques: {
     slug: 'destaques',
-    label: 'Destaques',
+    label: 'Membros Fundadores',
     icon: 'star',
     color: '#FFD54F',
     categoriaReal: null,
@@ -266,11 +266,11 @@ export const SUBTITULO_CATEGORIA: Partial<Record<CategoriaSlugUI, string>> = {
 
 
 // Ordem da barra de categorias da Home (fonte única: Home do app e Vitrine do Modo equipe leem daqui).
-export const ORDEM_FIXA_HOME = ['destaques', 'bares', 'festas', 'servicos', 'turismo', 'artistas', 'beleza', 'saude', 'produtos', 'mais18'] as (typeof CATEGORIA_ORDER)[number][];
+export const ORDEM_FIXA_HOME = ['destaques', 'bares', 'festas', 'saude', 'servicos', 'turismo', 'beleza', 'artistas', 'produtos', 'mais18'] as (typeof CATEGORIA_ORDER)[number][];
 export const ORDEM_HOME = [...ORDEM_FIXA_HOME, ...CATEGORIA_ORDER.filter((slug) => !ORDEM_FIXA_HOME.includes(slug))];
 // Rótulos curtos da barra (cabem 6 por linha).
 export const ROTULO_CURTO_HOME: Record<string, string> = {
-  destaques: 'Destaques', turismo: 'Dicas Trip', bares: 'Bares & Noite', festas: 'Festas', gastronomia: 'Gastronomia',
+  destaques: 'Membros Fundadores', turismo: 'Dicas Trip', bares: 'Bares & Noite', festas: 'Festas', gastronomia: 'Gastronomia',
   lazer: 'Lazer', cultura: 'Cultura', saude: 'Saúde', beleza: 'Beleza', servicos: 'Serviços', educacao: 'Educação', artistas: 'Artistas',
   produtos: 'Moda', comunidade: 'Comunidade', mais18: '18+', lojas: 'Lojas',
 };

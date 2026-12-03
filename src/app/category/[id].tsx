@@ -1,7 +1,9 @@
-import { Feather } from '@expo/vector-icons';
+import { Feather, Ionicons } from '@expo/vector-icons';
+import FotoRedonda from '../../components/publico/FotoRedonda';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  Linking,
   ActivityIndicator,
   Alert,
   FlatList,
@@ -27,6 +29,8 @@ import { formatarNome } from '../../lib/texto';
 import { abertoAgora } from '../../lib/horario';
 import { rotuloTag } from '../../lib/taxonomia';
 import { useLocation } from '../../hooks/useLocation';
+import { useCidadeAtual } from '../../hooks/useCidadeAtual';
+import * as Location from 'expo-location';
 import { supabase } from '../../lib/supabase';
 import { useRastrearTela } from '../../lib/usoTelas';
 import FiltrosPilulas, { FiltroDef } from '../../components/FiltrosPilulas';
@@ -34,8 +38,8 @@ import { ACOLHIMENTO } from '../../lib/acolhimento';
 import CabecalhoTela from '../../components/CabecalhoTela';
 import VitrineCategoria from '../../components/VitrineCategoria';
 import AgendaBares from '../../components/AgendaBares';
-import { ComSeloFundador } from '../../components/SeloFundador';
-import SubcategoriaBanners, { agruparSubcategorias, chaveDoLocal } from '../../components/SubcategoriaBanners';
+import SeloFundador, { ComSeloFundador } from '../../components/SeloFundador';
+import SubcategoriaBanners, { agruparSubcategorias, chaveDoLocal, localNaSubcategoria } from '../../components/SubcategoriaBanners';
 import { useSubcategorias } from '../../lib/subcategorias';
 import { EstadoSubcategorias, buscarEstadoSubcategorias, buscarPaginasSub, buscarSubcategoriasDesligadas } from '../../lib/vitrine';
 import { Anuncio } from '../../components/CarrosselAnuncios';
@@ -77,7 +81,8 @@ function ordemPlano(l: { plano_comercial?: string | null; plano_comercial_status
 }
 
 // Filtros mostrados nas páginas de categoria (Trip mantém os seus). Lista provisória — a Andrea ainda vai definir.
-const FILTROS_CATEGORIA = ['perto', 'aberto', 'publico', 'acolhimento', 'bairro'];
+// dez/2026 (B4): + "Com cupom" (casas com cupom que vale hoje).
+const FILTROS_CATEGORIA = ['perto', 'aberto', 'publico', 'acolhimento', 'bairro', 'cupom'];
 // 18/11 — Agências e viagens (Turismo): o que importa é se atende online e onde fica (pode nem ter porta).
 const FILTROS_TURISMO = ['atende', 'cidade'];
 const ATENDE: Record<string, string[]> = { Online: ['online', 'ambos'], Presencial: ['presencial', 'ambos'] };
@@ -135,6 +140,8 @@ interface LocalItem {
   nome: string;
   categoria: string;
   subcategoria: string | null;
+  subcategorias?: string[] | null; // 02/12/2026 — várias subcategorias (migration 171)
+  soLista?: boolean; // 02/12/2026 — está aqui como categoria EXTRA: só na lista, sem destaque
   bairro: string | null;
   bairro_exibicao?: string | null;
   cidade: string;
@@ -153,11 +160,13 @@ interface LocalItem {
   lng: number | null;
   logo_url?: string | null;
   galeria_fotos?: string[] | null;
-  atributos?: { comodidades?: string[] } | null;
+  atributos?: { comodidades?: string[]; convenio?: string } | null;
   tipo_hospedagem?: string | null;
   horario_funcionamento?: any;
   publico_tags?: string[] | null;
   atendimento_tipo?: string | null;
+  contato_telefone?: string | null;
+  especialidade?: string | null;
   acolhimento?: string[] | null; // 142
 }
 
@@ -219,6 +228,80 @@ export default function CategoryListScreen() {
   const [searchQuery, setSearchQuery] = useState(search ? decodeURIComponent(search) : '');
 
   const { coords, loading: loadingLocation, errorMsg: locationError } = useLocation(maxDistance !== 999);
+  // ---------- dez/2026 (B4): cupom do dia, agenda de hoje, Nº do fundador e distância por casa ----------
+  type ExtraCasa = { cupom?: string; agenda?: string; numero?: number };
+  const [extras, setExtras] = useState<Record<string, ExtraCasa>>({});
+  // (locais é declarado acima)
+  const idsLista = locais.map((l) => l.id).join(',');
+  useEffect(() => {
+    const ids = idsLista ? idsLista.split(',') : [];
+    if (!ids.length) { setExtras({}); return; }
+    let vivo = true;
+    (async () => {
+      const agora = new Date();
+      const dow = agora.getDay();
+      const pad = (n: number) => String(n).padStart(2, '0');
+      const hoje = `${agora.getFullYear()}-${pad(agora.getMonth() + 1)}-${pad(agora.getDate())}`;
+      const minAgora = agora.getHours() * 60 + agora.getMinutes();
+      const min = (h?: string | null) => { const m = /^(\d{1,2}):?(\d{2})?/.exec((h || '').trim()); return m ? Number(m[1]) * 60 + Number(m[2] || 0) : null; };
+      const horaH = (h?: string | null) => { const m = min(h); return m === null ? '' : `${Math.floor(m / 60) % 24}h${m % 60 ? pad(m % 60) : ''}`; };
+      // .in() com muitos ids estoura o tamanho do endereço: busca em lotes de 150.
+      const lotes: string[][] = [];
+      for (let k = 0; k < ids.length; k += 150) lotes.push(ids.slice(k, k + 150));
+      const out: Record<string, ExtraCasa> = {};
+      await Promise.all(lotes.map(async (lote) => {
+        const [cup, ag, num] = await Promise.all([
+          (supabase.from('cupons') as any).select('local_id, titulo, valido_de, valido_ate, dias_semana, hora_inicio, hora_fim').eq('ativo', true).in('local_id', lote),
+          (supabase.from('agenda_semanal') as any).select('local_id, dia_semana, data, tipo, horario, titulo').eq('ativo', true).in('local_id', lote),
+          (supabase.from('locais') as any).select('id, fundador_numero').in('id', lote), // sem a migração 166: falha e segue sem Nº
+        ]);
+        // Cupom que vale hoje (dia da semana e horário de fim ainda não passou; validade de/até).
+        for (const c of ((cup.error ? [] : cup.data) as any[]) || []) {
+          if (out[c.local_id]?.cupom) continue;
+          if (c.valido_de && new Date(c.valido_de).getTime() > agora.getTime()) continue;
+          if (c.valido_ate && new Date(c.valido_ate).getTime() < agora.getTime()) continue;
+          const dias = c.dias_semana as number[] | null;
+          if (dias && dias.length > 0 && dias.length < 7 && !dias.includes(dow)) continue;
+          const ini = min(c.hora_inicio); const fim = min(c.hora_fim);
+          if (fim !== null && !(ini !== null && fim < ini) && minAgora >= fim) continue;
+          const pct = /(\d{1,3})\s*%/.exec(c.titulo || '');
+          (out[c.local_id] ||= {}).cupom = pct ? `-${pct[1]}% hoje` : `Cupom: ${c.titulo}`;
+        }
+        // Agenda de hoje: a programação com data de hoje vale sobre a fixa do dia da semana (como na aba Eventos).
+        const ags = ((ag.error ? [] : ag.data) as any[]) || [];
+        const porCasa = new Map<string, any[]>();
+        for (const a of ags) {
+          if (a.tipo === 'semana') continue;
+          if (a.data ? a.data !== hoje : a.dia_semana !== dow) continue;
+          (porCasa.get(a.local_id) || porCasa.set(a.local_id, []).get(a.local_id)!).push(a);
+        }
+        porCasa.forEach((lista, localId) => {
+          const datados = lista.filter((a) => !!a.data);
+          const a = (datados.length ? datados : lista).sort((x, y) => (min(x.horario) ?? 9999) - (min(y.horario) ?? 9999))[0];
+          (out[localId] ||= {}).agenda = `Hoje${a.horario ? ` ${horaH(a.horario)}` : ''} · ${a.titulo || 'Programação'}`;
+        });
+        for (const n of ((num.error ? [] : num.data) as any[]) || []) if (n.fundador_numero) (out[n.id] ||= {}).numero = n.fundador_numero;
+      }));
+      if (vivo) setExtras(out);
+    })().catch(() => {});
+    return () => { vivo = false; };
+  }, [idsLista]);
+  // Distância sem pedir permissão: usa a localização que o celular já liberou (ou a do filtro "Perto de mim").
+  const [posSilenciosa, setPosSilenciosa] = useState<{ latitude: number; longitude: number } | null>(null);
+  useEffect(() => {
+    let vivo = true;
+    (async () => {
+      try {
+        const p = await Location.getForegroundPermissionsAsync();
+        if (p.status !== 'granted') return;
+        const u = await Location.getLastKnownPositionAsync();
+        if (vivo && u) setPosSilenciosa({ latitude: u.coords.latitude, longitude: u.coords.longitude });
+      } catch {}
+    })();
+    return () => { vivo = false; };
+  }, []);
+  const posicao = coords || posSilenciosa;
+
 
   const carregar = useCallback(async () => {
     setLoading(true);
@@ -226,7 +309,7 @@ export default function CategoryListScreen() {
       let query = supabase
         .from('locais')
         .select(
-          'id, nome, categoria, subcategoria, bairro, bairro_exibicao, cidade, foto_capa_url, safe_space, plano_destaque, destaque_secao_fixada, destaque_secoes, destaque_ate, plano_comercial, plano_comercial_status, experiencias, rating_media, rating_total, lat, lng, logo_url, galeria_fotos, atributos, tipo_hospedagem, horario_funcionamento, publico_tags, atendimento_tipo'
+          'id, nome, categoria, subcategoria, subcategorias, bairro, bairro_exibicao, cidade, foto_capa_url, safe_space, plano_destaque, destaque_secao_fixada, destaque_secoes, destaque_ate, plano_comercial, plano_comercial_status, experiencias, rating_media, rating_total, lat, lng, logo_url, galeria_fotos, atributos, tipo_hospedagem, horario_funcionamento, publico_tags, atendimento_tipo, contato_telefone, especialidade'
         )
         .eq('status', 'aprovado')
         .limit(1000);
@@ -246,17 +329,33 @@ export default function CategoryListScreen() {
       // Locais cuja categoria PRINCIPAL é outra mas que também aparecem aqui (migration 072). Entram com a subcategoria desta categoria.
       if (categoriaReal && !experienciaSlug && slug !== 'destaques') {
         try {
-          const { data: extras } = await supabase.from('local_categorias_extra').select('local_id, subcategoria').eq('categoria', categoriaReal);
+          const { data: extras } = await supabase.from('local_categorias_extra').select('local_id, subcategoria, subcategorias').eq('categoria', categoriaReal);
           const jaTem = new Set(itens.map((i) => i.id));
           const novos = ((extras as any[]) || []).filter((x) => !jaTem.has(x.local_id));
           if (novos.length > 0) {
             const { data: ls } = await supabase
               .from('locais')
-              .select('id, nome, categoria, subcategoria, bairro, bairro_exibicao, cidade, foto_capa_url, safe_space, plano_destaque, destaque_secao_fixada, destaque_secoes, destaque_ate, plano_comercial, plano_comercial_status, experiencias, rating_media, rating_total, lat, lng, logo_url, galeria_fotos, atributos, tipo_hospedagem, horario_funcionamento, publico_tags, atendimento_tipo')
+              .select('id, nome, categoria, subcategoria, subcategorias, bairro, bairro_exibicao, cidade, foto_capa_url, safe_space, plano_destaque, destaque_secao_fixada, destaque_secoes, destaque_ate, plano_comercial, plano_comercial_status, experiencias, rating_media, rating_total, lat, lng, logo_url, galeria_fotos, atributos, tipo_hospedagem, horario_funcionamento, publico_tags, atendimento_tipo, contato_telefone, especialidade')
               .eq('status', 'aprovado')
               .in('id', novos.map((x) => x.local_id));
-            const subDe = new Map(novos.map((x) => [x.local_id as string, x.subcategoria as string | null]));
-            for (const l of ((ls as any[]) || [])) itens.push({ ...l, subcategoria: subDe.get(l.id) ?? null } as LocalItem);
+            const subDe = new Map(novos.map((x) => [x.local_id as string, { sub: x.subcategoria as string | null, subs: (x.subcategorias as string[] | null) ?? null }]));
+            // 02/12/2026 — regra da Andrea: destaque só na categoria PRINCIPAL. Aqui (categoria extra) o local entra
+            // só na lista, como card simples: sem plano/fixação (não vira banner, cupom nem Em Alta) e depois dos locais da casa.
+            for (const l of ((ls as any[]) || [])) {
+              const sx = subDe.get(l.id);
+              itens.push({
+                ...l,
+                subcategoria: sx?.sub ?? null,
+                subcategorias: sx?.subs ?? null,
+                soLista: true,
+                plano_comercial: 'freemium',
+                plano_comercial_status: 'ativo',
+                plano_destaque: 'basico',
+                destaque_secao_fixada: null,
+                destaque_secoes: [],
+                destaque_ate: null,
+              } as LocalItem);
+            }
           }
         } catch { /* migration 072 ainda não rodou: segue só com a categoria principal */ }
       }
@@ -265,7 +364,7 @@ export default function CategoryListScreen() {
       const cmp = compararDestaque<LocalItem>(secaoDestaque);
       // Ordem da lista: Premium/Fundador primeiro, depois Intermediário, depois os demais (Starter, Freemium).
       // Dentro de cada grupo vale a ordem de sempre (fixados no /admin, rotação, nome).
-      itens.sort((a, b) => ordemPlano(a) - ordemPlano(b) || Number(deveExibirGlow(b)) - Number(deveExibirGlow(a)) || cmp(a, b));
+      itens.sort((a, b) => ordemPlano(a) - ordemPlano(b) || Number(!!a.soLista) - Number(!!b.soLista) || Number(deveExibirGlow(b)) - Number(deveExibirGlow(a)) || cmp(a, b));
       setLocais(itens);
       // 142 — acolhimento e acessibilidade (consulta separada: não quebra a lista se a migração ainda não rodou)
       if (itens.length > 0) {
@@ -336,6 +435,12 @@ export default function CategoryListScreen() {
   // dos Roteiros. As opções saem só dos locais DESSE atalho (antes saíam de tudo e apareciam
   // pílulas sem resultado, como "Agência on-line" em Hospedagem).
   const modoTrip = palavrasTipo.length > 0;
+  // Dez/2026 — a lista mostra só a cidade do usuário (antes, em Palmas apareciam
+  // bares de SP a 1.497 km). Fica de fora: Trip/turismo (o destino é outro),
+  // atendimento on-line e quando o usuário escolheu outra cidade no filtro.
+  const cidadeUsuario = useCidadeAtual().cidade;
+  const alvoCidade = normCidade(cidadeUsuario);
+  const filtraPorCidade = !!alvoCidade && !modoTrip && slug !== 'turismo';
   const locaisDoTipo = useMemo(
     () => (modoTrip ? locais.filter((l) => palavrasTipo.some((p) => (l.subcategoria || '').toLowerCase().includes(p))) : locais),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -370,11 +475,19 @@ export default function CategoryListScreen() {
     }
     lista.push({ id: 'nota', label: 'Avaliação', icone: 'thumbs-up', opcoes: comNota ? ['4+ estrelas', '4,5+ estrelas'] : [], valor: filtros.nota });
     lista.push({ id: 'selo', label: 'Selo', icone: 'shield', opcoes: base.some((l) => l.safe_space) ? ['Safe Space'] : [], valor: filtros.selo });
+    lista.push({ id: 'cupom', label: 'Com cupom', curto: 'Cupom', icone: 'tag', opcoes: base.some((l) => !!extras[l.id]?.cupom) ? ['Com cupom hoje'] : [], valor: filtros.cupom });
     // Categorias: poucos filtros (a lista exata ainda será definida). Para mudar, ajuste FILTROS_CATEGORIA.
     if (modoTrip) return lista;
+    // 02/12/2026 — Artistas: só o que faz sentido para contratar/assistir (estilo e quem tem agenda).
+    if (categoriaReal === 'artistas') {
+      return [
+        { id: 'estilo', label: 'Estilo', icone: 'music', opcoes: unicos(base.map((l) => nomeBonito(l.especialidade))), valor: filtros.estilo },
+        { id: 'agenda', label: 'Com agenda', curto: 'Agenda', icone: 'calendar', opcoes: base.some((l) => !!extras[l.id]?.agenda) ? ['Com show marcado'] : [], valor: filtros.agenda },
+      ];
+    }
     if (categoriaReal === 'turismo') return lista.filter((f) => FILTROS_TURISMO.includes(f.id)).map((f) => (f.id === 'cidade' ? { ...f, label: 'Onde fica', opcoes: cidades } : f));
     return lista.filter((f) => FILTROS_CATEGORIA.includes(f.id));
-  }, [locais, locaisDoTipo, modoTrip, filtros, categoriaReal]);
+  }, [locais, locaisDoTipo, modoTrip, filtros, categoriaReal, extras]);
 
   const subcategoriasList = useMemo(() => {
     const reais = Array.from(
@@ -442,16 +555,18 @@ export default function CategoryListScreen() {
   const filteredPlaces = locais
     .map((item) => {
       const distanceKm =
-        coords && item.lat != null && item.lng != null
-          ? distanciaKm(coords.latitude, coords.longitude, item.lat, item.lng)
+        posicao && item.lat != null && item.lng != null
+          ? distanciaKm(posicao.latitude, posicao.longitude, item.lat, item.lng)
           : null;
       return { ...item, distanceKm };
     })
     .filter((item) => {
       const matchesFiltros =
-        (!filtros.cidade || nomeBonito(item.cidade) === filtros.cidade) &&
+        (filtros.cidade
+          ? nomeBonito(item.cidade) === filtros.cidade
+          : !filtraPorCidade || item.atendimento_tipo === 'online' || (categoriaReal === 'artistas' && !item.cidade) || normCidade(item.cidade) === alvoCidade) &&
         (!filtros.atende || (ATENDE[filtros.atende] || []).includes(item.atendimento_tipo || 'presencial')) &&
-        (!filtros.tipo || item.subcategoria === filtros.tipo) &&
+        (!filtros.tipo || item.subcategoria === filtros.tipo || (item.subcategorias || []).includes(filtros.tipo)) &&
         (!filtros.comodidade || (item.atributos?.comodidades || []).includes(filtros.comodidade)) &&
         (!filtros.bairro || nomeBonito(item.bairro_exibicao || item.bairro) === filtros.bairro) &&
         (!filtros.aberto || abertoAgora(item)) &&
@@ -459,7 +574,10 @@ export default function CategoryListScreen() {
         (!filtros.experiencia || (item.experiencias || []).some((e) => rotuloTag(e) === filtros.experiencia)) &&
         (!filtros.acolhimento || (item.acolhimento || []).includes(ACOLHIMENTO.find((a) => a.rotulo === filtros.acolhimento)?.slug || '')) &&
         (!filtros.nota || ((item.rating_total || 0) > 0 && (item.rating_media || 0) >= (filtros.nota.startsWith('4,5') ? 4.5 : 4))) &&
-        (!filtros.selo || item.safe_space);
+        (!filtros.selo || item.safe_space) &&
+        (!filtros.cupom || !!extras[item.id]?.cupom) &&
+        (!filtros.estilo || nomeBonito(item.especialidade) === filtros.estilo) &&
+        (!filtros.agenda || !!extras[item.id]?.agenda);
 
       const matchesSubcat = modoTrip
         ? true
@@ -467,7 +585,7 @@ export default function CategoryListScreen() {
         ? subcatAtiva === 'Em Alta'
           ? idsEmAlta.has(item.id)
           : subcatAtiva === 'Todas' || item.subcategoria === subcatAtiva
-        : selectedSubcat === null || chaveDoLocal(item, defsSub) === selectedSubcat;
+        : selectedSubcat === null || localNaSubcategoria(item, selectedSubcat, defsSub);
 
       const matchesTipo =
         palavrasTipo.length === 0 ||
@@ -495,9 +613,16 @@ export default function CategoryListScreen() {
     if (categoriaReal) buscarSubcategoriasDesligadas(categoriaReal).then((x) => { if (vivo) setSubDesligadas(x); });
     return () => { vivo = false; };
   }, [categoriaReal]);
+  // Dez/2026 — locais da cidade do usuário (mesma regra da lista). Subcategoria sem lugar na
+  // cidade não aparece; sem nenhum lugar na cidade, filtros e título também somem.
+  const locaisNaCidade = useMemo(
+    () => (filtraPorCidade ? locais.filter((l) => l.atendimento_tipo === 'online' || (categoriaReal === 'artistas' && !l.cidade) || normCidade(l.cidade) === alvoCidade) : locais),
+    [locais, filtraPorCidade, alvoCidade]
+  );
+  const semNadaNaCidade = filtraPorCidade && locais.length > 0 && locaisNaCidade.length === 0;
   const gruposSub = useMemo(
-    () => (defsSub ? agruparSubcategorias(locais, defsSub).filter((g) => !subDesligadas.has(g.chave) && (g.chave !== '' || (g.qtd > 0 && categoriaReal !== 'lugares'))) : []),
-    [locais, defsSub, subDesligadas]
+    () => (defsSub ? agruparSubcategorias(locaisNaCidade, defsSub).filter((g) => !subDesligadas.has(g.chave) && (filtraPorCidade ? g.qtd > 0 : true) && (g.chave !== '' || (g.qtd > 0 && categoriaReal !== 'lugares'))) : []),
+    [locaisNaCidade, defsSub, subDesligadas, filtraPorCidade]
   );
   const subVitrine = !!defsSub && selectedSubcat !== null && selectedSubcat !== '';
   // "Usar os banners da categoria" na subcategoria (Modo equipe): desligado = só o que é da subcategoria.
@@ -508,27 +633,36 @@ export default function CategoryListScreen() {
   const soLocais = subVitrine && !vitrineSub;
   // Nov/2026 — Bares: "Agenda" é a primeira subcategoria e abre por padrão (programação dos bares + destaques da agenda).
   // Tocar numa subcategoria mostra os bares (lista de locais).
-  const comAgenda = categoriaReal === 'lugares' && !subFixa && !experienciaSlug;
+  // 23/11: a Agenda saiu da categoria Bares (fica na aba Eventos, em "Hoje na cidade" e no perfil do bar).
+  // A categoria abre com TODOS os lugares; as subcategorias filtram a lista na própria tela.
+  const comAgenda = false;
   const modoAgenda = comAgenda && selectedSubcat === null && !searchQuery.trim();
+  const TODOS_DEF = { chave: '__todos', rotulo: 'Todos', curto: 'Todos', icone: 'grid', palavras: [] as string[] };
   const AGENDA_DEF = { chave: '__agenda', rotulo: 'Agenda', curto: 'Agenda', icone: 'calendar', palavras: [] as string[] };
   // Turismo: a navegação é pela aba Trip (Roteiros / Agências); a página de Agências lista todas as casas, sem ícones.
+  // 02/12/2026: a fileira já tem margem própria de 16; o -16 alinha com o título e os cartões (antes ficava 32 da borda).
   const subNode = gruposSub.length > 0 && !subFixa && categoriaReal !== 'turismo' ? (
+    <View style={{ marginHorizontal: -16 }}>
     <SubcategoriaBanners
-      grupos={comAgenda ? [{ chave: '__agenda', rotulo: 'Agenda', qtd: 1, foto: null } as any, ...gruposSub] : gruposSub}
-      defs={comAgenda ? [AGENDA_DEF as any, ...(defsSub || [])] : defsSub}
-      selecionada={comAgenda && selectedSubcat === null ? '__agenda' : selectedSubcat}
+      // 02/12/2026 — "Todos" como primeira bolinha (volta para a lista completa); marcada quando nenhuma subcategoria está aberta.
+      // 02/12/2026 — em Bares, a última bolinha "Agenda dos bares" abre a aba Eventos só com a programação dos bares
+      grupos={[...(gruposSub.length > 1 ? [{ chave: '__todos', rotulo: 'Todos', qtd: locaisNaCidade.length, foto: null } as any] : []), ...gruposSub, ...(slug === 'bares' ? [{ chave: '__agendabares', rotulo: 'Agenda dos bares', qtd: 1, foto: null } as any] : [])]}
+      defs={[TODOS_DEF as any, ...(defsSub || []), { chave: '__agendabares', rotulo: 'Agenda dos bares', curto: 'Agenda dos bares', icone: 'calendar', palavras: [] } as any]}
+      selecionada={selectedSubcat === null ? (gruposSub.length > 1 ? '__todos' : null) : selectedSubcat}
       cor={categoriaConfig?.color}
       categoriaAviso={slug}
       estado={estadoSub}
-      onAbrir={(chave) => (chave === '__agenda' ? setSelectedSubcat(null) : paginasSub.has(chave)
+      onAbrir={(chave) => (chave === '__agendabares' ? router.push({ pathname: '/agenda-bares' as any, params: { agenda: '1' } }) : chave === '__agenda' || chave === '__todos' ? setSelectedSubcat(null) : paginasSub.has(chave)
         ? router.push({ pathname: '/category/[id]' as any, params: { id: slug, sub: chave } })
-        : router.push({ pathname: '/category/[id]' as any, params: { id: slug, sub: chave } }))}
+        // sem página própria: filtra aqui mesmo; tocar de novo volta para todos
+        : setSelectedSubcat((atual) => (atual === chave ? null : chave)))}
     />
+    </View>
   ) : undefined;
 
   // Filtros pequenos, logo abaixo da busca.
   const filtrosNode = (
-    <View style={styles.filterSection}>
+    <View style={[styles.filterSection, { marginTop: 16, marginHorizontal: -16 }]}>
       <FiltrosPilulas
         filtros={filtrosDef}
         onSelecionar={(id, v) => setFiltros((f) => ({ ...f, [id]: v }))}
@@ -542,21 +676,29 @@ export default function CategoryListScreen() {
   return (
     <View style={styles.container}>
       <SafeAreaView style={[styles.safeArea, { paddingTop: insets.top }]}>
-        <CabecalhoTela titulo={decodedTitle} subtitulo={isTodos || experienciaSlug ? undefined : SUBTITULO_CATEGORIA[slug as CategoriaSlugUI]} />
-
-        <View style={styles.searchContainer}>
-          <Feather name="search" size={20} color={COLORS.textPrimary} />
-          <TextInput
-            style={styles.searchInput}
-            placeholder={`Buscar em ${decodedTitle}...`}
-            placeholderTextColor={COLORS.textSecondary}
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-          />
+        {/* 02/12/2026 (modelo iFood) — voltar e busca na mesma linha. As pílulas de categoria saíram (decisão: as subcategorias redondas ficam logo abaixo). */}
+        <View style={styles.topoBusca}>
+          <TouchableOpacity
+            style={styles.topoVoltar}
+            onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)' as any))}
+            accessibilityRole="button"
+            accessibilityLabel="Voltar"
+          >
+            <Feather name="chevron-left" size={24} color={COLORS.textPrimary} />
+          </TouchableOpacity>
+          <View style={styles.topoCampo}>
+            <Feather name="search" size={18} color="#B8B0C8" />
+            <TextInput
+              style={styles.searchInput}
+              placeholder={`Buscar em ${decodedTitle}`}
+              placeholderTextColor="#B8B0C8"
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+              returnKeyType="search"
+            />
+          </View>
         </View>
-
-        {filtrosNode}
-
+        {/* dez/2026 (B4): os filtros ficam depois da vitrine (Patrocínio Master → subcategorias → Conheça → cupons) */}
         {!modoTrip && !!experienciaSlug && subcategoriasList.length > 1 && (
           <View style={styles.filterSection}>
             <FlatList
@@ -597,6 +739,27 @@ export default function CategoryListScreen() {
             keyExtractor={(item) => item.id}
             ListHeaderComponent={
               <>
+                {/* 02/12/2026 — ordem: subcategorias → filtros → banners (patrocínio, rotativo, cupons) → lista */}
+                {subNode}
+                {/* 02/12/2026 — Destaques no mesmo modelo das categorias: bolinhas (Todos + categorias dos fundadores). */}
+                {catsDestaques.length > 1 && (
+                  <View style={{ marginHorizontal: -16 }}>
+                    <SubcategoriaBanners
+                      grupos={[{ chave: '__todos', rotulo: 'Todos', qtd: locais.length, foto: null } as any, ...catsDestaques.map((c) => ({ chave: c, rotulo: ROTULO_CAT_DESTAQUES[c] || CATEGORIA_REAL_LABEL[c] || c, qtd: locais.filter((l) => l.categoria === c).length, foto: null } as any))]}
+                      defs={[TODOS_DEF as any, ...catsDestaques.map((c) => {
+                        const cfg = Object.values(CATEGORIAS).find((k) => k.categoriaReal === c);
+                        const rotulo = ROTULO_CAT_DESTAQUES[c] || CATEGORIA_REAL_LABEL[c] || c;
+                        return { chave: c, rotulo, curto: rotulo, icone: cfg?.icon || 'star', cor: cfg?.color, palavras: [] } as any;
+                      })]}
+                      selecionada={catDestaques ?? '__todos'}
+                      cor={categoriaConfig?.color}
+                      categoriaAviso={slug}
+                      onAbrir={(chave) => setCatDestaques(chave === '__todos' ? null : (atual: any) => (atual === chave ? null : chave))}
+                    />
+                  </View>
+                )}
+                {locaisNaCidade.length > 0 && filtrosNode}
+                <View style={{ marginTop: 12 }} />
                 {!searchQuery.trim() && !(subFixa && (!paginasOk || !vitrineSub)) && (
                   <VitrineCategoria
                     // Subcategoria aberta (Bares › Botecos…): vitrine própria — patrocinador e banners da subcategoria.
@@ -605,8 +768,8 @@ export default function CategoryListScreen() {
                     titulo={decodedTitle}
                     categoriaReal={categoriaReal}
                     // Página própria da subcategoria: cupons só das casas dela.
-                    idsLocaisOfertas={subFixa ? locais.filter((l) => chaveDoLocal(l, defsSub) === subFixa).map((l) => l.id) : undefined}
-                    locais={vitrineSub ? locais.filter((l) => chaveDoLocal(l, defsSub) === selectedSubcat) : locais}
+                    idsLocaisOfertas={subFixa ? locais.filter((l) => !l.soLista && localNaSubcategoria(l, subFixa, defsSub)).map((l) => l.id) : undefined}
+                    locais={(vitrineSub ? locais.filter((l) => localNaSubcategoria(l, selectedSubcat as string, defsSub)) : locais).filter((l) => !l.soLista)}
                     slugPai={vitrineSub && herdaSub ? slug : undefined}
                     locaisPai={vitrineSub && herdaSub ? locais : undefined}
                     telaBanners={vitrineSub ? `cat:${slug}:${selectedSubcat}` : undefined}
@@ -614,37 +777,53 @@ export default function CategoryListScreen() {
                     semOfertas={soLocais}
                     fundadores={slug === 'destaques'}
                     tituloLista={null}
-                    aposOfertas={subNode}
+                    tituloBanner={undefined} // 02/12: sem título acima do banner (mesmo padrão de Eventos)
                   />
                 )}
-                {catsDestaques.length > 1 && (
-                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.chipsContainer, { paddingHorizontal: 0 }]} style={{ marginTop: 14 }}>
-                    {[null, ...catsDestaques].map((c) => {
-                      const ativo = catDestaques === c;
-                      const rotulo = c ? ROTULO_CAT_DESTAQUES[c] || CATEGORIA_REAL_LABEL[c] || c : 'Todos';
-                      return (
-                        <TouchableOpacity key={c || 'todos'} style={[styles.chip, ativo && styles.chipActive]} onPress={() => setCatDestaques(c)} activeOpacity={0.8} accessibilityRole="button" accessibilityState={{ selected: ativo }}>
-                          <Text style={[styles.chipText, ativo && styles.chipTextActive]}>{rotulo}</Text>
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </ScrollView>
-                )}
+                {/* Com busca, a vitrine some: as subcategorias continuam acima dos filtros. */}
                 {modoAgenda && <AgendaBares categoria="lugares" cor={categoriaConfig?.color} publico={PUBLICOS.find((p) => p.rotulo === filtros.publico)?.slug || null} />}
-                {!modoAgenda && <View style={styles.contagemRow}>
-                  <Text style={styles.contagemTxt}>{slug === 'destaques' ? 'Destaques' : 'Locais'}</Text>
-                  <Text style={styles.contagemQtd}>{filteredPlaces.length} {filteredPlaces.length === 1 ? 'resultado' : 'resultados'}</Text>
+                {!modoAgenda && filteredPlaces.length > 0 && <View style={styles.contagemRow}>
+                  <Text style={styles.contagemTxt}>{slug === 'destaques' ? 'Membros Fundadores' : filtraPorCidade ? `Em ${cidadeUsuario}` : 'Todos os lugares'}</Text>
+                  <Text style={styles.contagemQtd}>{filteredPlaces.length} {filteredPlaces.length === 1 ? 'lugar' : 'lugares'}</Text>
                 </View>}
               </>
             }
             contentContainerStyle={styles.listContent}
             showsVerticalScrollIndicator={false}
             ListEmptyComponent={
-              modoAgenda ? undefined : (
+              modoAgenda ? undefined : semNadaNaCidade && !searchQuery.trim() ? (
+              <View style={styles.vazioCidade}>
+                <View style={styles.vazioCab}>
+                  <View style={styles.vazioIcone}><Feather name="map-pin" size={20} color="#1A0B2E" /></View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.vazioTitulo}>{`Ainda não temos lugares em ${cidadeUsuario}`}</Text>
+                    <Text style={styles.vazioSub}>{`${decodedTitle} chega aqui com a sua ajuda.`}</Text>
+                  </View>
+                </View>
+                <TouchableOpacity style={styles.vazioLinha} onPress={() => void abrirWhatsParceiros(`Olá! Quero indicar um lugar de ${decodedTitle} em ${cidadeUsuario} para o app Dicas LGBT+.`)} activeOpacity={0.8} accessibilityRole="button">
+                  <View style={[styles.vazioLinhaIcone, { backgroundColor: 'rgba(225,48,108,0.16)' }]}><Feather name="heart" size={16} color="#FF4FA3" /></View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.vazioLinhaTitulo}>Indicar um lugar</Text>
+                    <Text style={styles.vazioLinhaSub}>Conhece um lugar acolhedor? A gente convida</Text>
+                  </View>
+                  <Feather name="chevron-right" size={18} color="#8A829C" />
+                </TouchableOpacity>
+                <TouchableOpacity style={[styles.vazioLinha, { borderBottomWidth: 0 }]} onPress={() => void abrirWhatsParceiros(`Olá! Tenho um negócio de ${decodedTitle} em ${cidadeUsuario} e quero cadastrar no app Dicas LGBT+.`)} activeOpacity={0.8} accessibilityRole="button">
+                  <View style={[styles.vazioLinhaIcone, { backgroundColor: 'rgba(52,211,153,0.16)' }]}><Feather name="briefcase" size={16} color="#34D399" /></View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.vazioLinhaTitulo}>Tenho um negócio aqui</Text>
+                    <Text style={styles.vazioLinhaSub}>Cadastro grátis em poucos minutos</Text>
+                  </View>
+                  <Feather name="chevron-right" size={18} color="#8A829C" />
+                </TouchableOpacity>
+              </View>
+              ) : (
               <View style={styles.emptyContainer}>
                 <Feather name="compass" size={32} color={COLORS.textMuted} />
                 <Text style={styles.emptyTitle}>
-                  {locais.length > 0
+                  {filtraPorCidade && locais.length > 0 && !searchQuery.trim() && !Object.values(filtros).some(Boolean)
+                    ? `Ainda não temos lugares em ${cidadeUsuario}`
+                    : locais.length > 0
                     ? 'Nada encontrado com esses filtros'
                     : experienciaSlug
                     ? 'Ainda não temos locais com essa experiência'
@@ -660,60 +839,115 @@ export default function CategoryListScreen() {
               </View>
               )
             }
-            renderItem={({ item }) => {
+            renderItem={({ item, index }) => {
+              // dez/2026 (B4) — 3 níveis pela ordemPlano: Premium/Fundador (cartão grande), Intermediário (médio),
+              // demais (linha simples, agrupadas num bloco). Em todos: agenda de hoje do bar em rosa, se houver.
               const isFavorited = favoritos.includes(item.id);
-              const premium = ordemPlano(item) === 0;
+              const nivel = ordemPlano(item);
               const avaliado = item.rating_total > 0;
-              const tipo = item.subcategoria || CATEGORIA_REAL_LABEL[item.categoria] || item.categoria;
-              const lugar = textoLocalizacao(item);
-              const fundador = (item.plano_comercial === 'fundador' && (item.plano_comercial_status ?? 'ativo') === 'ativo') || idsSeloFundador.has(item.id);
-              const cartao = (
+              const fundador = !item.soLista && ((item.plano_comercial === 'fundador' && (item.plano_comercial_status ?? 'ativo') === 'ativo') || idsSeloFundador.has(item.id)); // extra = só lista: sem selo/borda
+              const ex = extras[item.id] || {};
+              // 02/12/2026 — artista: tipo (Solo, Drag, DJ…) e cidade no lugar do bairro (endereço não faz sentido)
+              const tipoArtista = categoriaReal === 'artistas' ? ((defsSub || []).find((d) => d.chave === chaveDoLocal(item, defsSub))?.curto || item.subcategoria || '').replace(/\n/g, ' ') : '';
+              const bairro = categoriaReal === 'artistas' ? [tipoArtista, nomeBonito(item.cidade)].filter(Boolean).join(' · ') : nomeBonito(item.bairro_exibicao || item.bairro) || item.cidade;
+              const dist = item.distanceKm != null && item.distanceKm < 200 ? (item.distanceKm < 1 ? `${Math.max(50, Math.round((item.distanceKm * 1000) / 50) * 50)} m` : `${item.distanceKm.toFixed(1).replace('.', ',')} km`) : null;
+              const aberto = abertoAgora(item);
+              const linhaLugar = (
+                <Text style={styles.nvLugar} numberOfLines={1}>
+                  {[bairro, dist].filter(Boolean).join(' · ')}
+                  {aberto && nivel <= 1 ? <Text style={{ color: '#34D399' }}>{' · Aberto'}</Text> : null}
+                  {avaliado && nivel <= 1 ? <Text>{`  ★ ${item.rating_media.toFixed(1).replace('.', ',')}`}</Text> : null}
+                </Text>
+              );
+              const agendaHoje = ex.agenda ? <Text style={styles.nvAgenda} numberOfLines={1}>{ex.agenda}</Text> : null;
+              const coracao = (
                 <TouchableOpacity
-                  style={[styles.placeCard, premium && !fundador && styles.placeCardPremium]} // Fundador já tem o selo: sem contorno colorido
-                  onPress={() => router.push(`/business/${item.id}` as any)}
-                  activeOpacity={0.88}
+                  style={styles.favBtn}
+                  onPress={() => handleToggleFavorito(item.id)}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                  accessibilityRole="button"
+                  accessibilityLabel={isFavorited ? 'Remover dos favoritos' : 'Salvar nos favoritos'}
                 >
-                  {/* Membro Fundador: selo oficial no canto da foto (no lugar do contorno neon). */}
-                  <ComSeloFundador ativo={fundador} tamanho={26}>
-                    <View style={styles.placeThumb}>
-                      {item.foto_capa_url ? (
-                        <Image source={{ uri: item.foto_capa_url }} style={styles.placeThumbImg} />
-                      ) : (
-                        <Feather name="map-pin" size={20} color={COLORS.pink} />
-                      )}
-                    </View>
-                  </ComSeloFundador>
+                  <Feather name="heart" size={18} color={isFavorited ? '#FF4FA3' : COLORS.textMuted} />
+                </TouchableOpacity>
+              );
+              const rotulo = [nomeNaLista(item.nome), fundador && ex.numero ? `Fundador número ${ex.numero}` : null, bairro, dist, aberto ? 'Aberto agora' : null, ex.agenda, ex.cupom].filter(Boolean).join('. ');
+              const abrir = () => router.push(`/business/${item.id}` as any);
 
-                  <View style={{ flex: 1, gap: 3 }}>
-                    <Text style={styles.placeName} numberOfLines={1}>{nomeNaLista(item.nome)}</Text>
-                    <Text style={styles.placeSubcat} numberOfLines={1}>{tipo}</Text>
-                    <Text style={styles.placeAddress} numberOfLines={1}>{lugar}</Text>
-                    {(item.distanceKm != null || avaliado) && (
-                      <View style={styles.placeFooterRow}>
-                        {item.distanceKm != null && <Text style={styles.placeDistance}>{`${item.distanceKm.toFixed(1)} km`}</Text>}
-                        {avaliado && (
-                          <View style={styles.ratingBadge}>
-                            <Feather name="star" size={11} color={COLORS.gold} />
-                            <Text style={styles.ratingText}>{item.rating_media.toFixed(1)}</Text>
-                          </View>
-                        )}
+              // 02/12/2026 — linha única no modelo iFood (mesmo tamanho para todos): logo redondo, nome, nota + público
+              // predominante, bairro · distância · aberto e, só nos planos pagos, as etiquetas de cupom e agenda de hoje.
+              // A ordem continua pela regra comercial (ordemPlano); o Patrocínio Master segue como cartão grande no topo.
+              const pago = nivel <= 1;
+              const publico = PUBLICOS.filter((p) => (item.publico_tags || []).includes(p.slug)).slice(0, 2).map((p) => p.rotulo);
+              const logo = item.logo_url || item.foto_capa_url;
+              // 02/12/2026 — especialidade (ex.: Endocrinologista) e convênio na linha de baixo; sem o campo,
+              // usa o que vem depois do " - " no nome ("Marcelo Brandão Jacob - endocrinologista").
+              const partesNome = item.nome.split(/\s+[-–]\s+/);
+              const espDoNome = partesNome.length > 1 ? partesNome.slice(1).join(' ') : '';
+              const especialidade = (item.especialidade || espDoNome || '').trim();
+              const nomeExibir = espDoNome && !item.especialidade ? partesNome[0] : item.nome;
+              const conv = String(item.atributos?.convenio || '').toLowerCase();
+              const atend = item.atendimento_tipo === 'online' ? (categoriaReal === 'saude' ? 'Teleconsulta' : 'On-line') : item.atendimento_tipo === 'ambos' ? (categoriaReal === 'saude' ? 'Presencial e teleconsulta' : 'Presencial e on-line') : '';
+              const convTxt = conv === 'aceita' || conv === 'sim' ? 'Aceita convênio' : conv === 'particular' || conv === 'nao' ? 'Só particular' : conv === 'ambos' ? 'Convênio e particular' : '';
+              const whats = numeroWhats(item.contato_telefone);
+              const iniciais = nomeNaLista(nomeExibir).split(/\s+/).filter((w) => w.length > 2).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+              return (
+                <TouchableOpacity style={styles.ifLinha} onPress={abrir} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel={rotulo}>
+                  <View style={styles.ifLogoCaixa}>
+                    <View style={styles.ifLogo}>
+                      {logo ? <FotoRedonda logo={item.logo_url} foto={item.foto_capa_url} raio={24} /> : <Text style={styles.ifIniciais}>{iniciais || '•'}</Text>}
+                    </View>
+                    {fundador && <SeloFundador tamanho={17} style={styles.ifSelo} />}
+                  </View>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <View style={styles.ifNomeLinha}>
+                      <Text style={styles.ifNome} numberOfLines={1}>{nomeNaLista(nomeExibir)}</Text>
+                      {fundador && !!ex.numero && <Text style={styles.ifNumero}>Nº {String(ex.numero).padStart(2, '0')}</Text>}
+                      {nivel === 0 && !fundador && <View style={styles.ifDestaque}><Text style={styles.ifDestaqueTxt}>Destaque</Text></View>}
+                    </View>
+                    {(!!especialidade || !!convTxt || !!atend) && (
+                      <Text style={styles.ifEsp} numberOfLines={1}>
+                        {[especialidade ? especialidade.charAt(0).toUpperCase() + especialidade.slice(1) : '', atend].filter(Boolean).join(' · ')}
+                        {(especialidade || atend) && convTxt ? ' · ' : ''}
+                        {convTxt ? <Text style={{ color: conv === 'particular' || conv === 'nao' ? '#B8B0C8' : '#34D399' }}>{convTxt}</Text> : null}
+                      </Text>
+                    )}
+                    {(avaliado || publico.length > 0) && (
+                      <Text style={styles.ifInfo} numberOfLines={1}>
+                        {avaliado ? <Text style={styles.ifNota}>{`★ ${item.rating_media.toFixed(1).replace('.', ',')}`}<Text style={styles.ifQtd}>{` (${item.rating_total})`}</Text></Text> : null}
+                        {avaliado && publico.length > 0 ? '  ' : ''}
+                        {publico.length > 0 ? <Text style={styles.ifPublico}>{`Público ${publico.join(' · ')}`}</Text> : null}
+                      </Text>
+                    )}
+                    <Text style={styles.ifLugar} numberOfLines={1}>
+                      {[bairro, dist].filter(Boolean).join(' · ')}
+                      {aberto ? <Text style={{ color: '#34D399' }}>{' · Aberto'}</Text> : null}
+                    </Text>
+                    {pago && (!!ex.cupom || !!ex.agenda) && (
+                      <View style={styles.ifChips}>
+                        {!!ex.cupom && <View style={[styles.ifChip, styles.ifChipCupom]}><Feather name="tag" size={12} color="#FF8AC4" /><Text style={[styles.ifChipTxt, { color: '#FF8AC4' }]} numberOfLines={2}>{ex.cupom.replace(/^Cupom:\s*/i, '').replace(/\.\s*$/, '')}</Text></View>}
+                        {!!ex.agenda && <View style={[styles.ifChip, styles.ifChipAgenda]}><Feather name="music" size={12} color="#C4B5FD" /><Text style={[styles.ifChipTxt, { color: '#C4B5FD' }]} numberOfLines={2}>{ex.agenda}</Text></View>}
                       </View>
                     )}
                   </View>
-
-                  <TouchableOpacity
-                    style={styles.favBtn}
-                    onPress={() => handleToggleFavorito(item.id)}
-                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                    accessibilityRole="button"
-                    accessibilityLabel={isFavorited ? 'Remover dos favoritos' : 'Salvar nos favoritos'}
-                  >
-                    <Feather name="heart" size={18} color={isFavorited ? COLORS.pink : COLORS.textMuted} />
-                  </TouchableOpacity>
+                  <View style={styles.ifAcoes}>
+                    {!!whats && (
+                      <TouchableOpacity
+                        style={styles.ifWhats}
+                        onPress={() => void abrirWhatsLocal(whats, nomeNaLista(nomeExibir))}
+                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Falar com ${nomeNaLista(nomeExibir)} no WhatsApp`}
+                      >
+                        <Ionicons name="logo-whatsapp" size={17} color="#25D366" />
+                      </TouchableOpacity>
+                    )}
+                    {coracao}
+                  </View>
                 </TouchableOpacity>
               );
-              return cartao;
             }}
+
           />
         )}
       </SafeAreaView>
@@ -722,7 +956,51 @@ export default function CategoryListScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: COLORS.background },
+  container: { flex: 1, backgroundColor: '#0F0A1A' }, // 02/12/2026: mesmo fundo da Home
+  // 02/12/2026 — linha no modelo iFood
+  ifLinha: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, paddingHorizontal: 12, marginBottom: 10, backgroundColor: '#1C1530', borderRadius: 18 },
+  ifSeparador: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#2E2545' },
+  ifLogoCaixa: { width: 48, height: 48, flexShrink: 0 }, // 03/12/2026: bolinha menor (era 58)
+  ifLogo: { width: 48, height: 48, borderRadius: 24, overflow: 'hidden', backgroundColor: '#2E2545', borderWidth: 1, borderColor: 'rgba(255,255,255,0.10)', alignItems: 'center', justifyContent: 'center' },
+  ifIniciais: { color: '#FFFFFF', fontSize: 15, fontWeight: '800' },
+  ifSelo: { position: 'absolute', right: -4, bottom: -4 },
+  ifNomeLinha: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  ifNome: { color: '#FFFFFF', fontSize: 15.5, fontWeight: '700', flexShrink: 1 },
+  ifNumero: { color: '#F5C451', fontSize: 11, fontWeight: '800' },
+  ifDestaque: { borderWidth: 1, borderColor: '#4A3F66', borderRadius: 8, paddingHorizontal: 6, paddingVertical: 1 },
+  ifDestaqueTxt: { color: '#B8B0C8', fontSize: 10.5, fontWeight: '600' },
+  ifInfo: { marginTop: 3, fontSize: 13 },
+  ifNota: { color: '#FFFFFF', fontWeight: '700' },
+  ifQtd: { color: '#8E86A0', fontWeight: '400' },
+  ifPublico: { color: 'rgba(245,196,81,0.82)', fontWeight: '500' },
+  ifEsp: { color: '#D9D3E6', fontSize: 13, marginTop: 3 },
+  ifAcoes: { alignItems: 'center', gap: 10 },
+  ifWhats: { width: 32, height: 32, borderRadius: 16, backgroundColor: 'rgba(37,211,102,0.14)', alignItems: 'center', justifyContent: 'center' },
+  ifLugar: { color: '#B8B0C8', fontSize: 13, marginTop: 3 },
+  ifChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 8 },
+  ifChip: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 28, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12, alignSelf: 'flex-start', maxWidth: '100%' }, // 03/12: texto do cupom inteiro (até 2 linhas)
+  ifChipCupom: { backgroundColor: 'rgba(255,79,163,0.14)' },
+  ifChipAgenda: { backgroundColor: 'rgba(168,85,247,0.14)' },
+  ifChipTxt: { fontSize: 12, fontWeight: '700', flexShrink: 1 },
+  // dez/2026 (B4) — lista em 3 níveis
+  nvGrande: { backgroundColor: '#1C1530', borderRadius: 18, overflow: 'hidden', marginBottom: 10, borderWidth: 1, borderColor: '#3B2F58' },
+  nvGrandeFoto: { height: 130, backgroundColor: '#3B1C6B', alignItems: 'center', justifyContent: 'center' },
+  nvSelo: { position: 'absolute', right: 10, bottom: 10 },
+  nvGrandeCorpo: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingVertical: 12 },
+  nvMedio: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#1C1530', borderRadius: 18, padding: 12, marginBottom: 10 },
+  nvMedioFoto: { width: 72, height: 72, borderRadius: 14, backgroundColor: '#2E2545', overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  nvNome: { color: '#FFFFFF', fontSize: 16, fontWeight: '700' },
+  nvNumero: { color: '#F5C451', fontSize: 11, fontWeight: '800' },
+  nvLugar: { color: '#B8B0C8', fontSize: 13, marginTop: 2 },
+  nvAgenda: { color: '#FF8AC4', fontSize: 13, fontWeight: '600', marginTop: 4 },
+  nvCupom: { height: 26, paddingHorizontal: 10, borderRadius: 13, backgroundColor: 'rgba(245,158,11,0.18)', justifyContent: 'center', maxWidth: 150 },
+  nvCupomTxt: { color: '#F7B955', fontSize: 12, fontWeight: '700' },
+  nvLinha: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#1C1530', paddingHorizontal: 14, paddingVertical: 10, minHeight: 56 },
+  nvLinhaPrimeira: { borderTopLeftRadius: 18, borderTopRightRadius: 18 },
+  nvLinhaUltima: { borderBottomLeftRadius: 18, borderBottomRightRadius: 18, marginBottom: 10 },
+  nvLinhaSeparador: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#2E2545' },
+  nvLinhaNome: { color: '#FFFFFF', fontSize: 15, fontWeight: '600' },
+  nvLinhaLugar: { color: '#B8B0C8', fontSize: 12, marginTop: 2 },
   safeArea: { flex: 1 },
 
   headerBlock: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 10 },
@@ -732,6 +1010,14 @@ const styles = StyleSheet.create({
   categoryTitleText: { fontSize: 18, fontWeight: '800', color: COLORS.textPrimary },
 
   // Mesma pílula da busca da Home: 46 de altura, borda totalmente arredondada, fundo #232230.
+  topoBusca: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingTop: 6, marginBottom: 10 },
+  topoVoltar: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#1C1B26', alignItems: 'center', justifyContent: 'center' },
+  topoCampo: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, height: 44, borderRadius: 22, paddingHorizontal: 16, backgroundColor: '#1C1B26' },
+  catPilulasFaixa: { flexGrow: 0, marginBottom: 6 },
+  catPilulas: { paddingHorizontal: 16, gap: 8 },
+  catPilula: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 38, paddingHorizontal: 14, borderRadius: 19, backgroundColor: '#1C1B26' },
+  catPilulaAtiva: { backgroundColor: '#E1306C' },
+  catPilulaTxt: { fontSize: 14, fontWeight: '600', color: COLORS.textPrimary },
   searchContainer: { flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 16, marginBottom: 10, paddingHorizontal: 18, height: 46, borderRadius: 23, backgroundColor: '#232230' },
   searchInput: { flex: 1, color: COLORS.textPrimary, fontSize: 14, fontWeight: '600', letterSpacing: 0 },
 
@@ -753,6 +1039,15 @@ const styles = StyleSheet.create({
   distChipTextActive: { color: '#FFF', fontWeight: '700' },
 
   listContent: { paddingHorizontal: 16, paddingBottom: 32, gap: 10 },
+  vazioCidade: { marginTop: 8, backgroundColor: '#1C1530', borderRadius: 18, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 4 },
+  vazioCab: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingBottom: 14, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(255,255,255,0.10)' },
+  vazioIcone: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#F5C451', alignItems: 'center', justifyContent: 'center' },
+  vazioTitulo: { fontSize: 15, lineHeight: 19, fontWeight: '800', color: COLORS.textPrimary },
+  vazioSub: { fontSize: 12.5, lineHeight: 17, color: COLORS.textSecondary, marginTop: 2 },
+  vazioLinha: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 13, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(255,255,255,0.08)' },
+  vazioLinhaIcone: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+  vazioLinhaTitulo: { fontSize: 14.5, fontWeight: '700', color: COLORS.textPrimary },
+  vazioLinhaSub: { fontSize: 12, color: COLORS.textSecondary, marginTop: 1 },
   emptyContainer: { alignItems: 'center', gap: 8, paddingTop: 60, paddingHorizontal: 30 },
   emptyTitle: { fontSize: 13, fontWeight: '700', color: COLORS.textPrimary, marginTop: 6 },
   emptySub: { fontSize: 12, color: COLORS.textSecondary, textAlign: 'center' },
@@ -761,7 +1056,7 @@ const styles = StyleSheet.create({
   placeCardPremium: { borderColor: 'rgba(255, 213, 79, 0.45)' },
   // Fundador: a borda de arco-íris (BordaArcoIris) envolve o cartão; aqui some a borda comum e o raio acompanha.
   placeCardFundador: { borderWidth: 0, borderRadius: 16 },
-  contagemRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: 14, marginBottom: 2 },
+  contagemRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: 22, marginBottom: 12 },
   contagemTxt: { ...TITULO_SECAO },
   contagemQtd: { fontSize: 12, color: COLORS.textMuted, fontWeight: '600' },
   placeThumb: { width: 56, height: 56, borderRadius: 14, backgroundColor: '#1A1926', justifyContent: 'center', alignItems: 'center', overflow: 'hidden' },
@@ -779,3 +1074,33 @@ const styles = StyleSheet.create({
   ratingBadge: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   ratingText: { fontSize: 11, fontWeight: '700', color: COLORS.textPrimary },
 });
+
+function normCidade(c?: string | null): string {
+  return (c || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+}
+
+const WHATSAPP_PARCEIROS = '5511942942028';
+async function abrirWhatsParceiros(texto: string) {
+  const msg = encodeURIComponent(texto);
+  const app = `whatsapp://send?phone=${WHATSAPP_PARCEIROS}&text=${msg}`;
+  try {
+    if (await Linking.canOpenURL(app)) await Linking.openURL(app);
+    else await Linking.openURL(`https://api.whatsapp.com/send?phone=${WHATSAPP_PARCEIROS}&text=${msg}`);
+  } catch {}
+}
+
+// 02/12/2026 — WhatsApp direto da lista (telefone do cadastro). Número sem DDI ganha o 55.
+function numeroWhats(tel?: string | null): string {
+  let d = (tel || '').replace(/\D/g, '');
+  if (!d) return '';
+  if (d.length === 10 || d.length === 11) d = `55${d}`;
+  return d.length >= 12 ? d : '';
+}
+async function abrirWhatsLocal(numero: string, nome: string) {
+  const msg = encodeURIComponent(`Olá, ${nome}! Encontrei vocês no app Dicas LGBT+ e gostaria de mais informações.`);
+  const app = `whatsapp://send?phone=${numero}&text=${msg}`;
+  try {
+    if (await Linking.canOpenURL(app)) await Linking.openURL(app);
+    else await Linking.openURL(`https://api.whatsapp.com/send?phone=${numero}&text=${msg}`);
+  } catch {}
+}

@@ -9,6 +9,9 @@ import { I18nProvider } from '../lib/i18n';
 import { ModoParceiroProvider } from '../lib/modoParceiro';
 import EntradaModoParceiro from '../components/EntradaModoParceiro';
 import { configurarNotificacoes, ouvirToqueNaNotificacao } from '../lib/push';
+import { ligarAlertaNoNavegador } from '../lib/alertaWeb';
+
+ligarAlertaNoNavegador();
 
 configurarNotificacoes();
 

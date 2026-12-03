@@ -25,3 +25,6 @@ supabase-migration/042_pipeline_dados_iniciais.sql
 # 18/11: cópias antigas e saídas do Claude (não versionar)
 _to_delete/
 Claude outputs/
+
+# 03/12/2026: saída do "eas update" (export do iPhone) — não versionar
+dist/assetmap.json

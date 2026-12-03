@@ -13,6 +13,7 @@ import { recursosDaCategoria, useModoParceiro } from '../../lib/modoParceiro';
 import {
   ATENDIMENTO, cidadeOpcional, coordenadasAqui, coordenadasDoEndereco, DIAS_SEMANA, LIMITE_GALERIA, MAX_DESCRICAO, obterPagina, Pagina,
   premiumAtivo, PUBLICO_OPCOES, salvarSecao, Secao, telefoneCurto,
+  ATENDIMENTO_SAUDE, CONVENIO, temAtendimento,
 } from '../../lib/parceiro/pagina';
 
 const TITULO: Record<Secao, string> = { fotos: 'Fotos e vídeo', sobre: 'Sobre a casa', horarios: 'Horários', contato: 'Contato', endereco: 'Endereço e mapa' };
@@ -188,10 +189,16 @@ export function EditorPagina({ localIdAdm }: { localIdAdm?: string }) {
             <Campo rotulo="WhatsApp / telefone" valor={p.contato_telefone} aoMudar={(v) => mudar({ contato_telefone: v })} teclado="phone-pad" exemplo="(11) 90000-0000" erro={telefoneCurto(p.contato_telefone) ? 'Parece incompleto: confere se o DDD está incluído?' : null} />
             <Campo rotulo="E-mail" valor={p.contato_email} aoMudar={(v) => mudar({ contato_email: v.trim() })} teclado="email-address" autoCapitalize="none" />
             <Campo rotulo="Nome do contato" valor={p.contato_nome} aoMudar={(v) => mudar({ contato_nome: v })} ajuda="Só para a equipe Dicas falar com vocês." />
-            {p.categoria === 'servicos' && (
+            {p.categoria === 'artistas' && (
+              <Campo rotulo="Estilo" valor={p.especialidade} aoMudar={(v) => mudar({ especialidade: v })} exemplo="Ex.: Pop, Drag queen, MPB, DJ house" ajuda="Aparece na lista de Artistas e vira filtro." />
+            )}
+            {temAtendimento(p.categoria) && (
               <>
-                <Chips rotulo="Atendimento" opcoes={ATENDIMENTO} valor={p.atendimento_tipo} aoMudar={(v) => mudar({ atendimento_tipo: v })} />
-                <Campo rotulo="Especialidade" valor={p.especialidade} aoMudar={(v) => mudar({ especialidade: v })} exemplo="Ex.: Advocacia LGBT+, Psicologia" />
+                <Chips rotulo="Atendimento" opcoes={p.categoria === 'saude' ? ATENDIMENTO_SAUDE : ATENDIMENTO} valor={p.atendimento_tipo} aoMudar={(v) => mudar({ atendimento_tipo: v })} />
+                <Campo rotulo="Especialidade" valor={p.especialidade} aoMudar={(v) => mudar({ especialidade: v })} exemplo={p.categoria === 'saude' ? 'Ex.: Endocrinologista, Psicóloga, Fisioterapia pélvica' : 'Ex.: Advocacia LGBT+, Psicologia'} />
+                {p.categoria === 'saude' && (
+                  <Chips rotulo="Convênio" opcoes={CONVENIO} valor={p.convenio} aoMudar={(v) => mudar({ convenio: v })} />
+                )}
               </>
             )}
             {p.categoria === 'produtos' && (
@@ -231,7 +238,7 @@ const a = StyleSheet.create({
   voltar: { flexDirection: 'row', alignItems: 'center', gap: 2, marginTop: ESP.s, minHeight: 44, alignSelf: 'flex-start' },
   voltarTxt: { color: CP.dim, fontSize: 12, fontWeight: '700' },
   aviso: { color: CP.dim, fontSize: 13, lineHeight: 19, backgroundColor: CP.card, borderRadius: RAIO.m, padding: ESP.m, marginTop: ESP.l },
-  premium: { color: '#FFD54F', fontSize: 12, lineHeight: 17, backgroundColor: '#FFD54F14', borderRadius: RAIO.s, padding: ESP.m, marginTop: ESP.s },
+  premium: { color: '#A86A00', fontSize: 12, lineHeight: 17, backgroundColor: '#A86A0014', borderRadius: RAIO.s, padding: ESP.m, marginTop: ESP.s },
   galeria: { flexDirection: 'row', flexWrap: 'wrap', gap: ESP.s, marginTop: ESP.s },
   foto: { width: 96, height: 96, borderRadius: RAIO.s, overflow: 'hidden', backgroundColor: CP.card },
   dia: { marginTop: ESP.s, paddingBottom: ESP.s, borderBottomColor: CP.borda, borderBottomWidth: StyleSheet.hairlineWidth },

@@ -102,7 +102,7 @@ export default function AgendaBares({ categoria, extras, cor = '#E1306C', public
                     </View>
                   </View>
                   {!!dq.agenda?.horario && <Text style={[s.hora, { color: cor }]} numberOfLines={1}>{dq.agenda.horario}</Text>}
-                  <Text style={s.cardTit} numberOfLines={2}>{dq.agenda?.titulo && dq.agenda.titulo !== 'Programação da semana' ? dq.agenda.titulo : dq.agenda?.locais?.nome || 'Agenda'}</Text>
+                  <Text style={s.cardTit} numberOfLines={2}>{dq.agenda?.titulo && !/^Programação d[ao] (semana|dia)$/.test(dq.agenda.titulo) ? dq.agenda.titulo : dq.agenda?.locais?.nome || 'Agenda'}</Text>
                   <Text style={s.cardCasa} numberOfLines={2}>{dq.agenda?.locais?.nome || ''}</Text>
                   {!!publicoDa(dq.agenda) && <Text style={s.cardPub} numberOfLines={1}>{publicoDa(dq.agenda)}</Text>}
                 </TouchableOpacity>
@@ -118,7 +118,7 @@ export default function AgendaBares({ categoria, extras, cor = '#E1306C', public
                     <View style={[s.selo, ehHoje && { backgroundColor: cor }]}><Text style={s.seloTxt}>{ehHoje ? 'HOJE' : `${DIAS_CURTOS[d.getDay()]} ${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}`}</Text></View>
                   </View>
                   {!!x.horario && <Text style={[s.hora, { color: cor }]} numberOfLines={1}>{x.horario}</Text>}
-                  <Text style={s.cardTit} numberOfLines={2}>{x.titulo && x.titulo !== 'Programação da semana' ? x.titulo : x.locais?.nome}</Text>
+                  <Text style={s.cardTit} numberOfLines={2}>{x.titulo && !/^Programação d[ao] (semana|dia)$/.test(x.titulo) ? x.titulo : x.locais?.nome}</Text>
                   <Text style={s.cardCasa} numberOfLines={2}>{x.locais?.nome || ''}</Text>
                   {!!publicoDa(x) && <Text style={s.cardPub} numberOfLines={1}>{publicoDa(x)}</Text>}
                 </TouchableOpacity>
@@ -142,7 +142,7 @@ export default function AgendaBares({ categoria, extras, cor = '#E1306C', public
             <TouchableOpacity key={`${x.id}-${chaveDia(b.d)}`} style={s.linha} onPress={() => router.push(`/business/${x.local_id}` as any)} activeOpacity={0.85} accessibilityRole="button">
               <View style={s.foto}>{fotoDe(x) ? <Image source={{ uri: fotoDe(x) as string }} style={StyleSheet.absoluteFill} resizeMode="cover" /> : <Feather name="music" size={20} color="#B39DDB" />}</View>
               <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={s.linhaTit} numberOfLines={2}>{x.titulo && x.titulo !== 'Programação da semana' ? x.titulo : x.locais?.nome}</Text>
+                <Text style={s.linhaTit} numberOfLines={2}>{x.titulo && !/^Programação d[ao] (semana|dia)$/.test(x.titulo) ? x.titulo : x.locais?.nome}</Text>
                 <Text style={[s.hora, { color: cor, marginTop: 4 }]} numberOfLines={1}>{x.horario || 'Programação do dia'}{rank(x) < 2 ? '  ★' : ''}</Text>
                 <Text style={s.local} numberOfLines={1}>{x.locais?.nome} · {x.locais?.bairro_exibicao || x.locais?.bairro || x.locais?.cidade}</Text>
                 {(!!publicoDa(x) || !!x.entrada || !!x.lista) && (

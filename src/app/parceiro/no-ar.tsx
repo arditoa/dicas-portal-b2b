@@ -17,7 +17,7 @@ type Linha = { chave: string; titulo: string; sub: string; foto?: string | null;
 const dia = (iso: string) => new Date(iso).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit', timeZone: 'America/Sao_Paulo' }).replace('.', '');
 const hora = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' });
 const hojeISO = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
-const COR_TOM = { ok: '#4CAF7D', alerta: '#F2A900', neutro: CP.dim };
+const COR_TOM = { ok: '#248A3D', alerta: '#A86A00', neutro: CP.dim };
 const STATUS_FESTA: Record<string, { txt: string; tom: 'ok' | 'alerta' | 'neutro' }> = {
   aprovado: { txt: 'No app', tom: 'ok' }, pendente: { txt: 'Em análise', tom: 'alerta' }, rejeitado: { txt: 'Não aprovada', tom: 'neutro' },
 };
@@ -112,12 +112,12 @@ export default function NoArAgora() {
 const a = StyleSheet.create({
   voltar: { flexDirection: 'row', alignItems: 'center', gap: 2, marginTop: ESP.s, minHeight: 44, alignSelf: 'flex-start' },
   voltarTxt: { color: CP.dim, fontSize: 12, fontWeight: '700' },
-  verPagina: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: '#2A2938', borderRadius: RAIO.s, minHeight: 46 },
+  verPagina: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: '#E5E5EA', borderRadius: RAIO.s, minHeight: 46 },
   verPaginaTxt: { color: '#FFF', fontSize: 14, fontWeight: '800' },
   lista: { backgroundColor: CP.card, borderColor: CP.borda, borderWidth: 1, borderRadius: RAIO.m, overflow: 'hidden' },
   linha: { flexDirection: 'row', alignItems: 'center', gap: ESP.m, padding: ESP.m, minHeight: 60 },
   borda: { borderBottomWidth: 1, borderBottomColor: CP.borda },
-  thumb: { width: 40, height: 40, borderRadius: 10, backgroundColor: '#232230', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  thumb: { width: 40, height: 40, borderRadius: 10, backgroundColor: '#E5E5EA', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   thumbImg: { width: 40, height: 40 },
   tit: { color: CP.texto, fontSize: 14, fontWeight: '700' },
   sub: { color: CP.dim, fontSize: 12, marginTop: 2 },

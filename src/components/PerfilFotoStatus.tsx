@@ -12,7 +12,8 @@ import { statusDoLegado, statusLegado, STATUS_OPCOES } from '../lib/perfilOpcoes
 const COR = '#7E57C2';
 
 // Rodada 141 — `compacto`: avatar menor e sem a legenda, para o cabeçalho da Conta em linha.
-export function AvatarEditavel({ userId, iniciais, compacto = false }: { userId: string; iniciais: string; compacto?: boolean }) {
+// 03/12/2026 — claro: sobre o cartão com degradê do Meu perfil (aro branco e dica em branco).
+export function AvatarEditavel({ userId, iniciais, compacto = false, claro = false }: { userId: string; iniciais: string; compacto?: boolean; claro?: boolean }) {
   const [url, setUrl] = useState<string | null>(null);
   const [caminho, setCaminho] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
@@ -69,13 +70,13 @@ export function AvatarEditavel({ userId, iniciais, compacto = false }: { userId:
   return (
     <View style={{ alignItems: 'center', marginBottom: compacto ? 0 : 6 }}>
       <TouchableOpacity onPress={escolher} onLongPress={remover} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel="Foto de perfil (opcional)">
-        <View style={[s.avatar, compacto && s.avatarCompacto]}>
-          {url ? <Image source={{ uri: url }} style={[s.foto, compacto && s.avatarCompacto]} /> : <Text style={[s.iniciais, compacto && s.iniciaisCompacto]}>{iniciais}</Text>}
+        <View style={[s.avatar, compacto && s.avatarCompacto, claro && { borderWidth: 3, borderColor: '#FFFFFF', width: 92, height: 92, borderRadius: 46 }]}>
+          {url ? <Image source={{ uri: url }} style={[s.foto, compacto && s.avatarCompacto, claro && { width: 86, height: 86 }]} /> : <Text style={[s.iniciais, compacto && s.iniciaisCompacto]}>{iniciais}</Text>}
           {enviando && <View style={s.carregando}><ActivityIndicator color="#FFF" /></View>}
         </View>
         <View style={[s.camera, compacto && s.cameraCompacta]}><Feather name="camera" size={compacto ? 10 : 12} color="#FFF" /></View>
       </TouchableOpacity>
-      {!compacto && <Text style={s.dica}>{url ? 'Toque para trocar · segure para remover' : 'Foto de perfil (opcional)'}</Text>}
+      {!compacto && <Text style={[s.dica, claro && { color: 'rgba(255,255,255,0.8)' }]}>{url ? 'Toque para trocar · segure para remover' : 'Foto de perfil (opcional)'}</Text>}
     </View>
   );
 }

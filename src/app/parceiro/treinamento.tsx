@@ -46,7 +46,7 @@ export default function Treinamento() {
         <>
           <Text style={s.txt}>5 lições curtas e 5 perguntas. Acertando 4, você ganha o certificado. Com 3 pessoas certificadas, sua casa ganha o selo "Equipe treinada" na página do app.</Text>
           {equipe && (
-            <View style={[s.card, equipe.selo.tem_selo && { borderColor: '#34D39966' }]}>
+            <View style={[s.card, equipe.selo.tem_selo && { borderColor: '#248A3D66' }]}>
               <Text style={s.cardTit}>{equipe.selo.tem_selo ? 'Selo Equipe treinada ativo ✓' : `${equipe.selo.certificados} de 3 pessoas certificadas`}</Text>
               {equipe.pessoas.map((p, i) => <Text key={i} style={s.sub}>{p.nome} · {data(p.em)}</Text>)}
             </View>
@@ -88,7 +88,7 @@ export default function Treinamento() {
 
       {passo === 6 && res && (
         res.aprovado ? (
-          <View style={[s.card, { borderColor: '#34D39966', alignItems: 'center' }]}>
+          <View style={[s.card, { borderColor: '#248A3D66', alignItems: 'center' }]}>
             <Feather name="award" size={34} color="#34D399" />
             <Text style={[s.cardTit, { fontSize: 18, marginTop: 8 }]}>Parabéns, {res.nome}!</Text>
             <Text style={s.sub}>Você acertou {res.acertos} de 5 e está certificada(o) em acolhimento LGBT+.</Text>
@@ -121,6 +121,6 @@ const s = StyleSheet.create({
   botaoSec: { borderWidth: 1, borderColor: CP.borda, borderRadius: 999, minHeight: 46, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 18 },
   botaoTxt: { color: '#FFF', fontSize: 14, fontWeight: '800' },
   opcao: { borderWidth: 1, borderColor: CP.borda, borderRadius: 12, padding: 12 },
-  opcaoOn: { backgroundColor: '#C4B5FD', borderColor: '#C4B5FD' },
+  opcaoOn: { backgroundColor: '#6B3FD4', borderColor: '#6B3FD4' },
   opcaoTxt: { color: CP.texto, fontSize: 13.5, lineHeight: 18 },
 });

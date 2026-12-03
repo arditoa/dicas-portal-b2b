@@ -13,11 +13,15 @@
 import { Feather } from '@expo/vector-icons';
 import VitrineCategoria, { LocalVitrine } from '../../components/VitrineCategoria';
 import FundoCaixaDegrade from '../../components/FundoCaixaDegrade';
-import { BotaoMenuTela } from '../../components/CabecalhoTela';
 import TopoApp from '../../components/TopoApp';
 import BannerMaster from '../../components/BannerMaster';
 import CartaoDestino from '../../components/CartaoDestino';
-import MarcaApp from '../../components/MarcaApp';
+import AgenciasParceiras from '../../components/trip/AgenciasParceiras';
+import DestinosTrip from '../../components/trip/DestinosTrip';
+import CarrosselAnuncios from '../../components/CarrosselAnuncios';
+import { TituloSecao as TituloSecaoPublico } from '../../components/publico/TituloSecao';
+import { useAnunciosApp } from '../../lib/banners';
+import SubcategoriaBanners from '../../components/SubcategoriaBanners';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Image, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
@@ -31,16 +35,17 @@ import { IDIOMAS, useI18n } from '../../lib/i18n';
 import { supabase } from '../../lib/supabase';
 import { buscarExtrasTurismo, carregarDestinos, Destino, DESTINOS_PADRAO, ehCasaDeViagem, estaAberto, ordenarDestinos } from '../../lib/destinos';
 import { useRastrearTela } from '../../lib/usoTelas';
-import { useSubcategorias } from '../../lib/subcategorias';
+import { carregarSubcategorias, useSubcategorias } from '../../lib/subcategorias';
 import { buscarEstadoSubcategorias, buscarSubcategoriasDesligadas, EstadoSubcategorias } from '../../lib/vitrine';
 import { TITULO_SECAO } from '../../constants/theme';
 
+// dez/2026 (B13) — cores do app do público
 const C = {
-  bg: '#0B0B0E',
-  card: '#161520',
-  border: '#232230',
-  text: '#F5F5F7',
-  dim: '#A0A0B2',
+  bg: '#0F0A1A',
+  card: '#1C1530',
+  border: '#2E2545',
+  text: '#FFFFFF',
+  dim: '#B8B0C8',
   pink: '#E1306C',
   purple: '#7E57C2',
   tile: '#E8E0F6',
@@ -132,6 +137,8 @@ export default function TripScreen() {
   }, []);
   const idiomaAtual = IDIOMAS.find((i) => i.code === idioma) || IDIOMAS[0];
   const [busca, setBusca] = useState('');
+  // 02/12/2026 — "É gringo? Confira sobre o Brasil": a lista de dicas abre só ao tocar.
+  const [dicasAbertas, setDicasAbertas] = useState(false);
   const [destinos, setDestinos] = useState<Destino[]>(DESTINOS_PADRAO);
   // Com 3 estados ou mais, aparece o filtro por estado acima dos destinos.
   const slotDestino = useSlotHora(360);
@@ -153,12 +160,20 @@ export default function TripScreen() {
     registrarAviso({ userId: user?.id, alvo, alvoLabel, t, irParaLogin: () => router.push('/(tabs)/profile') });
 
   // Ícones da Trip = subcategorias 'turismo' (nome, ícone, ordem, esconder e Em breve pelo Modo equipe).
-  const defsTrip = useSubcategorias('turismo');
+  const defsHook = useSubcategorias('turismo');
+  const [defsDb, setDefsDb] = useState<typeof defsHook>(undefined);
+  const defsTrip = defsDb && defsDb.length ? defsDb : defsHook;
   const [tripOff, setTripOff] = useState<Set<string>>(new Set());
   const [tripEstado, setTripEstado] = useState<EstadoSubcategorias>({ breve: new Set(), ativas: new Set() });
+  // 03/12/2026 — "Roteiros pisca e some": a lista padrão aparecia antes da do banco. Agora as bolinhas só
+  // aparecem depois de ler as três coisas (lista, desligadas e "em breve"); se a leitura falhar, usa o padrão.
+  const [tripPronto, setTripPronto] = useState(false);
   useFocusEffect(useCallback(() => {
-    void buscarSubcategoriasDesligadas('turismo').then(setTripOff);
-    void buscarEstadoSubcategorias('turismo').then(setTripEstado);
+    void Promise.all([
+      buscarSubcategoriasDesligadas('turismo').then(setTripOff),
+      buscarEstadoSubcategorias('turismo').then(setTripEstado),
+      carregarSubcategorias('turismo').then(setDefsDb),
+    ]).catch(() => {}).finally(() => setTripPronto(true));
   }, []));
   const I18N_TRIP: Record<string, string> = { roteiros: 'trip.roteiros', agencias: 'trip.agencias', passeios: 'trip.passeios', pacotes: 'trip.pacotes', hospedagem: 'trip.hospedagem' };
   const SERVICOS: Servico[] = defsTrip && defsTrip.length
@@ -233,97 +248,118 @@ export default function TripScreen() {
     abrirTurismo({ title: busca.trim(), search: busca.trim() });
   };
 
+  // dez/2026 (B13) — Patrocínio Master da Trip: campanhas de banners_app com tela 'trip' (medição de sempre, aoExibir).
+  // Sem campanha no ar, fica o banner padrão atual (BannerMaster 'trip': categoria_patrocinio ou o convite da vaga).
+  const { anuncios: mastersTrip, aoExibir: aoExibirMaster } = useAnunciosApp('trip');
+  const temMaster = !!mastersTrip && mastersTrip.length > 0;
+  const abertos = SERVICOS.filter((s) => !s.breve);
+  const COR_SERVICO: Record<string, string> = { 'trip.roteiros': '#34D399', 'trip.agencias': '#FACC15' };
+
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
       <ScrollView contentContainerStyle={{ paddingBottom: 40 }} showsVerticalScrollIndicator={false}>
-        {/* Cabeçalho igual ao de Início/Eventos/Conta: logo + frase à esquerda,
-            idioma à direita; título da tela logo abaixo (mesmo tamanho de "Eventos"). */}
-        <TopoApp comInsets={false} />
-        {/* Busca */}
-        <View style={styles.busca}>
-          <Feather name="search" size={20} color={C.text} />
-          <TextInput
-            value={busca}
-            onChangeText={setBusca}
-            onSubmitEditing={buscar}
-            returnKeyType="search"
-            placeholder={`${t('trip.titulo')}: ${t('trip.busca')}`}
-            placeholderTextColor={C.dim}
-            style={styles.buscaInput}
-            accessibilityLabel={t('trip.busca')}
-          />
-          <BotaoMenuTela
-            tituloMenu="Ir para"
-            opcoes={SERVICOS.map((s) => ({ id: s.chave, label: nomeServico(s), icone: s.icone }))}
-            onEscolher={(id) => {
-              const s = SERVICOS.find((x) => x.chave === id);
-              if (s) abrirServico(s);
-            }}
-          />
+        {/* 02/12/2026 — mesmo topo das categorias e de Eventos: voltar + busca na mesma linha */}
+        <View style={styles.topoBusca}>
+          <TouchableOpacity
+            style={styles.topoVoltar}
+            onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)' as any))}
+            accessibilityRole="button"
+            accessibilityLabel="Voltar"
+          >
+            <Feather name="chevron-left" size={24} color="#FFFFFF" />
+          </TouchableOpacity>
+          <View style={styles.topoCampo}>
+            <Feather name="search" size={18} color="#B8B0C8" />
+            <TextInput
+              value={busca}
+              onChangeText={setBusca}
+              onSubmitEditing={buscar}
+              returnKeyType="search"
+              placeholder="Pra qual cidade você vai?"
+              placeholderTextColor="#B8B0C8"
+              style={styles.buscaInput}
+              accessibilityLabel={t('trip.busca')}
+              keyboardAppearance="dark"
+            />
+          </View>
         </View>
 
-        {/* Patrocinador master da Trip (categoria_patrocinio, slug 'trip'): o Museu da Diversidade, ligado/desligado no Modo equipe. */}
+        {/* 02/12/2026 — mesma ordem das categorias: bolinhas → banners → conteúdo */}
+        {/* 02/12/2026 — Roteiros, Agências… como bolinhas (mesmo padrão das categorias); "em breve" não aparece */}
+        {tripPronto && abertos.length > 0 && (
+          <View style={{ marginTop: 8, marginBottom: 4 }}>
+            <SubcategoriaBanners
+              grupos={abertos.map((sv) => ({ chave: sv.chave, rotulo: nomeServico(sv), qtd: 1, foto: null }))}
+              defs={abertos.map((sv) => ({ chave: sv.chave, rotulo: nomeServico(sv), curto: nomeServico(sv), icone: sv.icone, palavras: [] })) as any}
+              selecionada={null}
+              cor={CATEGORIAS.turismo.color}
+              onAbrir={(chave) => { const sv = abertos.find((x) => x.chave === chave); if (sv) abrirServico(sv); }}
+            />
+          </View>
+        )}
+
+        {/* Patrocínio Master da Trip */}
+        <View style={{ marginTop: 14 }}>
+          {temMaster ? (
+            <CarrosselAnuncios anuncios={mastersTrip!} onExibir={aoExibirMaster} />
+          ) : (
+            <View style={{ paddingHorizontal: 16 }}><BannerMaster slug="trip" /></View>
+          )}
+        </View>
+
+        {/* 02/12/2026 — banners sempre primeiro: depois do patrocínio master, o rotativo das casas de viagem (Fundador/Premium) */}
         <View style={{ paddingHorizontal: 16 }}>
-          <BannerMaster slug="trip" />
+          <VitrineCategoria slug="trip" titulo="Dicas Trip" locais={casasViagem} telaBanners="trip:casas" semPatrocinio semOfertas tituloLista={null} />
         </View>
-        {/* Topo 2: casas de viagem Fundador/Premium + campanhas da aba Trip (Modo equipe › Vitrine › Dicas Trip). */}
-        <View style={{ paddingHorizontal: 16, marginTop: 12 }}>
-          <VitrineCategoria slug="trip" titulo="Dicas Trip" locais={casasViagem} telaBanners="trip" semPatrocinio semOfertas tituloLista={null} />
-        </View>
-        {/* Planeje sua viagem */}
-        <View style={styles.iconesLinha}>
-          {SERVICOS.map((s) => (
-            <TouchableOpacity
-              key={s.chave}
-              style={styles.iconeItem}
-              activeOpacity={0.75}
-              onPress={() => abrirServico(s)}
-              accessibilityRole="button"
-              accessibilityLabel={s.breve ? `${nomeServico(s)}, ${t('home.emBreve')}` : nomeServico(s)}
-            >
-              <View style={styles.iconeCirculo}>
-                <Feather name={s.icone as any} size={20} color={s.breve ? C.purple : CATEGORIAS.turismo.color} />
-                {s.breve && (
-                  <View style={styles.emBreveBadge}>
-                    <Text style={styles.emBreveTexto}>{t('home.emBreve')}</Text>
+
+        {/* Destinos em cartões verticais (cidade + N lugares parceiros) */}
+        <DestinosTrip destinos={destinos} emBreveTxt={t('home.emBreve')} />
+
+        {/* Agências parceiras (Premium/Fundador primeiro) com "Falar" — sem compra no app */}
+        <AgenciasParceiras />
+
+        {/* 02/12/2026 — Dicas sobre o Brasil recolhidas num cartão só ("É gringo? Confira sobre o Brasil");
+            ao tocar, a lista abre logo abaixo. "Segurança e ajuda" saiu: "Viajar com segurança" já leva para lá. */}
+        <TouchableOpacity style={styles.gringoCard} onPress={() => setDicasAbertas((v) => !v)} activeOpacity={0.8} accessibilityRole="button" accessibilityState={{ expanded: dicasAbertas }}>
+          <View style={styles.gringoIcone}><Feather name="globe" size={20} color="#FFFFFF" /></View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.gringoTitulo}>{idioma === 'en' ? 'Visiting from abroad?' : idioma === 'es' ? '¿Vienes de afuera?' : 'É gringo?'}</Text>
+            <Text style={styles.gringoSub}>{idioma === 'en' ? 'Read about Brazil: rights, safety, transport and Pix' : idioma === 'es' ? 'Lee sobre Brasil: derechos, seguridad, transporte y Pix' : 'Confira sobre o Brasil: direitos, segurança, transporte e Pix'}</Text>
+          </View>
+          <Feather name={dicasAbertas ? 'chevron-up' : 'chevron-down'} size={20} color="#C9C1D9" />
+        </TouchableOpacity>
+        {dicasAbertas && (
+        <View style={[styles.grupoCard, { marginTop: 8 }]}>
+          {[
+            ...DICAS.filter((d) => d.secao === 'direitos'),
+            null, // "Viajar com segurança" → /seguranca
+            ...DICAS.filter((d) => d.secao !== 'direitos' && d.secao !== 'seguranca'),
+          ].map((d, i, arr) => {
+            if (!d) {
+              return (
+                <TouchableOpacity
+                  key="viajar-seguro"
+                  style={[styles.linhaDica, i < arr.length - 1 && styles.linhaDicaBorda]}
+                  onPress={() => router.push('/seguranca' as any)}
+                  activeOpacity={0.7}
+                  accessibilityRole="button"
+                >
+                  <View style={[styles.dicaIcone, { backgroundColor: '#34D39926' }]}>
+                    <Feather name="shield" size={16} color="#34D399" />
                   </View>
-                )}
-              </View>
-              <Text style={[styles.iconeTxt, s.breve && { color: C.dim }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} maxFontSizeMultiplier={1}>{nomeServico(s)}</Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-
-        {/* Nov/2026 (18/11) — Próximas viagens: eventos especiais (Carnaval, Copa…) primeiro e as cidades abertas.
-            A grade completa (com as "em breve") fica em Roteiros (/destinos). */}
-        {(() => {
-          const proximas = ordenarDestinos(destinos).slice(0, 10); // 18/11: todas (as "em breve" também abrem a página com banner)
-          if (!proximas.length) return null;
-          return (
-            <View style={{ marginTop: 22 }}>
-              <View style={styles.proxCab}>
-                <Text style={styles.proxTitulo}>Destinos e viagens</Text>
-                <TouchableOpacity onPress={() => router.push('/destinos' as any)} accessibilityRole="button"><Text style={styles.proxVer}>Ver todos ›</Text></TouchableOpacity>
-              </View>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingHorizontal: 16 }}>
-                {proximas.map((d, idx) => (
-                  <CartaoDestino key={d.slug} d={d} idx={idx} largura={150} altura={110} emBreveTxt={t('home.emBreve')}
-                    onAbrir={() => router.push(`/destino/${d.slug}` as any)} onBreve={() => router.push(`/destino/${d.slug}` as any)} />
-                ))}
-              </ScrollView>
-            </View>
-          );
-        })()}
-
-        {/* Dicas úteis sobre o Brasil */}
-        <Text style={styles.grupoTitulo}>{t('trip.dicasBrasil')}</Text>
-        <View style={styles.grupoCard}>
-          {DICAS.map((d, i) => {
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.dicaTitulo}>{idioma === 'en' ? 'Travel safely' : idioma === 'es' ? 'Viajar con seguridad' : 'Viajar com segurança'}</Text>
+                    <Text style={styles.dicaSub} numberOfLines={1}>{idioma === 'en' ? 'Got home safe, emergency and help' : idioma === 'es' ? 'Llegué bien, emergencia y ayuda' : 'Cheguei bem, emergência e ajuda'}</Text>
+                  </View>
+                  <Feather name="chevron-right" size={16} color="#8E8BA3" />
+                </TouchableOpacity>
+              );
+            }
             const cor = d.secao === 'direitos' ? '#F5B800' : d.secao === 'transporte' ? '#5B8DEF' : d.degrade[0];
             return (
               <TouchableOpacity
                 key={d.secao}
-                style={[styles.linhaDica, i < DICAS.length - 1 && styles.linhaDicaBorda]}
+                style={[styles.linhaDica, i < arr.length - 1 && styles.linhaDicaBorda]}
                 onPress={() => router.push({ pathname: '/dicas-brasil' as any, params: { secao: d.secao } })}
                 activeOpacity={0.7}
                 accessibilityRole="button"
@@ -340,12 +376,30 @@ export default function TripScreen() {
             );
           })}
         </View>
+        )}
       </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  gringoCard: { flexDirection: 'row', alignItems: 'center', gap: 14, marginHorizontal: 16, marginTop: 28, padding: 16, borderRadius: 18, backgroundColor: '#1C1530' },
+  gringoIcone: { width: 44, height: 44, borderRadius: 14, backgroundColor: '#009C3B', alignItems: 'center', justifyContent: 'center' },
+  gringoTitulo: { color: '#FFFFFF', fontSize: 17, fontWeight: '800' },
+  gringoSub: { color: '#C9C1D9', fontSize: 13.5, lineHeight: 18, marginTop: 2 },
+  // dez/2026 (B13) — Dicas Trip no padrão do app do público
+  cabecalho: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 8 },
+  tituloTrip: { color: '#FFFFFF', fontSize: 32, lineHeight: 38, fontWeight: '800' },
+  logoTrip: { height: 34, width: Math.round((34 * 1400) / 611) },
+  idioma: { flexDirection: 'row', alignItems: 'center', gap: 5, height: 44, paddingHorizontal: 10, borderRadius: 22, backgroundColor: '#1C1530' },
+  idiomaSigla: { color: '#FFFFFF', fontSize: 12, fontWeight: '800' },
+  fraseTrip: { color: '#B8B0C8', fontSize: 15, marginTop: 4, marginHorizontal: 18 },
+  cartoesServico: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingHorizontal: 16, marginTop: 16 },
+  cartaoServico: { flexGrow: 1, flexBasis: '45%', height: 76, borderRadius: 16, backgroundColor: '#1C1530', padding: 12, justifyContent: 'space-between' },
+  cartaoServicoTxt: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
+  pilulasBreve: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, marginTop: 10 },
+  pilulaBreve: { flex: 1, minHeight: 44, borderRadius: 12, borderWidth: 1, borderStyle: 'dashed', borderColor: '#3B2F58', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
+  pilulaBreveTxt: { color: '#B8B0C8', fontSize: 12 },
   container: { flex: 1, backgroundColor: C.bg },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, paddingTop: 8, marginBottom: 18 },
   logo: { width: 140, height: 34 },
@@ -360,14 +414,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     marginHorizontal: 16,
-    marginTop: 0,
-    marginBottom: 14,
-    paddingHorizontal: 18,
-    height: 46,
-    borderRadius: 23,
-    backgroundColor: C.border,
+    marginTop: 14,
+    marginBottom: 0,
+    paddingHorizontal: 16,
+    height: 50,
+    borderRadius: 25,
+    backgroundColor: C.card,
   },
-  buscaInput: { flex: 1, color: C.text, fontSize: 14, fontWeight: '700' },
+  buscaInput: { flex: 1, color: C.text, fontSize: 14, fontWeight: '600' },
+  topoBusca: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingTop: 6, marginBottom: 4 },
+  topoVoltar: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#1C1B26', alignItems: 'center', justifyContent: 'center' },
+  topoCampo: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, height: 44, borderRadius: 22, paddingHorizontal: 16, backgroundColor: '#1C1B26' },
   hero: { marginHorizontal: 16, borderRadius: 18, padding: 16, backgroundColor: C.tile, gap: 6 },
   heroTag: { fontSize: 11, fontWeight: '800', color: C.purple, letterSpacing: 0.6 },
   heroTitulo: { fontSize: 18, fontWeight: '800', color: C.tileText, lineHeight: 21 },

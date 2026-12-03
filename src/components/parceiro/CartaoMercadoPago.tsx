@@ -37,7 +37,7 @@ export default function CartaoMercadoPago({ localId, dono, taxaPct }: { localId:
           <View style={st.icone}><Feather name="credit-card" size={17} color="#FFFFFF" /></View>
           <View style={{ flex: 1 }}>
             <Text style={st.tit}>Mercado Pago</Text>
-            <Text style={[st.status, { color: '#FBBF24' }]}>Em breve</Text>
+            <Text style={[st.status, { color: '#A86A00' }]}>Em breve</Text>
           </View>
         </View>
         <Text style={st.txt}>Em breve você conecta sua conta Mercado Pago e vende ingressos pelo app, com o dinheiro caindo direto na sua conta. Enquanto isso, use a Lista VIP ou o link de ingresso da sua festa.</Text>
@@ -50,12 +50,12 @@ export default function CartaoMercadoPago({ localId, dono, taxaPct }: { localId:
   }
   const desde = mp?.desde ? new Date(mp.desde).toLocaleDateString('pt-BR') : null;
   return (
-    <View style={[st.card, { borderColor: mp?.conectado ? '#34D39955' : CP.borda }]}>
+    <View style={[st.card, { borderColor: mp?.conectado ? '#248A3D55' : CP.borda }]}>
       <View style={st.topo}>
         <View style={st.icone}><Feather name="credit-card" size={17} color="#FFFFFF" /></View>
         <View style={{ flex: 1 }}>
           <Text style={st.tit}>Mercado Pago</Text>
-          <Text style={[st.status, { color: mp?.conectado ? '#34D399' : CP.dim }]}>
+          <Text style={[st.status, { color: mp?.conectado ? '#248A3D' : CP.dim }]}>
             {mp === null ? 'Conferindo…' : mp.conectado ? `Conectado${desde ? ` desde ${desde}` : ''}` : 'Não conectado'}
           </Text>
         </View>

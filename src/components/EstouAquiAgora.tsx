@@ -52,7 +52,7 @@ export default function EstouAquiAgora({ localId, nome, compacto, aoEnviar }: { 
     <View>
       {!aberto ? (
         <TouchableOpacity style={[s.botao, compacto && s.botaoCompacto]} onPress={() => setAberto(true)} accessibilityRole="button">
-          <Feather name="map-pin" size={15} color="#FFF" /><Text style={s.botaoTxt}>Estou aqui agora</Text>
+          <Feather name="map-pin" size={15} color="#FFF" /><Text style={s.botaoTxt}>Fazer check-in</Text>
         </TouchableOpacity>
       ) : (
         <View style={s.painel}>

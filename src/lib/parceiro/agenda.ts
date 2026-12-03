@@ -118,7 +118,8 @@ export async function listarSemana(localId: string, offset: number): Promise<{ d
 }
 
 export function validarDia(d: DiaAgenda): string | null {
-  if (!d.titulo.trim()) return `Escreva o que rola ${d.diaSemana === 0 || d.diaSemana === 6 ? 'no' : 'na'} ${NOMES_DIA[d.diaSemana].toLowerCase()}.`;
+  // 03/12/2026 (Andrea): nada obrigatório além de ter ALGO — só a foto/arte já basta.
+  if (!d.titulo.trim() && !d.foto_url && !d.descricao.trim()) return 'Adicione uma foto ou escreva o que rola.';
   return null;
 }
 
@@ -126,7 +127,7 @@ export async function salvarDia(localId: string, dia: DiaAgenda): Promise<void> 
   const erro = validarDia(dia);
   if (erro) throw new Error(erro);
   const base = {
-    local_id: localId, tipo: 'dia', dia_semana: dia.diaSemana, titulo: dia.titulo.trim(),
+    local_id: localId, tipo: 'dia', dia_semana: dia.diaSemana, titulo: dia.titulo.trim() || 'Programação do dia', // sem título: só a arte
     horario: dia.horario.trim() || null, descricao: dia.descricao.trim() || null,
     foto_url: dia.foto_url || null, link: dia.link.trim() || null, ativo: dia.ativo,
     publico: dia.publico || null,

@@ -13,7 +13,14 @@ import AvisosNoCelular from '../../../components/AvisosNoCelular';
 import { Feather } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { CartaoResumo } from '../../../components/parceiro/CartaoResumo';
+import { LinhaLista } from '../../../components/parceiro/LinhaLista';
+import { ListaGrupo } from '../../../components/parceiro/ListaGrupo';
+import { TelaTema } from '../../../components/parceiro/TelaTema';
+import { TIPO, useTemaParceiro } from '../../../components/parceiro/tema';
+import { TituloGrande } from '../../../components/parceiro/TituloGrande';
+import { useClientesVip } from '../../../lib/clientesVip';
 import ConviteCrescer from '../../../components/ConviteCrescer';
 import FundoCaixaDegrade from '../../../components/FundoCaixaDegrade';
 import { CP, ESP, RAIO, TelaParceiro, TituloSecao } from '../../../components/parceiro/TelaParceiro';
@@ -80,12 +87,18 @@ export default function InicioParceiro() {
   const [atualizando, setAtualizando] = useState(false);
   const pend = usePendencias(localAtivo, pode);
   const st = useStatusDivulgar(localAtivo, pode);
+  const c = useTemaParceiro();
+  // dez/2026 (A3) — aniversariantes da semana (só dia/mês de quem autorizou: clientes_vip_do_local) e dias com agenda.
+  const clientesVip = useClientesVip(pode('resultados') ? localAtivo?.local_id : undefined);
+  const recarregarClientes = clientesVip.recarregar;
+  const [diasAgenda, setDiasAgenda] = useState<number | null>(null);
 
   const localId = localAtivo?.local_id;
   const categoria = localAtivo?.categoria ?? '';
   const podeRes = pode('resultados');
   const podeFestas = pode('festa') || pode('porta') || pode('lista_vip');
   const podeCheck = pode('checkins');
+  const podeSubirFesta = pode('festa');
 
   const carregar = useCallback(async () => {
     if (!localId) return;
@@ -164,6 +177,19 @@ export default function InicioParceiro() {
       })());
     }
 
+    if (podeSubirFesta && r.agenda) {
+      tarefas.push((async () => {
+        const seg = new Date(agora.getFullYear(), agora.getMonth(), agora.getDate() - ((agora.getDay() + 6) % 7));
+        const ch = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        const dias = Array.from({ length: 7 }, (_, k) => new Date(seg.getFullYear(), seg.getMonth(), seg.getDate() + k));
+        const { data, error } = await supabase.from('agenda_semanal').select('dia_semana, data, tipo, ativo').eq('local_id', localId);
+        if (error) { setDiasAgenda(null); return; }
+        const linhas = ((data as { dia_semana: number | null; data: string | null; tipo: string | null; ativo: boolean | null }[]) || []).filter((l) => l.ativo !== false);
+        if (linhas.some((l) => l.tipo === 'semana' && l.data === ch(seg))) { setDiasAgenda(7); return; }
+        setDiasAgenda(dias.filter((d) => linhas.some((l) => l.tipo !== 'semana' && (l.data ? l.data === ch(d) : l.dia_semana === d.getDay()))).length);
+      })());
+    }
+
     if (podeFestas || podeRes) {
       tarefas.push((async () => {
         const x = await euVouDoLocal(localId);
@@ -177,7 +203,7 @@ export default function InicioParceiro() {
     setAtual(atualN);
     setAnterior(antN);
     setCarregando(false);
-  }, [localId, categoria, periodo, podeRes, podeFestas, podeCheck]);
+  }, [localId, categoria, periodo, podeRes, podeFestas, podeCheck, podeSubirFesta]);
 
   useFocusEffect(useCallback(() => { void carregar(); }, [carregar]));
 
@@ -331,222 +357,135 @@ export default function InicioParceiro() {
   });
   const emDia = lousa.filter((l) => l.tom === 'ok').length;
 
-  const tocarBotao = (b: Agora['botoes'][number]) =>
-    abrirItem(router, { chave: b.chave, titulo: b.titulo, sub: '', icone: 'circle', cor: '', rota: b.rota });
-
   const atualizar = async () => {
     setAtualizando(true);
     await recarregar();
-    await Promise.all([carregar(), pend.recarregar(), st.recarregar()]);
+    await Promise.all([carregar(), pend.recarregar(), st.recarregar(), recarregarClientes()]);
     setAtualizando(false);
   };
 
+  // ---------- dez/2026 (A3): linhas do Início no estilo Apple ----------
+  const linhaDe = (chave: string) => lousa.find((l) => l.item.chave === chave);
+  const lFesta = linhaDe('festa');
+  const lAgenda = linhaDe('agenda');
+  const lBanner = linhaDe('banner');
+  const lCupom = linhaDe('cupons');
+  const lReservas = linhaDe('reservas');
+  const tocarLinha = (l: (typeof lousa)[number]) => (l.aoTocar ? l.aoTocar() : abrirItem(router, l.item, localAtivo.nome));
+  const detalheAgenda = diasAgenda == null ? lAgenda?.situacao : diasAgenda > 0 ? `${diasAgenda} ${diasAgenda === 1 ? 'dia' : 'dias'}` : 'Falta esta semana';
+  const podeOperar = p('porta') || p('lista_vip') || p('checkins');
+  const festaHojeLista = festaHoje && (festaHoje.listas_vip || []).length > 0 ? soma(festaHoje) : null;
+  const detalhePorta = festaHojeLista ? `${festaHojeLista.entraram} entraram` : checkinsHoje != null ? `${checkinsHoje} check-in${checkinsHoje === 1 ? '' : 's'} hoje` : undefined;
+  const aniversariosSemana = podeRes ? clientesVip.aniversariantes.filter((c) => (c.dias_para_aniversario ?? 99) <= 7).length : null;
+  const statusResumo = pend.total > 0
+    ? { texto: `${pend.total} ${pend.total > 1 ? 'coisas esperando' : 'coisa esperando'} você`, tom: 'alerta' as const }
+    : { texto: 'Nada esperando resposta', tom: 'ok' as const };
+  const todasMetricas = [...grandes, ...pequenas].filter((m) => m.chave !== 'visualizacao_perfil');
+
   return (
-    <TelaParceiro atualizando={atualizando} aoAtualizar={atualizar}>
-      {/* Migração 136 — "Me ajuda aqui": pedido de ajuda de cliente na casa, sempre no topo */}
+    <TelaTema atualizando={atualizando} aoAtualizar={atualizar}>
+      <TituloGrande
+        titulo="Início"
+        direita={
+          localAtivo.papel !== 'porta_pin' ? (
+            <Pressable onPress={() => router.push('/parceiro/lembretes' as any)} style={({ pressed }) => [i.sino, { backgroundColor: c.bloco }, pressed && { opacity: 0.6 }]} accessibilityRole="button" accessibilityLabel="Avisos e lembretes">
+              <Feather name="bell" size={18} color={c.texto} />
+            </Pressable>
+          ) : undefined
+        }
+      />
+
+      {/* Acima de tudo, quando existirem: "Me ajuda aqui" (migração 136), convite do plano, lembretes e "Ligue os avisos" */}
       <AlertasDeAjuda localId={localId} />
       <ConviteCrescer local={localAtivo} />
-
-      {/* Faixa de mensagem: o que espera resposta (leva a Aprovações) ou, sem pendências, a mensagem da equipe Dicas */}
-      {pend.total > 0 ? (
-        <TouchableOpacity style={[e.msg, e.msgAlerta]} onPress={() => router.push('/parceiro/aprovacoes')} activeOpacity={0.85} accessibilityRole="button">
-          <View style={[e.msgIcone, { backgroundColor: '#E1306C' }]}><Text style={e.msgNum}>{pend.total > 99 ? '99+' : pend.total}</Text></View>
-          <View style={{ flex: 1 }}>
-            <Text style={e.msgTitulo}>{pend.total} {pend.total > 1 ? 'coisas esperando' : 'coisa esperando'} você</Text>
-            <Text style={e.msgSub} numberOfLines={1}>
-              {[pend.vip.length ? `${pend.vip.length} pedido${pend.vip.length > 1 ? 's' : ''} de Lista VIP` : '', pend.checkins.length ? `${pend.checkins.length} check-in${pend.checkins.length > 1 ? 's' : ''}` : '', pend.reservas.length ? `${pend.reservas.length} reserva${pend.reservas.length > 1 ? 's' : ''}` : ''].filter(Boolean).join(' · ')}
-            </Text>
-          </View>
-          <Feather name="chevron-right" size={20} color="#FFFFFF" />
-        </TouchableOpacity>
-      ) : (localAtivo.papel === 'porta_pin' && localAtivo.expira_em) || (localAtivo.papel === 'dono' && nivel !== 'premium') ? (
-        // Início mais limpo: as visitas ficam só em "Seus números", lá embaixo.
-        <ChamadaVenda
-          titulo="Tudo em dia por aqui"
-          sub={
-            localAtivo.papel === 'porta_pin' && localAtivo.expira_em
-              ? `Acesso da porta até ${hora(localAtivo.expira_em)}`
-              : 'Nenhum pedido ou check-in esperando você.'
-          }
-          dica={localAtivo.papel === 'dono' && nivel !== 'premium' ? 'Apareça na Home com banner e cupons' : null}
-          aoTocarDica={() => router.push('/parceiro/divulgar')}
-        />
-      ) : null}
-
-      {/* Etapa 11 — Início do portal: aviso do cadastro, primeiros passos e o lembrete mais importante */}
       <LembretesDoInicio />
-
-      {/* Lembretes automáticos das 10h (migração 135) só chegam se este celular estiver registrado */}
-      {localAtivo && localAtivo.papel !== 'porta_pin' && (
-        <AvisosNoCelular para="casa" cores={{ card: CP.card, borda: CP.borda, texto: CP.texto, dim: CP.dim, destaque: CP.rosa }} />
+      {localAtivo.papel !== 'porta_pin' && (
+        <AvisosNoCelular para="casa" cores={{ card: c.bloco, borda: c.separador, texto: c.texto, dim: c.secundario, destaque: c.rosa }} />
       )}
 
-      {/* Agora: só quando há festa (hoje, próxima ou nenhuma marcada) */}
-      {agora && (
-        <View style={e.agora}>
-          <FundoCaixaDegrade id="parceiro-agora" cores={agora.cores} />
-          <View style={{ flex: 1 }}>
-            <View style={e.agoraTopo}>
-              <Feather name={agora.icone} size={12} color="#FFFFFF" />
-              <Text style={e.agoraRotulo}>{agora.rotulo}</Text>
-            </View>
-            <Text style={e.agoraTitulo} numberOfLines={1}>{agora.titulo}</Text>
-            {!!agora.detalhe && <Text style={e.agoraDetalhe} numberOfLines={2}>{agora.detalhe}</Text>}
-          </View>
-          {agora.botoes[0] && (
-            <TouchableOpacity style={e.agoraBotao} onPress={() => tocarBotao(agora!.botoes[0])} accessibilityRole="button">
-              <Text style={e.agoraBotaoTexto}>{agora.botoes[0].titulo}</Text>
-            </TouchableOpacity>
-          )}
-        </View>
+      {/* Resumo: visitas na página (quem vê os resultados) e o que espera resposta (leva a Aprovações) */}
+      <View style={{ marginTop: 8 }}>
+        <CartaoResumo
+          legenda={podeRes ? `Últimos ${periodo} dias` : 'Agora'}
+          numero={podeRes ? visitas : pend.total}
+          texto={podeRes ? 'visitas na sua página' : 'esperando resposta'}
+          status={statusResumo}
+          onPress={pend.total > 0 ? () => router.push('/parceiro/aprovacoes') : undefined}
+        />
+      </View>
+      {localAtivo.papel === 'porta_pin' && !!localAtivo.expira_em && (
+        <Text style={[TIPO.legenda, i.nota, { color: c.secundario }]}>Acesso da porta até {hora(localAtivo.expira_em)}.</Text>
+      )}
+      {localAtivo.papel === 'dono' && nivel !== 'premium' && pend.total === 0 && (
+        <Pressable onPress={() => router.push('/parceiro/divulgar')} accessibilityRole="link" style={i.dica}>
+          <Text style={[TIPO.legenda, { color: c.rosa }]}>Apareça na Home com banner e cupons ›</Text>
+        </Pressable>
       )}
 
-      {/* Lousa da semana: recado do que subir e do que já está em dia (no lugar dos quadradinhos) */}
-      {/* Rodada 148 — tudo o que está visível no app, num lugar só */}
-      <TouchableOpacity style={noAr.botao} onPress={() => router.push('/parceiro/no-ar' as any)} activeOpacity={0.85} accessibilityRole="button">
-        <View style={noAr.icone}><Feather name="radio" size={16} color="#4CAF7D" /></View>
-        <View style={{ flex: 1 }}>
-          <Text style={noAr.tit}>No ar agora</Text>
-          <Text style={noAr.sub} numberOfLines={2}>{festaHoje ? `${acontecendoAgora(festaHoje, agoraMs) ? 'Agora' : 'Hoje'}: ${festaHoje.titulo} · ${hora(festaHoje.data_inicio)}` : 'Cupons, festas, agenda, banner e ação de marca'}</Text>
-        </View>
-        <Feather name="chevron-right" size={18} color="#626274" />
-      </TouchableOpacity>
-      {lousa.length > 0 && (
-        <View style={e.lousa}>
-          <TouchableOpacity style={e.lousaTopo} onPress={() => setLousaAberta(!lousaAberta)} activeOpacity={0.8} accessibilityRole="button" accessibilityState={{ expanded: lousaAberta }} accessibilityLabel={`Lousa da semana, ${emDia} de ${lousa.length} em dia`}>
-            <Feather name="edit-3" size={14} color={GIZ} />
-            <Text style={e.lousaTitulo}>Lousa da semana</Text>
-            <Text style={e.lousaConta}>{emDia} de {lousa.length} em dia</Text>
-            <Feather name={lousaAberta ? 'chevron-up' : 'chevron-down'} size={16} color={GIZ} />
-          </TouchableOpacity>
-          {!lousaAberta && (
-            <TouchableOpacity onPress={() => setLousaAberta(true)} activeOpacity={0.8} accessibilityRole="button">
-              <Text style={{ color: emDia === lousa.length ? '#7FE0A8' : '#9FB0A6', fontSize: 13, marginTop: 8 }} numberOfLines={2}>
-                {emDia === lousa.length ? 'Tudo em dia esta semana' : `Falta: ${lousa.filter((l) => l.tom !== 'ok').map((l) => l.titulo).join(', ')}`}
-              </Text>
-            </TouchableOpacity>
-          )}
-          {lousaAberta && lousa.map((l, i) => {
-            const cor = l.tom === 'ok' ? '#7FE0A8' : l.tom === 'alerta' ? '#FF8FB1' : '#9FB0A6';
-            return (
-              <TouchableOpacity
-                key={l.item.chave}
-                style={[e.lousaLinha, i > 0 && e.lousaRisco]}
-                onPress={l.aoTocar || (() => abrirItem(router, l.item, localAtivo.nome))}
-                activeOpacity={0.8}
-                accessibilityRole="button"
-                accessibilityLabel={`${l.titulo}. ${l.situacao}. ${l.acao}`}
-              >
-                <View style={[e.lousaMarca, { borderColor: cor }, l.tom === 'ok' && { backgroundColor: cor }]}>
-                  {l.tom === 'ok' ? <Feather name="check" size={12} color="#17201C" /> : l.item.bloqueado ? <Feather name="lock" size={10} color={cor} /> : null}
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={[e.lousaItem, l.tom === 'ok' && e.lousaFeito]} numberOfLines={1}>{l.titulo}</Text>
-                  <Text style={[e.lousaSit, { color: cor }]} numberOfLines={1}>{l.situacao}</Text>
-                </View>
-                <View style={[e.lousaAcao, l.tom === 'alerta' && { backgroundColor: GIZ, borderColor: GIZ }]}>
-                  <Feather name={ICONE_ACAO[l.acao] || 'chevron-right'} size={16} color={l.tom === 'alerta' ? '#17201C' : GIZ} />
-                </View>
-              </TouchableOpacity>
-            );
+      {/* Esta semana: o que a casa sobe (regras e cadeados de sempre) */}
+      {(lFesta || lAgenda || lBanner || lCupom || lReservas) && (
+        <ListaGrupo titulo="Esta semana">
+          {lFesta ? <LinhaLista icone="plus" corIcone={c.rosa} nome="Subir festa" detalhe={lFesta.situacao} bloqueado={lFesta.item.bloqueado} onPress={() => abrirItem(router, lFesta.item, localAtivo.nome)} /> : null}
+          {lAgenda ? <LinhaLista icone="calendar" corIcone="#FF2D55" nome="Agenda da semana" detalhe={detalheAgenda} bloqueado={lAgenda.item.bloqueado} onPress={() => tocarLinha(lAgenda)} /> : null}
+          {lBanner ? <LinhaLista icone="image" corIcone="#AF52DE" nome="Mudar banner" detalhe={lBanner.situacao} bloqueado={lBanner.item.bloqueado} onPress={() => tocarLinha(lBanner)} /> : null}
+          {lCupom ? <LinhaLista icone="tag" corIcone="#34C759" nome="Novo cupom" detalhe={lCupom.situacao} bloqueado={lCupom.item.bloqueado} onPress={() => tocarLinha(lCupom)} /> : null}
+          {lReservas ? <LinhaLista icone="bookmark" corIcone="#5856D6" nome={lReservas.titulo} detalhe={lReservas.situacao} bloqueado={lReservas.item.bloqueado} onPress={() => tocarLinha(lReservas)} /> : null}
+        </ListaGrupo>
+      )}
+
+      {/* Hoje na casa */}
+      {(podeOperar || aniversariosSemana != null) && (
+        <ListaGrupo titulo="Hoje na casa">
+          {podeOperar ? (
+            <LinhaLista
+              icone="maximize"
+              corIcone="#5E5CE6"
+              nome="Porta e check-in"
+              detalhe={festaHoje ? `${festaHoje.titulo} · ${detalhePorta || hora(festaHoje.data_inicio)}` : detalhePorta}
+              onPress={() => router.push('/parceiro/aprovacoes')}
+            />
+          ) : null}
+          {aniversariosSemana != null ? (
+            <LinhaLista
+              icone="gift"
+              corIcone="#FF9500"
+              nome="Aniversariantes da semana"
+              valor={aniversariosSemana}
+              onPress={() => router.push({ pathname: '/parceiro/clientes', params: { filtro: 'aniversario' } })}
+            />
+          ) : null}
+          <LinhaLista icone="radio" corIcone="#32ADE6" nome="No ar agora" detalhe={festaHoje ? (acontecendoAgora(festaHoje, agoraMs) ? 'Festa acontecendo' : 'Festa hoje') : undefined} onPress={() => router.push('/parceiro/no-ar' as any)} />
+          {!!proxima && !festaHoje && p('festa') ? (
+            <LinhaLista icone="calendar" corIcone="#8E8E93" nome="Próxima festa" detalhe={`${proxima.titulo} · ${diaHora(proxima.data_inicio)}`} onPress={() => router.push(`/parceiro/festa-editar?id=${proxima.id}` as any)} />
+          ) : null}
+        </ListaGrupo>
+      )}
+
+      {/* Seus números (resultados): os mesmos de antes, em lista; 7 ou 30 dias */}
+      {todasMetricas.length > 0 && (
+        <ListaGrupo
+          titulo={`Seus números · ${periodo} dias`}
+          explicacao={tudoZero ? 'Os números começam a contar quando o público abre sua página, salva o local ou pede a Lista VIP.' : periodo === 7 ? 'Setas: comparação com a semana anterior.' : undefined}
+        >
+          {(maisNumeros ? todasMetricas : todasMetricas.slice(0, 5)).map((m) => {
+            const v = variacao(m.chave);
+            return <LinhaLista key={m.chave} icone={m.icone} corIcone={m.cores?.[0] || '#8E8E93'} nome={m.rotulo} detalhe={v ? v.txt : undefined} valor={carregando && !atual ? '…' : atual?.[m.chave] ?? 0} />;
           })}
-        </View>
+          {todasMetricas.length > 5 ? (
+            <LinhaLista nome={maisNumeros ? 'Ver menos' : `Ver mais ${todasMetricas.length - 5} números`} corNome={c.rosa} semSeta onPress={() => setMaisNumeros((x) => !x)} />
+          ) : null}
+          <LinhaLista nome={periodo === 7 ? 'Ver últimos 30 dias' : 'Ver últimos 7 dias'} corNome={c.rosa} semSeta onPress={() => setPeriodo(periodo === 7 ? 30 : 7)} />
+        </ListaGrupo>
       )}
-
-      {/* Seus números */}
-      {(grandes.length > 0 || pequenas.length > 0) && (
-        <>
-          <TituloSecao
-            texto="Seus números"
-            direita={
-              <View style={e.periodo}>
-                {([7, 30] as Periodo[]).map((d) => (
-                  <TouchableOpacity key={d} onPress={() => setPeriodo(d)} style={[e.periodoBotao, periodo === d && e.periodoAtivo]}>
-                    <Text style={[e.periodoTexto, periodo === d && { color: '#FFF' }]}>{d} dias</Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-            }
-          />
-          {carregando && !atual ? (
-            <ActivityIndicator color={CP.rosa} style={{ marginVertical: 18 }} />
-          ) : (
-            <>
-              {destaque && (() => {
-                const v = variacao(destaque.chave);
-                return (
-                  <View style={e.destaque}>
-                    <FundoCaixaDegrade id={`num-${destaque.chave}`} cores={destaque.cores!} />
-                    <View style={{ flex: 1 }}>
-                      <View style={e.destaqueTopo}>
-                        <Feather name={destaque.icone} size={14} color="#FFFFFF" />
-                        <Text style={e.destaqueRotulo}>{destaque.rotulo}</Text>
-                      </View>
-                      <Text style={e.destaqueValor}>{atual?.[destaque.chave] ?? 0}</Text>
-                    </View>
-                    {!!v && (
-                      <View style={e.destaqueVar}>
-                        <Text style={e.destaqueVarTxt}>{v.txt}</Text>
-                        <Text style={e.destaqueVarSub}>vs. semana passada</Text>
-                      </View>
-                    )}
-                  </View>
-                );
-              })()}
-              {outrasGrandes.length > 0 && (
-                <View style={[e.grade, { marginTop: ESP.s }]}>
-                  {outrasGrandes.map((m) => {
-                    const v = variacao(m.chave);
-                    const cor = m.cores?.[0] || CP.rosa;
-                    return (
-                      <View key={m.chave} style={e.numeroCaixa}>
-                        <View style={e.numeroTopo}>
-                          <View style={[e.numeroIcone, { backgroundColor: cor + '2E' }]}><Feather name={m.icone} size={14} color={cor} /></View>
-                          {!!v && <Text style={[e.numeroVar, { color: corVar(v.d) }]}>{v.txt}</Text>}
-                        </View>
-                        <Text style={e.numeroValor}>{atual?.[m.chave] ?? 0}</Text>
-                        <Text style={e.numeroRotulo} numberOfLines={1}>{m.rotulo}</Text>
-                      </View>
-                    );
-                  })}
-                </View>
-              )}
-              {pequenas.length > 0 && (
-                <View style={[e.cartaoPequenas, { marginTop: ESP.s }]}>
-                  {pequenasVisiveis.map((m, i) => {
-                    const v = variacao(m.chave);
-                    return (
-                      <View key={m.chave} style={[e.pequena, i > 0 && e.pequenaBorda]}>
-                        <Feather name={m.icone} size={15} color={CP.dim} />
-                        <Text style={e.pequenaRotulo} numberOfLines={1}>{m.rotulo}</Text>
-                        {!!v && <Text style={[e.pequenaVar, { color: corVar(v.d) }]}>{v.txt}</Text>}
-                        <Text style={e.pequenaValor}>{atual?.[m.chave] ?? 0}</Text>
-                      </View>
-                    );
-                  })}
-                  {pequenas.length > 4 && (
-                    <TouchableOpacity style={[e.pequena, e.pequenaBorda, { justifyContent: 'center' }]} onPress={() => setMaisNumeros((x) => !x)}>
-                      <Text style={e.verMais}>{maisNumeros ? 'Ver menos' : `Ver mais ${pequenas.length - 4} números`}</Text>
-                      <Feather name={maisNumeros ? 'chevron-up' : 'chevron-down'} size={16} color={CP.rosa} />
-                    </TouchableOpacity>
-                  )}
-                </View>
-              )}
-              {tudoZero && (
-                <Text style={e.zero}>
-                  Os números começam a contar quando o público abre sua página, salva o local ou pede a Lista VIP. Festa e agenda em dia trazem as primeiras visitas.
-                </Text>
-              )}
-            </>
-          )}
-        </>
-      )}
-
-      <View style={{ height: 8 }} />
-
-    </TelaParceiro>
+    </TelaTema>
   );
 }
+
+const i = StyleSheet.create({
+  sino: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  nota: { marginTop: 7, marginHorizontal: 16 },
+  dica: { minHeight: 44, justifyContent: 'center', marginHorizontal: 16 },
+});
 
 // Faixa de mensagem quando não há pendências. Hoje mostra a saudação; é aqui que entram as
 // mensagens da equipe Dicas (Plano Fundador, divulgação de festas…), sem preço e sem pagamento no app.

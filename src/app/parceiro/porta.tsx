@@ -17,6 +17,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useModoParceiro, recursosDaCategoria } from '../../lib/modoParceiro';
 import { supabase } from '../../lib/supabase';
 import { TITULO_SECAO } from '../../constants/theme';
+import ListaAgendaPorta from '../../components/parceiro/ListaAgendaPorta';
+import WhatsAjudaPorta from '../../components/parceiro/WhatsAjudaPorta';
 
 const C = {
   bg: '#0B0B0E', card: '#161520', borda: '#232230', texto: '#FFFFFF', dim: '#A0A0B2', fraco: '#626274',
@@ -45,7 +47,8 @@ export default function Porta() {
   const { localAtivo, pode } = useModoParceiro();
   const [permissao, pedirPermissao] = useCameraPermissions();
   // vindo da aba Aprovações (QR ou código): abre direto a ficha deste pedido
-  const { pedido: pedidoAlvo } = useLocalSearchParams<{ pedido?: string }>();
+  // busca: nome digitado no campo "Código" da aba Aprovações (abre a lista já filtrada).
+  const { pedido: pedidoAlvo, busca: buscaInicial } = useLocalSearchParams<{ pedido?: string; busca?: string }>();
   const alvoAberto = useRef<string | null>(null);
 
   const [festas, setFestas] = useState<Festa[]>([]);
@@ -55,7 +58,7 @@ export default function Porta() {
   const [carregando, setCarregando] = useState(true);
   const [camera, setCamera] = useState(false);
   const [codigo, setCodigo] = useState('');
-  const [busca, setBusca] = useState('');
+  const [busca, setBusca] = useState(typeof buscaInicial === 'string' ? buscaInicial : '');
   const [filtro, setFiltro] = useState<Filtro>('todos');
   const [aberto, setAberto] = useState<Pedido | null>(null);
   const [foto, setFoto] = useState<string | null>(null);
@@ -301,12 +304,17 @@ export default function Porta() {
       )}
 
       {!festa ? (
-        <View style={[s.centro, { flex: 1, padding: 24 }]}>
+        <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: insets.bottom + 24 }}>
+        {/* 03/12/2026 — lista da noite da agenda (Nome na lista pelo app), mesmo sem festa */}
+        {!!localAtivo && <ListaAgendaPorta localId={localAtivo.local_id} />}
+        {!!localAtivo && <WhatsAjudaPorta localId={localAtivo.local_id} />}
+        <View style={[s.centro, { padding: 24 }]}>
           <Feather name="calendar" size={28} color={C.fraco} />
           <Text style={[s.vazio, { textAlign: 'center', marginTop: 10 }]}>
             Nenhuma festa com Lista VIP ou ingresso perto de hoje. Quando a festa tiver Lista VIP ou ingressos à venda, ela aparece aqui.
           </Text>
         </View>
+        </ScrollView>
       ) : (
         <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: insets.bottom + 24 }} keyboardShouldPersistTaps="handled">
           {/* Contadores */}
@@ -315,6 +323,9 @@ export default function Porta() {
             <View style={s.contador}><Text style={s.contadorNum}>{n.faltam}</Text><Text style={s.contadorRot}>faltam entrar</Text></View>
             <View style={s.contador}><Text style={[s.contadorNum, { color: C.amarelo }]}>{n.esperando}</Text><Text style={s.contadorRot}>esperando</Text></View>
           </View>
+
+          {!!localAtivo && <ListaAgendaPorta localId={localAtivo.local_id} />}
+        {!!localAtivo && <WhatsAjudaPorta localId={localAtivo.local_id} />}
 
           {/* Câmera / código */}
           {camera ? (

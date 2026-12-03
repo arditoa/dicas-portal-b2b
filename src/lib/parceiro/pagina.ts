@@ -46,6 +46,10 @@ export const PUBLICO_OPCOES = [
   { slug: 'drag', label: 'Drag' }, { slug: 'misto_lgbt', label: 'Misto LGBT+' }, { slug: 'aliados', label: 'Aliados' },
 ];
 export const ATENDIMENTO = [{ valor: 'presencial', rotulo: 'Presencial' }, { valor: 'online', rotulo: 'Online' }, { valor: 'ambos', rotulo: 'Presencial e online' }];
+// 02/12/2026 — Saúde: atendimento (presencial/teleconsulta) e convênio aparecem na lista da categoria.
+export const ATENDIMENTO_SAUDE = [{ valor: 'presencial', rotulo: 'Presencial' }, { valor: 'online', rotulo: 'Teleconsulta' }, { valor: 'ambos', rotulo: 'Presencial e teleconsulta' }];
+export const CONVENIO = [{ valor: 'aceita', rotulo: 'Aceita convênio' }, { valor: 'particular', rotulo: 'Só particular' }, { valor: 'ambos', rotulo: 'Convênio e particular' }];
+export const temAtendimento = (categoria: string) => categoria === 'servicos' || categoria === 'saude';
 export const LIMITE_GALERIA = 6;
 export const MAX_DESCRICAO = 800;
 
@@ -57,8 +61,10 @@ export type Pagina = {
   publico_tags: string[]; classificacao_lgbt: string | null; horario_funcionamento: Horario; galeria_fotos: string[]; video_url: string;
   status: string; plano_destaque: string | null; plano_comercial: string | null; plano_comercial_status: string | null;
   acolhimento?: string[]; // 142 — ausente se a migração ainda não rodou
+  atributos?: Record<string, unknown> | null; // jsonb livre (comodidades, convenio…)
+  convenio: string | null; // atributos.convenio — só Saúde
 };
-const CAMPOS = 'id, nome, categoria, subcategoria, descricao, bairro, bairro_exibicao, cidade, endereco, atendimento_tipo, especialidade, link_loja_online, lat, lng, instagram, contato_nome, contato_email, contato_telefone, foto_capa_url, logo_url, publico_tags, classificacao_lgbt, plano_comercial, plano_comercial_status, status, plano_destaque, horario_funcionamento, galeria_fotos, video_url';
+const CAMPOS = 'id, nome, categoria, subcategoria, descricao, bairro, bairro_exibicao, cidade, endereco, atendimento_tipo, especialidade, link_loja_online, lat, lng, instagram, contato_nome, contato_email, contato_telefone, foto_capa_url, logo_url, publico_tags, classificacao_lgbt, plano_comercial, plano_comercial_status, status, plano_destaque, horario_funcionamento, galeria_fotos, video_url, atributos';
 
 export function traduzirErro(e: { message?: string } | null | undefined): string {
   const m = (e?.message || '').toLowerCase();
@@ -80,6 +86,7 @@ export async function obterPagina(localId: string): Promise<Pagina> {
     descricao: txt(d.descricao), bairro: txt(d.bairro), bairro_exibicao: txt(d.bairro_exibicao), cidade: txt(d.cidade), endereco: txt(d.endereco),
     especialidade: txt(d.especialidade), link_loja_online: txt(d.link_loja_online), instagram: txt(d.instagram), contato_nome: txt(d.contato_nome),
     contato_email: txt(d.contato_email), contato_telefone: txt(d.contato_telefone), video_url: txt(d.video_url),
+    convenio: typeof d.atributos?.convenio === 'string' ? d.atributos.convenio : null,
     publico_tags: d.publico_tags || ['todos'], galeria_fotos: d.galeria_fotos || [], horario_funcionamento: normalizarHorario(d.horario_funcionamento),
   } as Pagina;
 }
@@ -96,8 +103,9 @@ export function camposDaSecao(secao: Secao, p: Pagina): Record<string, unknown> 
     case 'horarios': return { horario_funcionamento: limparHorario(p.horario_funcionamento) };
     case 'contato': return {
       instagram: t(p.instagram.replace(/^@/, '')), contato_nome: t(p.contato_nome), contato_email: t(p.contato_email), contato_telefone: t(p.contato_telefone),
-      atendimento_tipo: p.categoria === 'servicos' ? p.atendimento_tipo || null : null,
-      especialidade: p.categoria === 'servicos' ? t(p.especialidade) : null,
+      atendimento_tipo: temAtendimento(p.categoria) ? p.atendimento_tipo || null : null,
+      especialidade: temAtendimento(p.categoria) || p.categoria === 'artistas' ? t(p.especialidade) : null,
+      ...(p.categoria === 'saude' ? { atributos: { ...(p.atributos || {}), convenio: p.convenio || null } } : {}),
       link_loja_online: p.categoria === 'produtos' ? t(p.link_loja_online) : null,
     };
     case 'endereco': return { endereco: t(p.endereco), bairro: t(p.bairro), bairro_exibicao: t(p.bairro_exibicao), cidade: p.cidade.trim(), lat: p.lat, lng: p.lng };

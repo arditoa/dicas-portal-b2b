@@ -6,6 +6,7 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, Alert, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import TelaAdm, { CA, sa } from '../../components/adm/TelaAdm';
+import DenunciasConteudo from '../../components/adm/DenunciasConteudo';
 import { supabase } from '../../lib/supabase';
 
 type Oc = { id: string; protocolo: string; categoria: string; data_fato: string; local_tipo: string; local_nome: string | null; cidade: string | null; uf: string | null;
@@ -19,6 +20,8 @@ const ABERTAS = ['recebida', 'em_analise', 'aguardando_informacoes', 'encaminhad
 export default function Denuncias() {
   const [lista, setLista] = useState<Oc[] | null>(null);
   const [filtro, setFiltro] = useState<'abertas' | 'todas'>('abertas');
+  // 03/12/2026 (Apple 1.2): duas filas — ocorrências (relatos) e conteúdo denunciado (local, festa, avaliação).
+  const [fila, setFila] = useState<'ocorrencias' | 'conteudo'>('ocorrencias');
   const [aberta, setAberta] = useState<string | null>(null);
   const [busca, setBusca] = useState('');
   const [achados, setAchados] = useState<{ id: string; nome: string; cidade: string }[]>([]);
@@ -71,7 +74,15 @@ export default function Denuncias() {
   const resolvida = (o: Oc) => rodar(async () => supabase.rpc('admin_ocorrencia_resolvida_casa', { p_ocorrencia: o.id, p_resolucao: resolucao }), 'Marcada como resolvida pela casa. O selo pode voltar.');
 
   return (
-    <TelaAdm titulo="Denúncias" subtitulo="Ocorrências enviadas pelo app. Dados sensíveis: trate com cuidado." voltar atualizando={false} aoAtualizar={carregar}>
+    <TelaAdm titulo="Denúncias" subtitulo="Ocorrências e conteúdo denunciado no app. Dados sensíveis: trate com cuidado." voltar atualizando={false} aoAtualizar={carregar}>
+      <View style={st.abas}>
+        {([['ocorrencias', 'Ocorrências'], ['conteudo', 'Conteúdo denunciado']] as const).map(([v, r]) => (
+          <TouchableOpacity key={v} style={[st.aba, fila === v && st.abaOn]} onPress={() => setFila(v)} accessibilityRole="tab" accessibilityState={{ selected: fila === v }}>
+            <Text style={[st.abaTxt, fila === v && { color: '#000' }]}>{r}</Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+      {fila === 'conteudo' ? <DenunciasConteudo /> : (<>
       <View style={st.filtros}>
         {(['abertas', 'todas'] as const).map((f) => (
           <TouchableOpacity key={f} style={[st.filtro, filtro === f && st.filtroOn]} onPress={() => setFiltro(f)}>
@@ -136,11 +147,16 @@ export default function Denuncias() {
           )}
         </View>
       ))}
+      </>)}
     </TelaAdm>
   );
 }
 
 const st = StyleSheet.create({
+  abas: { flexDirection: 'row', backgroundColor: CA.card, borderRadius: 12, padding: 3, marginBottom: 12, borderWidth: 1, borderColor: CA.borda },
+  aba: { flex: 1, minHeight: 38, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  abaOn: { backgroundColor: '#FFF' },
+  abaTxt: { color: CA.texto, fontSize: 13, fontWeight: '700' },
   filtros: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 10 },
   filtro: { borderWidth: 1, borderColor: CA.borda, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7 },
   filtroOn: { backgroundColor: '#FFF', borderColor: '#FFF' },

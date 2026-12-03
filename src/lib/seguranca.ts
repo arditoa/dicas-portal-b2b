@@ -154,7 +154,7 @@ export async function casasParaPedirAjuda(): Promise<CasaAjuda[]> {
 export async function pedirAjuda(localId: string, mensagem: string) {
   const { data, error } = await supabase.rpc('pedir_ajuda_na_casa', { p_local: localId, p_mensagem: mensagem || null });
   if (error) throw new Error(msg(error, 'Não deu para avisar a equipe. Se for urgente, ligue 190.'));
-  return data as { id: string; repetido: boolean; avisados?: number };
+  return data as { id: string; repetido: boolean; avisados?: number; whatsapp?: string | null };
 }
 export async function meuPedidoDeAjuda(): Promise<PedidoAjuda | null> {
   const { data, error } = await supabase.rpc('meu_pedido_de_ajuda');
@@ -214,4 +214,33 @@ export function textoPessoas(n: number) {
   if (n < 10) return 'Algumas pessoas';
   if (n < 30) return `${Math.floor(n / 5) * 5}+ pessoas`;
   return `${Math.floor(n / 10) * 10}+ pessoas`;
+}
+
+// 03/12/2026 (migração 175) — WhatsApp da segurança da casa para o "Me ajuda aqui" (só dono e porta veem).
+export async function whatsappDeAjuda(localId: string): Promise<string | null> {
+  const { data, error } = await supabase.rpc('ajuda_whatsapp_da_casa', { p_local: localId });
+  return error ? null : ((data as string | null) || null);
+}
+export async function salvarWhatsappDeAjuda(localId: string, numero: string): Promise<string | null> {
+  const { data, error } = await supabase.rpc('salvar_ajuda_whatsapp', { p_local: localId, p_numero: numero });
+  if (error) throw new Error(error.message || 'Não deu para salvar.');
+  return (data as string | null) || null;
+}
+
+// 03/12/2026 — "Me ajuda aqui" sem check-in: acha as casas parceiras a até ~400 m de onde a pessoa está,
+// para ela confirmar onde está ali mesmo (antes o botão levava ao Termômetro da noite).
+export async function casasPertoDeMim(): Promise<{ id: string; nome: string; metros: number }[]> {
+  const pos = await minhaPosicao(true);
+  if (!pos) throw new Error('Precisamos da sua localização para achar a casa onde você está.');
+  const d = 0.004; // ~400 m
+  const { data, error } = await supabase.from('locais').select('id, nome, lat, lng')
+    .eq('status', 'aprovado').not('owner_id', 'is', null)
+    .gte('lat', pos.lat - d).lte('lat', pos.lat + d).gte('lng', pos.lng - d).lte('lng', pos.lng + d).limit(30);
+  if (error) throw new Error('Não deu para procurar agora.');
+  const rad = (x: number) => (x * Math.PI) / 180;
+  return ((data as any[]) || []).map((l) => {
+    const dLat = rad(l.lat - pos.lat), dLng = rad(l.lng - pos.lng);
+    const a = Math.sin(dLat / 2) ** 2 + Math.cos(rad(pos.lat)) * Math.cos(rad(l.lat)) * Math.sin(dLng / 2) ** 2;
+    return { id: l.id, nome: l.nome, metros: Math.round(6371000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))) };
+  }).filter((l) => l.metros <= 400).sort((x, y) => x.metros - y.metros).slice(0, 4);
 }

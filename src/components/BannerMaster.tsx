@@ -47,6 +47,7 @@ export default function BannerMaster({ slug, padrao }: { slug: string; padrao?: 
   const [p, setP] = useState<Patrocinio | null>(null);
   const [lido, setLido] = useState(false);
   const [convite, setConvite] = useState(true);
+  const [imgFalhou, setImgFalhou] = useState(false); // 03/12/2026: banner só de imagem que não carrega não deixa vão
 
   useEffect(() => {
     let vivo = true;
@@ -60,6 +61,8 @@ export default function BannerMaster({ slug, padrao }: { slug: string; padrao?: 
     if (patrocinio && lido) registrarVitrine(patrocinio.local_id, `patrocinio:${slug}`, 'exibicao');
   }, [patrocinio?.titulo, lido, slug]);
   if (!patrocinio) return null;
+  const semTexto = !(patrocinio.titulo || '').trim();
+  if (semTexto && (!patrocinio.imagem_url || imgFalhou)) return null;
 
   return (
     <TouchableOpacity
@@ -73,8 +76,8 @@ export default function BannerMaster({ slug, padrao }: { slug: string; padrao?: 
       accessibilityLabel={`${patrocinio.titulo}. ${patrocinio.tag}`}
     >
       <FundoCaixaDegrade id={`bm-${slug}`} cores={[patrocinio.cor1, patrocinio.cor2]} />
-      {!!patrocinio.imagem_url && <Image source={{ uri: patrocinio.imagem_url }} style={StyleSheet.absoluteFill} resizeMode="cover" />}
-      {!!patrocinio.imagem_url && <View style={s.veu} />}
+      {!!patrocinio.imagem_url && !imgFalhou && <Image source={{ uri: patrocinio.imagem_url }} style={StyleSheet.absoluteFill} resizeMode="cover" onError={() => setImgFalhou(true)} />}
+      {!!patrocinio.imagem_url && !imgFalhou && <View style={s.veu} />}
       <View style={s.corpo}>
         <View style={s.pilula}>
           <Text style={s.tag} numberOfLines={1}>{patrocinio.tag}</Text>

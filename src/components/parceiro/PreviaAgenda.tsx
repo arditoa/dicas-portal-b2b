@@ -39,7 +39,7 @@ export function CartaoAgendaPrevia({ titulo, horario, descricao, foto_url, link,
 export function CartazPrevia({ foto_url, descricao, nomeLocal, ondeLocal }: { foto_url?: string; descricao?: string; nomeLocal: string; ondeLocal?: string }) {
   return (
     <View style={s.cartazCard}>
-      {!!foto_url && <Image source={{ uri: foto_url }} style={s.cartazImg} resizeMode="cover" />}
+      {!!foto_url && <Image source={{ uri: foto_url }} style={s.cartazImg} resizeMode="contain" />}
       <View style={{ padding: 12 }}>
         <View style={s.eventHeaderRow}>
           <Text style={s.eventDate}>PROGRAMAÇÃO DA SEMANA</Text>
@@ -84,7 +84,7 @@ const s = StyleSheet.create({
   agendaDesc: { fontSize: 12, color: COLORS.textSecondary, marginTop: 4 },
   agendaLink: { fontSize: 12, fontWeight: '700', color: COLORS.pink, marginTop: 6 },
   cartazCard: { backgroundColor: COLORS.card, borderWidth: 1, borderColor: COLORS.border, borderRadius: 16, overflow: 'hidden', marginBottom: 12 },
-  cartazImg: { width: '100%', height: 190, backgroundColor: '#0B0B0E' },
+  cartazImg: { width: '100%', aspectRatio: 4 / 5, backgroundColor: '#0B0B0E' }, // 02/12/2026 — formato do post do Instagram (1080×1350): a arte aparece inteira
   destaque: { width: 120, height: 150, borderRadius: 14, overflow: 'hidden', backgroundColor: COLORS.card, borderWidth: 1, borderColor: 'rgba(246,196,83,0.35)' },
   destaqueSem: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8, padding: 10 },
   destaqueTxt: { color: COLORS.textPrimary, fontSize: 12, fontWeight: '700', textAlign: 'center' },

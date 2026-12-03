@@ -11,10 +11,13 @@ import MarcaApp from '../MarcaApp';
 import { abrirItem, falarComEquipe, ItemParceiro } from '../../lib/parceiroMenu';
 import { NOME_PAPEL, useModoParceiro } from '../../lib/modoParceiro';
 import { TITULO_SECAO } from '../../constants/theme';
+import { useEspacoDaBarra } from './tema';
 
 export const CP = {
-  bg: '#0B0B0E', card: '#161520', borda: '#232230', texto: '#FFFFFF', dim: '#A0A0B2', fraco: '#626274',
-  secao: '#B9B6CC', rosa: '#E1306C', verde: '#4CAF7D',
+  // 02/12/2026 — telas internas no visual claro do Modo parceiro (mesmas cores de CORES_CLARO em tema.ts).
+  // Antes (escuro): bg #0B0B0E · card #161520 · borda #232230 · texto #FFFFFF · dim #A0A0B2 · fraco #626274 · secao #B9B6CC · rosa #E1306C · verde #4CAF7D
+  bg: '#F2F2F7', card: '#FFFFFF', borda: '#E5E5EA', texto: '#000000', dim: '#6E6E73', fraco: '#AEAEB2',
+  secao: '#6E6E73', rosa: '#D0206F', verde: '#248A3D',
 };
 // Régua única de espaçamento e cantos do Modo parceiro (múltiplos de 4).
 //   entre caixas = 8 · dentro das caixas = 12/14 · entre seções = 24 · margem da tela = 16
@@ -29,6 +32,8 @@ export function TelaParceiro({
 }: { titulo?: string; subtitulo?: string; children: React.ReactNode; atualizando?: boolean; aoAtualizar?: () => void; aoVoltar?: () => void }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  // Nas abas, a barra flutuante fica por cima do conteúdo: reserva o espaço dela no fim da rolagem.
+  const espacoBarra = useEspacoDaBarra();
   const { definirModo, localAtivo, locais, escolherLocal } = useModoParceiro();
   const [escolhendo, setEscolhendo] = useState(false);
   const verComoCliente = () => {
@@ -43,6 +48,8 @@ export function TelaParceiro({
       { text: 'Cadastrar outro local', onPress: () => void falarComEquipe(`Olá! Sou do ${localAtivo?.nome || 'meu local'} e quero cadastrar outro local no Dicas LGBT+.`) },
     ]);
   };
+  const voltar = aoVoltar ?? (() => (router.canGoBack() ? router.back() : router.replace('/parceiro' as any)));
+  void verComoCliente; void trocarLocal; void MarcaApp;
   const plano = localAtivo?.plano_comercial ? NOME_PLANO[localAtivo.plano_comercial] : undefined;
   // 18/11: logo (ou foto de capa) da casa no cartão do local, no lugar das iniciais.
   const [logo, setLogo] = useState<string | null>(localAtivo ? LOGOS[localAtivo.local_id] ?? null : null);
@@ -60,65 +67,24 @@ export function TelaParceiro({
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: CP.bg }}
-      contentContainerStyle={{ paddingTop: insets.top + ESP.s, paddingBottom: ESP.xl + ESP.s, paddingHorizontal: ESP.l }}
+      contentContainerStyle={{ paddingTop: insets.top + ESP.s, paddingBottom: espacoBarra + ESP.xl + ESP.s, paddingHorizontal: ESP.l }}
       refreshControl={aoAtualizar ? <RefreshControl refreshing={!!atualizando} onRefresh={aoAtualizar} tintColor={CP.rosa} /> : undefined}
       showsVerticalScrollIndicator={false}
       keyboardShouldPersistTaps="handled"
     >
-      <View style={s.topo}>
-        <View>
-          <MarcaApp semFrase />
-          <View style={s.area}>
-            <Text style={s.areaTexto}>Área do parceiro</Text>
-          </View>
-        </View>
-        <TouchableOpacity onPress={verComoCliente} style={s.pilula} accessibilityRole="button">
-          <Feather name="smartphone" size={13} color={CP.texto} />
-          <Text style={s.pilulaTexto}>Ver como cliente</Text>
+      {/* 02/12/2026 — topo estilo iPhone: "‹ Voltar" em cima, nome da casa pequeno, título grande e a frase.
+          Sem logo, sem "Área do parceiro", sem "Ver como cliente" e sem o cartão do local (já estão nas abas). */}
+      {/* 02/12/2026 — barra do topo no padrão iPhone: seta de voltar à esquerda e o nome da tela centralizado,
+          tudo numa linha só (como Ajustes/Mail). A frase de ajuda fica logo abaixo, pequena e cinza. */}
+      <View style={s.topoIos}>
+        <TouchableOpacity onPress={voltar} style={s.voltarIos} hitSlop={10} accessibilityRole="button" accessibilityLabel="Voltar">
+          <Feather name="chevron-left" size={28} color={CP.rosa} />
         </TouchableOpacity>
+        {!!titulo && <Text style={s.tituloBarra} numberOfLines={1} accessibilityRole="header">{titulo}</Text>}
+        <View style={s.voltarIos} />
       </View>
-
-      {/* Cartão do local: em todas as abas; troca de local quando a conta tem mais de um */}
-      {localAtivo && (
-        <TouchableOpacity
-          style={s.local}
-          onPress={trocarLocal}
-          activeOpacity={0.85}
-          accessibilityLabel={`${localAtivo.nome}. Toque para trocar de local`}
-        >
-          <View style={s.localAvatar}>
-            {logo ? <Image source={{ uri: logo }} style={s.localLogo} resizeMode="cover" /> : <Text style={s.localAvatarTxt}>{iniciais(localAtivo.nome)}</Text>}
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={s.localNome} numberOfLines={1}>{localAtivo.nome}</Text>
-            <View style={s.localLinha}>
-              <Text style={s.localSub} numberOfLines={1}>{NOME_PAPEL[localAtivo.papel] || 'Equipe'}{varios ? ` · ${locais.length} locais` : ''}</Text>
-              {!!plano && <View style={s.seloPlano}><Text style={s.seloPlanoTxt}>{plano}</Text></View>}
-            </View>
-          </View>
-          {varios ? (
-            <View style={s.trocar}><Text style={s.trocarTxt}>Trocar</Text><Feather name="chevron-down" size={14} color={CP.rosa} /></View>
-          ) : (
-            <Feather name="chevron-down" size={16} color={CP.fraco} />
-          )}
-        </TouchableOpacity>
-      )}
-
-      {/* Título da página: grande, com uma linha dizendo para que serve a aba */}
-      {!!titulo && (
-        <View style={s.pagina}>
-          {/* 18/11: a seta de voltar fica junto do título (antes vinha embaixo, depois do nome da tela). */}
-          <View style={s.paginaLinha}>
-            {!!aoVoltar && (
-              <TouchableOpacity onPress={aoVoltar} style={s.voltarSeta} accessibilityRole="button" accessibilityLabel="Voltar" hitSlop={10}>
-                <Feather name="chevron-left" size={20} color={CP.texto} />
-              </TouchableOpacity>
-            )}
-            <Text style={[s.paginaTitulo, { flex: 1 }]}>{titulo}</Text>
-          </View>
-          {!!subtitulo && <Text style={s.paginaSub}>{subtitulo}</Text>}
-        </View>
-      )}
+      {!!subtitulo && <Text style={s.tituloFrase}>{subtitulo}</Text>}
+      <View style={{ height: ESP.m }} />
       {children}
 
       <Modal visible={escolhendo} transparent animationType="fade" onRequestClose={() => setEscolhendo(false)}>
@@ -230,7 +196,7 @@ export function GradeItens({ itens, vazio, colorido, compacto }: { itens: ItemPa
           {!!i.selo && (() => {
             const cor = i.bloqueado ? CP.dim : i.seloTom === 'ok' ? '#5BD69A' : i.seloTom === 'alerta' ? '#FF6B9A' : i.seloTom === 'neutro' ? CP.dim : i.cor;
             return (
-              <View style={[s.selo, { backgroundColor: i.bloqueado || i.seloTom === 'neutro' ? '#2A2938' : cor + '26' }]}>
+              <View style={[s.selo, { backgroundColor: i.bloqueado || i.seloTom === 'neutro' ? '#E5E5EA' : cor + '26' }]}>
                 {i.seloTom === 'ok' && <Feather name="check" size={10} color={cor} />}
                 {i.seloTom === 'alerta' && <Feather name="alert-circle" size={10} color={cor} />}
                 <Text style={[s.seloTxt, { color: cor }]} numberOfLines={1}>{i.selo}</Text>
@@ -286,7 +252,7 @@ export const s = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: ESP.m, marginTop: ESP.m, backgroundColor: CP.card,
     borderColor: CP.borda, borderWidth: 1, borderRadius: RAIO.m, paddingHorizontal: ESP.m, paddingVertical: ESP.s, minHeight: 56,
   },
-  localAvatar: { width: 42, height: 42, borderRadius: 12, backgroundColor: '#2A1420', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  localAvatar: { width: 42, height: 42, borderRadius: 12, backgroundColor: '#FCE4EF', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   localLogo: { width: '100%', height: '100%' },
   localLinha: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 3 },
   seloPlano: { backgroundColor: '#E1306C22', borderColor: '#E1306C55', borderWidth: 1, borderRadius: 8, paddingHorizontal: 7, paddingVertical: 1 },
@@ -296,16 +262,20 @@ export const s = StyleSheet.create({
   localAvatarTxt: { color: CP.rosa, fontSize: 14, fontWeight: '800' },
   localNome: { color: CP.texto, fontSize: 15, fontWeight: '800' },
   localSub: { color: CP.dim, fontSize: 12, flexShrink: 1 },
-  trocar: { flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: '#2A1420', borderRadius: 12, paddingHorizontal: 9, height: 28 },
+  trocar: { flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: '#FCE4EF', borderRadius: 12, paddingHorizontal: 9, height: 28 },
   trocarTxt: { color: CP.rosa, fontSize: 11, fontWeight: '800' },
 
   fundo: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', padding: 24 },
-  folha: { backgroundColor: '#14131C', borderRadius: 18, padding: 16, borderColor: CP.borda, borderWidth: 1 },
+  folha: { backgroundColor: CP.card, borderRadius: 18, padding: 16, borderColor: CP.borda, borderWidth: 1 },
 
+  topoIos: { flexDirection: 'row', alignItems: 'center', minHeight: 44, marginHorizontal: -8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'transparent' },
+  voltarIos: { width: 44, height: 44, alignItems: 'flex-start', justifyContent: 'center' },
+  tituloBarra: { flex: 1, textAlign: 'center', color: CP.texto, fontSize: 17, fontWeight: '700' },
+  tituloFrase: { color: CP.dim, fontSize: 14, lineHeight: 19, marginTop: ESP.s, textAlign: 'center', paddingHorizontal: ESP.l },
   pagina: { marginTop: ESP.l + 4, marginBottom: ESP.xs },
   // Mesma família visual do "EVENTOS"/"AGENDA DE HOJE" do app cliente (maiúsculas espaçadas), só que maior.
   // Título da página do parceiro: mesmo estilo dos títulos de seção, um pouco maior.
-  paginaTitulo: { ...TITULO_SECAO, fontSize: 18, letterSpacing: 1.2 },
+  paginaTitulo: { ...TITULO_SECAO, color: CP.texto, fontSize: 18, letterSpacing: 1.2 },
   paginaSub: { color: CP.dim, fontSize: 13, lineHeight: 18, marginTop: 4 },
 
   grade: { flexDirection: 'row', flexWrap: 'wrap', gap: ESP.s },
@@ -315,7 +285,7 @@ export const s = StyleSheet.create({
   quadIconeCompacto: { width: 34, height: 34, borderRadius: 10 },
   secaoInfo: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 32 },
   quadTopo: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' },
-  cadeado: { width: 24, height: 24, borderRadius: 12, backgroundColor: '#3A3950', alignItems: 'center', justifyContent: 'center' },
+  cadeado: { width: 24, height: 24, borderRadius: 12, backgroundColor: '#E5E5EA', alignItems: 'center', justifyContent: 'center' },
   selo: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 8, paddingHorizontal: 7, paddingVertical: 3, marginTop: 8 },
   seloTxt: { fontSize: 10, fontWeight: '800', letterSpacing: 0.2 },
   quadIcone: { width: 44, height: 44, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
@@ -325,7 +295,8 @@ export const s = StyleSheet.create({
   secaoBloco: { marginBottom: ESP.s },
   secaoSub: { color: CP.dim, fontSize: 12, lineHeight: 17, marginTop: -ESP.xs },
   // Igual ao "Agenda de hoje" (events.tsx) e ao "Membros Fundadores" da Home.
-  secaoTitulo: { ...TITULO_SECAO },
+  // 02/12/2026 — título de grupo no estilo Ajustes: cinza, maiúsculas, 13.
+  secaoTitulo: { ...TITULO_SECAO, color: CP.dim, fontSize: 13, fontWeight: '600', letterSpacing: 0.6 },
   vazio: { color: CP.dim, fontSize: 13, lineHeight: 19 },
   cartaoLista: { backgroundColor: CP.card, borderColor: CP.borda, borderWidth: 1, borderRadius: RAIO.m, overflow: 'hidden' },
   linha: { flexDirection: 'row', alignItems: 'center', gap: ESP.m, paddingHorizontal: ESP.m, paddingVertical: 10, minHeight: 60 },

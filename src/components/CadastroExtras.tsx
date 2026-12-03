@@ -37,7 +37,8 @@ function ChipsMulti({ opcoes, valores, onMudar }: { opcoes: string[]; valores: s
       {opcoes.map((o) => {
         const ativo = valores.includes(o);
         return (
-          <TouchableOpacity key={o} onPress={() => onMudar(ativo ? valores.filter((x) => x !== o) : [...valores, o])} style={[s.chip, ativo && { backgroundColor: ROSA, borderColor: ROSA }]} accessibilityRole="button" accessibilityState={{ selected: ativo }}>
+          <TouchableOpacity key={o} onPress={() => onMudar(ativo ? valores.filter((x) => x !== o) : [...valores, o])} style={[s.chip, ativo && { backgroundColor: 'rgba(225,48,108,0.18)', borderColor: ROSA }]} accessibilityRole="button" accessibilityState={{ selected: ativo }}>
+            {ativo && <Feather name="check" size={13} color="#FF8AC4" />}
             <Text style={[s.chipTxt, ativo && { color: '#FFF' }]}>{o}</Text>
           </TouchableOpacity>
         );
@@ -132,12 +133,13 @@ export function PassoSobreVoce({ valor, onMudar }: PassoProps) {
 const GRUPO = (id: string) => (GRUPOS_EVENTO.find((g) => g.id === id)?.tags || []).filter((t) => t !== 'Para Todes');
 const EXPERIENCIAS_CADASTRO = ['Para dançar', 'Para conhecer pessoas', 'Para ir com amigos', 'Romântico', 'Cultural', 'Ao ar livre', 'Arte e diversidade', 'Orgulho LGBT+'];
 
-export function PassoGostos({ valor, onMudar }: PassoProps) {
+// 03/12/2026 — semTitulo: no Meu perfil o título já vem da seção ("MEUS GOSTOS"); fica só a frase curta.
+export function PassoGostos({ valor, onMudar, semTitulo }: PassoProps & { semTitulo?: boolean }) {
   const g = valor.gostos;
   return (
     <View>
-      <Text style={s.titulo}>Seus gostos</Text>
-      <Text style={s.sub}>Escolha o que você curte (pode marcar vários). Vamos usar isso para sugerir festas, lugares e roteiros do seu jeito.</Text>
+      {!semTitulo && <Text style={s.titulo}>Seus gostos</Text>}
+      <Text style={s.sub}>{semTitulo ? 'Marque o que você curte. Usamos para sugerir festas e lugares do seu jeito.' : 'Escolha o que você curte (pode marcar vários). Vamos usar isso para sugerir festas, lugares e roteiros do seu jeito.'}</Text>
 
       <Text style={s.rotulo}>Estilo musical</Text>
       <ChipsMulti opcoes={GRUPO('musica').slice(0, 16)} valores={g.musica} onMudar={(v) => onMudar({ ...valor, gostos: { ...g, musica: v } })} />
@@ -201,12 +203,13 @@ export async function aplicarPendente(userId: string) {
 
 const s = StyleSheet.create({
   titulo: { fontSize: 16, fontWeight: '800', color: '#FFFFFF', marginBottom: 4 },
-  sub: { fontSize: 12, color: '#A0A0B2', lineHeight: 17, marginBottom: 14 },
+  sub: { fontSize: 13, color: '#B8B0C8', lineHeight: 18, marginBottom: 6 },
   // Rodada 141 — chips menores e grupos mais próximos: a tela "Sobre você" cabe melhor sem rolar tanto.
-  rotulo: { fontSize: 11, fontWeight: '800', color: '#A9A6BD', marginTop: 14, marginBottom: 6, letterSpacing: 0.4, textTransform: 'uppercase' },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  chip: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, borderWidth: 1, borderColor: '#2E2E3D', backgroundColor: '#14141B' },
-  chipTxt: { fontSize: 11.5, fontWeight: '700', color: '#D6D3E0' },
+  rotulo: { fontSize: 11.5, fontWeight: '800', color: '#B8B0C8', marginTop: 18, marginBottom: 8, letterSpacing: 0.8, textTransform: 'uppercase' },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  // 02/12/2026: chips maiores para tocar, escolhidos com ✓ e borda rosa (sem bloco chapado)
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 5, height: 34, paddingHorizontal: 13, borderRadius: 999, borderWidth: 1, borderColor: 'rgba(255,255,255,0.12)', backgroundColor: 'rgba(255,255,255,0.04)' },
+  chipTxt: { fontSize: 13, fontWeight: '600', color: '#DCD5E8' },
   convite: { marginTop: 18, padding: 14, borderRadius: 16, borderWidth: 1, borderColor: '#7E57C2', backgroundColor: '#1A1430' },
   conviteTag: { fontSize: 10.5, fontWeight: '800', color: '#E1306C', letterSpacing: 1 },
   conviteTitulo: { fontSize: 16, fontWeight: '800', color: '#FFFFFF', marginTop: 4 },

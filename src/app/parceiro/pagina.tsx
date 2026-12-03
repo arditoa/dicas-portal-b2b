@@ -18,10 +18,10 @@ const SECOES: { secao: Secao; titulo: string; sub: string; icone: IconeFeather }
   { secao: 'endereco', titulo: 'Endereço e mapa', sub: 'Endereço, bairro, cidade e ponto no mapa', icone: 'map-pin' },
 ];
 const STATUS: Record<string, { txt: string; cor: string }> = {
-  aprovado: { txt: 'Aprovada e no ar', cor: '#4CAF7D' },
-  pendente: { txt: 'Em análise pela equipe Dicas (até 48h)', cor: '#E1A93A' },
-  rejeitado: { txt: 'Não aprovada: fale com a equipe', cor: '#FF7A7A' },
-  suspenso: { txt: 'Suspensa: fale com a equipe', cor: '#FF7A7A' },
+  aprovado: { txt: 'Aprovada e no ar', cor: '#248A3D' },
+  pendente: { txt: 'Em análise pela equipe Dicas (até 48h)', cor: '#A86A00' },
+  rejeitado: { txt: 'Não aprovada: fale com a equipe', cor: '#D70015' },
+  suspenso: { txt: 'Suspensa: fale com a equipe', cor: '#D70015' },
 };
 
 export default function MinhaPagina() {
@@ -62,8 +62,8 @@ export default function MinhaPagina() {
             </View>
           )}
           <View style={[a.resumo, falta.length ? a.resumoFalta : null]}>
-            <Feather name={falta.length ? 'alert-circle' : 'check-circle'} size={16} color={falta.length ? '#FFD54F' : CP.verde} />
-            <Text style={[a.resumoTxt, falta.length ? { color: '#FFD54F' } : null]}>
+            <Feather name={falta.length ? 'alert-circle' : 'check-circle'} size={16} color={falta.length ? '#A86A00' : CP.verde} />
+            <Text style={[a.resumoTxt, falta.length ? { color: '#A86A00' } : null]}>
               {falta.length ? `Falta: ${falta.map((x) => x.txt).join(', ')}. Página completa aparece melhor na busca.` : 'Página completa. Mantenha as fotos e os horários em dia.'}
             </Text>
           </View>
@@ -77,7 +77,7 @@ export default function MinhaPagina() {
                   <View style={a.icone}><Feather name={x.icone} size={16} color={CP.rosa} /></View>
                   <View style={{ flex: 1 }}>
                     <Text style={a.titulo}>{x.titulo}</Text>
-                    <Text style={[a.sub, f.length ? { color: '#FFD54F' } : null]}>{f.length ? `Falta ${f.map((y) => y.txt).join(', ')}` : x.sub}</Text>
+                    <Text style={[a.sub, f.length ? { color: '#A86A00' } : null]}>{f.length ? `Falta ${f.map((y) => y.txt).join(', ')}` : x.sub}</Text>
                   </View>
                   <Feather name="chevron-right" size={18} color={CP.fraco} />
                 </TouchableOpacity>
@@ -104,12 +104,12 @@ const a = StyleSheet.create({
   voltar: { flexDirection: 'row', alignItems: 'center', gap: 2, marginTop: ESP.s, minHeight: 44, alignSelf: 'flex-start' },
   voltarTxt: { color: CP.dim, fontSize: 12, fontWeight: '700' },
   aviso: { color: CP.dim, fontSize: 13, lineHeight: 19, backgroundColor: CP.card, borderRadius: RAIO.m, padding: ESP.m, marginTop: ESP.l },
-  erro: { color: '#FF7A7A', fontSize: 13, backgroundColor: '#FF7A7A14', borderRadius: RAIO.s, padding: ESP.m, marginTop: ESP.m },
+  erro: { color: '#D70015', fontSize: 13, backgroundColor: '#D7001514', borderRadius: RAIO.s, padding: ESP.m, marginTop: ESP.m },
   status: { flexDirection: 'row', alignItems: 'center', gap: ESP.s, marginTop: ESP.m, borderWidth: 1, borderRadius: RAIO.s, padding: ESP.m, backgroundColor: CP.card },
   ponto: { width: 8, height: 8, borderRadius: 4 },
   statusTxt: { flex: 1, color: CP.texto, fontSize: 13, fontWeight: '600' },
-  resumo: { flexDirection: 'row', alignItems: 'flex-start', gap: ESP.s, marginTop: ESP.s, backgroundColor: '#4CAF7D14', borderRadius: RAIO.s, padding: ESP.m },
-  resumoFalta: { backgroundColor: '#FFD54F14' },
+  resumo: { flexDirection: 'row', alignItems: 'flex-start', gap: ESP.s, marginTop: ESP.s, backgroundColor: '#248A3D14', borderRadius: RAIO.s, padding: ESP.m },
+  resumoFalta: { backgroundColor: '#A86A0014' },
   resumoTxt: { flex: 1, color: CP.verde, fontSize: 12, lineHeight: 17, fontWeight: '600' },
   lista: { backgroundColor: CP.card, borderColor: CP.borda, borderWidth: 1, borderRadius: RAIO.m, overflow: 'hidden' },
   linha: { flexDirection: 'row', alignItems: 'center', gap: ESP.m, paddingHorizontal: ESP.m, paddingVertical: 10, minHeight: 60 },

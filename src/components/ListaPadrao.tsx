@@ -2,6 +2,7 @@
 // semana, Em Alta, Dicas Trip), "Indicados pela equipe", Membros Fundadores e
 // a escolha de experiências usam o MESMO layout da página de categoria:
 // voltar + logo, título grande, busca, chips (Em Alta / Todas) e cartões.
+import FotoRedonda from './publico/FotoRedonda';
 import { Feather } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { ReactNode, useEffect, useMemo, useState } from 'react';
@@ -16,7 +17,10 @@ import { useLocation } from '../hooks/useLocation';
 import { distanciaKm, PUBLICOS, RAIOS_KM } from '../lib/filtrosLocais';
 import CabecalhoTela, { BotaoMenuTela, OpcaoTitulo } from './CabecalhoTela';
 import FiltrosPilulas, { FiltroDef } from './FiltrosPilulas';
-import IconesCategoria, { IconeFiltro, iconesPadraoCategorias } from './IconesCategoria';
+import { IconeFiltro, iconesPadraoCategorias } from './IconesCategoria';
+import SubcategoriaBanners from './SubcategoriaBanners';
+import { useCidadeAtual } from '../hooks/useCidadeAtual';
+import { TITULO_SECAO } from '../constants/theme';
 
 const COLORS = {
   background: '#0B0B0E',
@@ -174,6 +178,7 @@ export default function ListaPadrao({ titulo, subtitulo, itens, carregando, vazi
   useEffect(() => { buscarIdsFundadores().then((ids) => setIdsFundadorLista(new Set(ids))).catch(() => {}); }, []);
   const insets = useSafeAreaInsets();
   const [busca, setBusca] = useState('');
+  const cidadeLista = useCidadeAtual().cidade;
   const [chip, setChip] = useState<string | null>(null);
   // Modo Home: filtros Perto/Público e categoria escolhida nos ícones.
   const [perto, setPerto] = useState<string | undefined>();
@@ -211,7 +216,7 @@ export default function ListaPadrao({ titulo, subtitulo, itens, carregando, vazi
         if (catSel && !(i.iconeIds ?? [i.categoriaReal]).includes(catSel)) return false;
         if (tagPublico && !(i.publicoTags || []).includes(tagPublico)) return false;
         if (raioKm !== 999 && coords && i.lat != null && i.lng != null && distanciaKm(coords.latitude, coords.longitude, i.lat, i.lng) > raioKm) return false;
-        return true;
+        return !q || [i.titulo, i.linha1, i.linha2].some((t) => (t || '').toLowerCase().includes(q));
       }
       if (ativo === 'Em Alta' && !i.emAlta) return false;
       if (ativo !== 'Todas' && ativo !== 'Em Alta' && i.grupo !== ativo) return false;
@@ -241,32 +246,30 @@ export default function ListaPadrao({ titulo, subtitulo, itens, carregando, vazi
   return (
     <View style={styles.container}>
       <View style={[styles.safeArea, { paddingTop: insets.top }]}>
-        <CabecalhoPadrao titulo={titulo} subtitulo={subtitulo} opcoesTitulo={opcoesTitulo} valorTitulo={valorTitulo} onTrocarTitulo={onTrocarTitulo} tituloSeletor={tituloSeletor} />
-
-        {modoHome ? (
-          filtrosHome.some((f) => f.opcoes.length > 0 || f.valor) ? (
-            <View style={{ marginBottom: 10 }}>
-              <FiltrosPilulas
-                compacto
-                filtros={filtrosHome}
-                onSelecionar={(id, valor) => (id === 'perto' ? setPerto(valor) : id === 'publico' && !semPublico ? setPublico(valor) : onFiltroExtra?.(id, valor))}
-                onLimpar={() => { setPerto(undefined); setPublico(undefined); setCatSel(null); onLimparExtras?.(); }}
-              />
-            </View>
-          ) : null
-        ) : (
-          <View style={styles.searchContainer}>
-            <Feather name="search" size={20} color={COLORS.textPrimary} />
+        {/* 02/12/2026 — mesmo topo das categorias: voltar + busca na mesma linha (sem título grande) */}
+        <View style={styles.topoBusca}>
+          <TouchableOpacity
+            style={styles.topoVoltar}
+            onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)' as any))}
+            accessibilityRole="button"
+            accessibilityLabel="Voltar"
+          >
+            <Feather name="chevron-left" size={24} color={COLORS.textPrimary} />
+          </TouchableOpacity>
+          <View style={styles.topoCampo}>
+            <Feather name="search" size={18} color="#B8B0C8" />
             <TextInput
               style={styles.searchInput}
-              placeholder={`Buscar em ${titulo}...`}
-              placeholderTextColor={COLORS.textSecondary}
+              placeholder={`Buscar em ${titulo}`}
+              placeholderTextColor="#B8B0C8"
               value={busca}
               onChangeText={setBusca}
+              returnKeyType="search"
             />
             <BotaoMenuTela opcoes={opcoesTitulo} valor={valorTitulo} onEscolher={onTrocarTitulo} tituloMenu={tituloSeletor} />
           </View>
-        )}
+        </View>
+
 
         {!!filtros && <View style={{ marginBottom: 8 }}>{filtros}</View>}
 
@@ -311,9 +314,34 @@ export default function ListaPadrao({ titulo, subtitulo, itens, carregando, vazi
             keyboardShouldPersistTaps="handled"
             ListHeaderComponent={
               <>
-              {topo && !busca.trim() ? topo : null}
-              {modoHome && bannerMaster ? bannerMaster : null}
-              {modoHome ? <IconesCategoria icones={iconesVisiveis} selecionada={catSel} onSelecionar={setCatSel} /> : null}
+              {/* 02/12/2026 — mesma ordem das categorias: bolinhas → filtros → banners → título → lista */}
+              {modoHome && iconesVisiveis.length > 0 ? (
+                <View style={{ marginHorizontal: -16 }}>
+                  <SubcategoriaBanners
+                    grupos={[{ chave: '__todos', rotulo: 'Todos', qtd: itens.length, foto: null }, ...iconesVisiveis.map((c) => ({ chave: c.id, rotulo: c.label, qtd: 1, foto: null }))]}
+                    defs={[{ chave: '__todos', rotulo: 'Todos', curto: 'Todos', icone: 'grid', palavras: [], cor: '#7E57C2' }, ...iconesVisiveis.map((c) => ({ chave: c.id, rotulo: c.label, curto: c.label, icone: c.icone, palavras: [], cor: c.cor }))] as any}
+                    selecionada={catSel ?? '__todos'}
+                    onAbrir={(chave) => setCatSel((atual) => (chave === '__todos' || atual === chave ? null : chave))}
+                  />
+                </View>
+              ) : null}
+              {modoHome && filtrosHome.some((f) => f.opcoes.length > 0 || f.valor) ? (
+                <View style={{ marginTop: 16, marginHorizontal: -16 }}>
+                  <FiltrosPilulas
+                    compacto
+                    filtros={filtrosHome}
+                    onSelecionar={(id, valor) => (id === 'perto' ? setPerto(valor) : id === 'publico' && !semPublico ? setPublico(valor) : onFiltroExtra?.(id, valor))}
+                    onLimpar={() => { setPerto(undefined); setPublico(undefined); setCatSel(null); onLimparExtras?.(); }}
+                  />
+                </View>
+              ) : null}
+              {(topo && !busca.trim()) || (modoHome && bannerMaster) ? <View style={{ marginTop: 16 }}>{topo && !busca.trim() ? topo : null}{modoHome && bannerMaster ? bannerMaster : null}</View> : null}
+              {modoHome ? (
+                <View style={styles.contagemRow}>
+                  <Text style={styles.contagemTxt}>{cidadeLista ? `Em ${cidadeLista}` : titulo}</Text>
+                  <Text style={styles.contagemQtd}>{visiveis.length} {visiveis.length === 1 ? 'lugar' : 'lugares'}</Text>
+                </View>
+              ) : null}
               {patrocinado && !busca.trim() && !modoHome ? (
                 <TouchableOpacity style={styles.slotPatr} activeOpacity={0.9} onPress={() => router.push(patrocinado.rota as any)} accessibilityRole="button" accessibilityLabel={`${patrocinadoRotulo}: ${patrocinado.titulo}`}>
                   {patrocinado.foto ? (
@@ -350,12 +378,10 @@ export default function ListaPadrao({ titulo, subtitulo, itens, carregando, vazi
               const fundadorItem = item.rota.startsWith('/business/') && idsFundadorLista.has(item.rota.slice('/business/'.length));
               const cartao = (
               <TouchableOpacity style={styles.placeCard} activeOpacity={0.88} onPress={() => router.push(item.rota as any)}>
-                <ComSeloFundador ativo={fundadorItem} tamanho={24} sobra={5}>
-                <View style={[styles.placeThumb, !item.foto && !!item.logo && { backgroundColor: '#F4F1FA' }]}>
-                  {item.foto ? (
-                    <Image source={{ uri: item.foto }} style={styles.placeThumbImg} resizeMode="cover" />
-                  ) : item.logo ? (
-                    <Image source={{ uri: item.logo }} style={styles.placeLogoImg} resizeMode="contain" />
+                <ComSeloFundador ativo={fundadorItem} tamanho={20} sobra={0}>
+                <View style={styles.placeThumb}>
+                  {item.logo || item.foto ? (
+                    <FotoRedonda logo={item.logo} foto={item.foto} />
                   ) : (
                     <Feather name={(item.iconeVazio || 'map-pin') as any} size={20} color={COLORS.pink} />
                   )}
@@ -397,7 +423,6 @@ export default function ListaPadrao({ titulo, subtitulo, itens, carregando, vazi
                   )}
                 </View>
 
-                <Feather name="chevron-right" size={18} color={COLORS.textMuted} />
               </TouchableOpacity>
               );
               return cartao;
@@ -411,7 +436,10 @@ export default function ListaPadrao({ titulo, subtitulo, itens, carregando, vazi
 
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: COLORS.background },
+  container: { flex: 1, backgroundColor: '#0F0A1A' }, // 02/12/2026: mesmo fundo da Home e das categorias
+  topoBusca: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingTop: 6, marginBottom: 12 },
+  topoVoltar: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#1C1B26', alignItems: 'center', justifyContent: 'center' },
+  topoCampo: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, height: 44, borderRadius: 22, paddingHorizontal: 16, backgroundColor: '#1C1B26' },
   safeArea: { flex: 1 },
 
   headerBlock: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 10 },
@@ -442,21 +470,25 @@ const styles = StyleSheet.create({
   chipTextActive: { color: '#FFF', fontWeight: '700' },
 
   listContent: { paddingHorizontal: 16, paddingBottom: 30 },
+  contagemRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: 22, marginBottom: 12 },
+  contagemTxt: { ...TITULO_SECAO, color: '#FFFFFF' },
+  contagemQtd: { color: '#8E86A0', fontSize: 13 },
   emptyContainer: { alignItems: 'center', gap: 8, paddingTop: 60, paddingHorizontal: 30 },
   emptySub: { fontSize: 12, color: COLORS.textSecondary, textAlign: 'center', lineHeight: 18 },
 
-  placeCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: COLORS.card, padding: 12, borderRadius: 16, borderWidth: 1, borderColor: COLORS.border, gap: 12, marginBottom: 12 },
-  placeThumb: { width: 48, height: 48, borderRadius: 12, backgroundColor: '#1A1926', justifyContent: 'center', alignItems: 'center', overflow: 'hidden' },
-  placeThumbImg: { width: 48, height: 48 },
+  // 02/12/2026: cartão igual ao das categorias (fundo, raio 18, sem borda, foto redonda)
+  placeCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#1C1530', padding: 12, borderRadius: 18, gap: 12, marginBottom: 10 },
+  placeThumb: { width: 58, height: 58, borderRadius: 29, backgroundColor: '#2E2545', borderWidth: 1, borderColor: 'rgba(255,255,255,0.10)', justifyContent: 'center', alignItems: 'center', overflow: 'hidden' },
+  placeThumbImg: { width: 58, height: 58 },
   placeLogoImg: { width: 40, height: 40 },
   placeHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
-  placeName: { fontSize: 13, fontWeight: '700', color: COLORS.textPrimary, flex: 1 },
+  placeName: { fontSize: 15.5, fontWeight: '700', color: COLORS.textPrimary, flex: 1 },
   badge: { backgroundColor: 'rgba(225, 48, 108, 0.15)', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
   badgeText: { fontSize: 8, fontWeight: '800', color: COLORS.pink },
-  placeSubcat: { fontSize: 11, color: COLORS.textSecondary, marginTop: 2 },
-  placeAddress: { fontSize: 11, color: COLORS.textMuted, marginTop: 2 },
-  placeFooterRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 6, gap: 8 },
-  placeStatus: { fontSize: 11, fontWeight: '700', color: COLORS.safeSpace, flexShrink: 1 },
+  placeSubcat: { fontSize: 13, color: '#D9D3E6', marginTop: 3 },
+  placeAddress: { fontSize: 13, color: '#B8B0C8', marginTop: 3 },
+  placeFooterRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 3, gap: 8 },
+  placeStatus: { fontSize: 13, fontWeight: '600', color: '#34D399', flexShrink: 1 },
   ratingBadge: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  ratingText: { fontSize: 11, fontWeight: '700', color: COLORS.textPrimary },
+  ratingText: { fontSize: 12.5, fontWeight: '700', color: COLORS.textPrimary },
 });

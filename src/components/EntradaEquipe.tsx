@@ -5,10 +5,13 @@
 //     Mostra os erros do banco e o bloqueio depois de várias tentativas. O acesso vale até as 6h e sai sozinho
 //     (o modoParceiro recarrega na hora de vencer e encerra a sessão anônima).
 //   • Aparelho da porta conectado (sessão anônima): mostra até quando vale, "Abrir a porta" e "Sair do modo porta".
+// 03/12/2026: os dois cartões saíram da aba Conta (confundiam clientes). Agora ficam na tela /acesso-equipe,
+// aberta pelo link discreto do rodapé da Conta. Os fluxos de código e senha não mudaram.
 import { Feather } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Platform, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { CampoSenha } from './CampoSenha';
 import { useAuth } from '../lib/authContext';
 import { useModoParceiro } from '../lib/modoParceiro';
 import { aceitarConvite, entrarNaPorta, hora } from '../lib/parceiro/equipe';
@@ -33,7 +36,7 @@ export default function EntradaEquipe() {
 
   const abrirConvite = () => {
     if (!logado) {
-      return Alert.alert('Entre na sua conta', 'Para entrar na equipe de uma casa, use a sua conta (ou crie uma aqui em cima). Quem só trabalha na portaria usa "Sou da equipe da porta".');
+      return Alert.alert('Entre na sua conta', 'Para entrar na equipe de uma casa, use a sua conta. Entre ou crie uma na aba Conta. Quem só trabalha na portaria usa "Sou da equipe da porta".');
     }
     setAberto('convite');
   };
@@ -106,25 +109,22 @@ export default function EntradaEquipe() {
 
   return (
     <View>
-      <Text style={s.grupo}>TRABALHA EM UMA CASA PARCEIRA?</Text>
-      <View style={s.grupoCard}>
-        <TouchableOpacity style={[s.linhaBotao, s.borda]} onPress={abrirConvite} accessibilityRole="button">
-          <View style={[s.mini, { backgroundColor: '#7E57C226' }]}><Feather name="users" size={16} color="#B39DDB" /></View>
-          <View style={{ flex: 1 }}>
-            <Text style={s.linhaTxt}>Tenho um código de equipe</Text>
-            <Text style={s.linhaSub}>Gerente ou social media de um bar</Text>
-          </View>
-          <Feather name="chevron-right" size={18} color={C.fraco} />
-        </TouchableOpacity>
-        <TouchableOpacity style={s.linhaBotao} onPress={() => setAberto('porta')} accessibilityRole="button">
-          <View style={[s.mini, { backgroundColor: '#E1306C26' }]}><Feather name="key" size={16} color={C.rosa} /></View>
-          <View style={{ flex: 1 }}>
-            <Text style={s.linhaTxt}>Sou da equipe da porta</Text>
-            <Text style={s.linhaSub}>Código da casa e senha de 6 números</Text>
-          </View>
-          <Feather name="chevron-right" size={18} color={C.fraco} />
-        </TouchableOpacity>
-      </View>
+      <TouchableOpacity style={[s.cartao, s.linha]} onPress={abrirConvite} accessibilityRole="button" accessibilityLabel="Tenho um código de equipe. Para gerente ou social media. O dono da casa envia o código.">
+        <View style={[s.icone, { backgroundColor: '#7E57C226' }]}><Feather name="users" size={18} color="#B39DDB" /></View>
+        <View style={{ flex: 1 }}>
+          <Text style={s.titulo}>Tenho um código de equipe</Text>
+          <Text style={s.sub}>Para gerente ou social media. O dono da casa envia o código.</Text>
+        </View>
+        <Feather name="chevron-right" size={18} color={C.fraco} />
+      </TouchableOpacity>
+      <TouchableOpacity style={[s.cartao, s.linha]} onPress={() => setAberto('porta')} accessibilityRole="button" accessibilityLabel="Sou da equipe da porta. Para quem confere a entrada. Use o código da casa e a senha de 6 números.">
+        <View style={s.icone}><Feather name="key" size={18} color={C.rosa} /></View>
+        <View style={{ flex: 1 }}>
+          <Text style={s.titulo}>Sou da equipe da porta</Text>
+          <Text style={s.sub}>Para quem confere a entrada. Use o código da casa e a senha de 6 números.</Text>
+        </View>
+        <Feather name="chevron-right" size={18} color={C.fraco} />
+      </TouchableOpacity>
 
       <Modal visible={!!aberto} transparent animationType="slide" onRequestClose={fechar}>
         <KeyboardAvoidingView style={s.fundo} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -153,7 +153,7 @@ export default function EntradaEquipe() {
             {aberto === 'porta' && (
               <>
                 <Text style={s.rotulo}>Senha da porta</Text>
-                <TextInput style={[s.input, s.codigo]} value={pin} onChangeText={(v) => { setPin(v.replace(/\D/g, '').slice(0, 6)); setErro(''); }} keyboardType="number-pad" secureTextEntry maxLength={6} placeholder="••••••" placeholderTextColor={C.fraco} accessibilityLabel="Senha da porta" />
+                <CampoSenha tipo="pin" estiloCampo={s.input} style={[s.codigo, s.pinTexto]} corIcone={C.dim} value={pin} onChangeText={(v) => { setPin(v.replace(/\D/g, '').slice(0, 6)); setErro(''); }} maxLength={6} placeholder="••••••" placeholderTextColor={C.fraco} accessibilityLabel="Senha da porta" />
                 <Text style={s.rotulo}>Nome deste aparelho (opcional)</Text>
                 <TextInput style={s.input} value={apelido} onChangeText={setApelido} maxLength={40} placeholder="Ex.: Celular da portaria" placeholderTextColor={C.fraco} accessibilityLabel="Nome deste aparelho" />
               </>
@@ -175,13 +175,6 @@ export default function EntradaEquipe() {
 }
 
 const s = StyleSheet.create({
-  grupo: { fontSize: 11, fontWeight: '800', color: '#8A8A9E', letterSpacing: 0.8, marginTop: 8, marginBottom: 8, marginLeft: 6 },
-  grupoCard: { backgroundColor: C.card, borderRadius: 16, borderWidth: 1, borderColor: C.borda, overflow: 'hidden', marginBottom: 18 },
-  linhaBotao: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 12, minHeight: 56 },
-  borda: { borderBottomWidth: 1, borderBottomColor: C.borda },
-  mini: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  linhaTxt: { color: C.texto, fontSize: 14, fontWeight: '700' },
-  linhaSub: { color: C.dim, fontSize: 12, marginTop: 1 },
   cartao: { backgroundColor: C.card, borderColor: '#3A1D2A', borderWidth: 1, borderRadius: 16, padding: 14, marginBottom: 14 },
   linha: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   icone: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#2A1420', alignItems: 'center', justifyContent: 'center' },
@@ -200,6 +193,8 @@ const s = StyleSheet.create({
   rotulo: { color: '#B9B6CC', fontSize: 12, fontWeight: '700', marginTop: 14, marginBottom: 6 },
   input: { backgroundColor: C.campo, borderColor: C.borda, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, minHeight: 48, color: C.texto, fontSize: 15 },
   codigo: { fontSize: 22, fontWeight: '800', letterSpacing: 4, textAlign: 'center' },
+  // 03/12/2026: senha da porta com o olho à direita; recuo à esquerda mantém os números no meio
+  pinTexto: { color: C.texto, paddingLeft: 36 },
   erro: { color: C.erro, fontSize: 13, fontWeight: '700', marginTop: 12, lineHeight: 18 },
   enviar: { minHeight: 50, borderRadius: 14, backgroundColor: C.rosa, alignItems: 'center', justifyContent: 'center', marginTop: 18 },
   enviarTxt: { color: '#FFF', fontSize: 15, fontWeight: '800' },
