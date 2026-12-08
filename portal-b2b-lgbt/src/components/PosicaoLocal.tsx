@@ -12,7 +12,9 @@
 import { Check, Loader2, Save, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
-import { SUBCATEGORIAS_APP } from '../lib/subcategoriasApp';
+import SeletorCategorias from './cadastro/SeletorCategorias';
+import { EscolhaCategoria, escolhasDoBanco, subcategoriasFinais } from '../lib/limitesCategoria';
+// 02/12/2026 — várias categorias (seletor com tick) e várias subcategorias; destaque (vagas pagas) só na PRINCIPAL.
 
 const input = 'w-full bg-[#0B0B0E] border border-[#232230] rounded-lg py-2 px-3 text-white text-xs focus:outline-none focus:border-[#E1306C]';
 const label = 'text-[10px] font-bold text-[#A0A0B2] uppercase tracking-wide block mb-1';
@@ -44,7 +46,7 @@ const PLANOS: { v: string; nome: string; explica: string }[] = [
 const STATUS: [string, string][] = [['ativo', 'Ativo (pago/confirmado)'], ['interesse', 'Pediu o plano (aguardando você)'], ['aguardando_pagamento', 'Aguardando pagamento'], ['cancelado', 'Cancelado']];
 
 type Local = { id: string; nome: string; categoria: string; subcategoria: string | null; plano_comercial: string; plano_comercial_status: string };
-type Extra = { categoria: string; subcategoria: string };
+type Extra = { categoria: string; subcategoria: string | null; subcategorias?: string[] | null };
 type Ocupante = Record<number, string>; // posição → nome de quem ocupa
 type Vaga = { premium: number; inter: number; master: boolean }; // vagas deste local numa página
 type Bloco = { slug: string; nome: string; origem: 'principal' | 'extra' | 'fundadores' | 'outra' };
@@ -64,8 +66,9 @@ const ROTULO_ORIGEM: Record<Bloco['origem'], string> = {
 export default function PosicaoLocal({ localId, onFechar, onSalvo }: { localId: string; onFechar: () => void; onSalvo?: () => void }) {
   const [carregando, setCarregando] = useState(true);
   const [local, setLocal] = useState<Local | null>(null);
-  const [categoria, setCategoria] = useState('');
-  const [subcategoria, setSubcategoria] = useState('');
+  const [escolhas, setEscolhas] = useState<EscolhaCategoria[]>([]);
+  const [temColunas171, setTemColunas171] = useState(false);
+  const categoria = escolhas[0]?.categoria ?? '';
   const [plano, setPlano] = useState('freemium');
   const [status, setStatus] = useState('ativo');
   const [fundador, setFundador] = useState(false);
@@ -73,7 +76,6 @@ export default function PosicaoLocal({ localId, onFechar, onSalvo }: { localId: 
   const [vagas, setVagas] = useState<Record<string, Vaga>>({});
   const [original, setOriginal] = useState<Record<string, Vaga>>({});
   const [ocup, setOcup] = useState<Record<string, Ocup>>({});
-  const [extras, setExtras] = useState<Extra[]>([]); // categorias EXTRAS (migration 072)
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState('');
   const [aviso, setAviso] = useState('');
@@ -85,9 +87,12 @@ export default function PosicaoLocal({ localId, onFechar, onSalvo }: { localId: 
     if (!l) { setErro('Local não encontrado.'); setCarregando(false); return; }
     const loc = l as unknown as Local;
     setLocal(loc);
-    setCategoria(loc.categoria); setSubcategoria(loc.subcategoria || ''); setPlano(loc.plano_comercial); setStatus(loc.plano_comercial_status);
-    const { data: ex } = await supabase.from('local_categorias_extra').select('categoria, subcategoria').eq('local_id', localId);
-    setExtras(((ex as any[]) || []).map((x) => ({ categoria: x.categoria as string, subcategoria: (x.subcategoria as string) || '' })));
+    setPlano(loc.plano_comercial); setStatus(loc.plano_comercial_status);
+    const { data: n171, error: e171 } = await supabase.from('locais').select('subcategorias').eq('id', localId).maybeSingle();
+    const tem = !e171;
+    setTemColunas171(tem);
+    const { data: ex } = await supabase.from('local_categorias_extra').select(tem ? 'categoria, subcategoria, subcategorias' : 'categoria, subcategoria').eq('local_id', localId);
+    setEscolhas(escolhasDoBanco({ categoria: loc.categoria, subcategoria: loc.subcategoria, subcategorias: tem ? (n171 as any)?.subcategorias : null }, ((ex as any[]) || []) as Extra[]));
     const { data: b } = await supabase.from('local_badges').select('id, ativo').eq('local_id', localId).ilike('rotulo', '%fundador%').maybeSingle();
     const f = !!(b as any)?.ativo;
     setFundador(f); setFundadorOriginal(f);
@@ -114,11 +119,11 @@ export default function PosicaoLocal({ localId, onFechar, onSalvo }: { localId: 
       lista.push({ slug, nome: NOME_SLUG[slug] || slug, origem });
     };
     if (categoria) add(slugPrincipal, 'principal');
-    extras.forEach((x) => { if (x.categoria) add(SLUG_DA_CATEGORIA[x.categoria] || x.categoria, 'extra'); });
+    escolhas.slice(1).forEach((x) => add(SLUG_DA_CATEGORIA[x.categoria] || x.categoria, 'extra'));
     if (fundador) add('destaques', 'fundadores');
     Object.keys(original).forEach((s) => add(s, 'outra'));
     return lista;
-  }, [categoria, slugPrincipal, extras, fundador, original]);
+  }, [categoria, slugPrincipal, escolhas, fundador, original]);
 
   // Quem ocupa cada vaga de cada página (para avisar quando uma troca expulsa outro local).
   const chaveSlugs = blocos.map((b) => b.slug).join(',');
@@ -142,10 +147,7 @@ export default function PosicaoLocal({ localId, onFechar, onSalvo }: { localId: 
     })();
   }, [chaveSlugs, localId]);
 
-  const subs = SUBCATEGORIAS_APP[categoria]?.itens || [];
-  const subNaLista = subs.some((s) => s.rotulo === subcategoria);
   const infoPlano = PLANOS.find((p) => p.v === plano);
-  const temFestasExtra = extras.some((x) => x.categoria === 'eventos') || categoria === 'eventos';
 
   const vagaDe = (slug: string): Vaga => vagas[slug] || VAGA_ZERO;
   const mudaVaga = (slug: string, patch: Partial<Vaga>) => setVagas((m) => ({ ...m, [slug]: { ...(m[slug] || VAGA_ZERO), ...patch } }));
@@ -155,15 +157,24 @@ export default function PosicaoLocal({ localId, onFechar, onSalvo }: { localId: 
     setSalvando(true); setErro(''); setAviso('');
     try {
       // 1) dados do local
-      const { error: e1 } = await supabase.from('locais').update({ categoria, subcategoria: subcategoria.trim() || null, plano_comercial: plano, plano_comercial_status: plano === 'freemium' ? 'ativo' : status }).eq('id', localId);
+      if (!escolhas[0]) throw new Error('Marque a categoria principal.');
+      const subsP = subcategoriasFinais(escolhas[0]);
+      const { error: e1 } = await supabase.from('locais').update({
+        categoria, subcategoria: subsP[0] ?? null,
+        ...(temColunas171 ? { subcategorias: subsP.length ? subsP : null } : {}),
+        plano_comercial: plano, plano_comercial_status: plano === 'freemium' ? 'ativo' : status,
+      }).eq('id', localId);
       if (e1) throw e1;
       // 1b) categorias extras: regrava a lista inteira (sem repetir a principal)
       {
-        const lista = extras.filter((x) => x.categoria && x.categoria !== categoria).filter((x, i, a) => a.findIndex((y) => y.categoria === x.categoria) === i);
+        const lista = escolhas.slice(1);
         const { error: ed } = await supabase.from('local_categorias_extra').delete().eq('local_id', localId);
         if (ed) throw ed;
         if (lista.length > 0) {
-          const { error: ei } = await supabase.from('local_categorias_extra').insert(lista.map((x) => ({ local_id: localId, categoria: x.categoria, subcategoria: x.subcategoria.trim() || null })));
+          const { error: ei } = await supabase.from('local_categorias_extra').insert(lista.map((x) => {
+            const subs = subcategoriasFinais(x);
+            return { local_id: localId, categoria: x.categoria, subcategoria: subs[0] ?? null, ...(temColunas171 ? { subcategorias: subs.length ? subs : null } : {}) };
+          }));
           if (ei) throw ei;
         }
       }
@@ -228,51 +239,10 @@ export default function PosicaoLocal({ localId, onFechar, onSalvo }: { localId: 
 
             <div className={sec}>
               <p className="text-sm font-black mb-3">1 · Onde ele aparece</p>
-              <div className="grid md:grid-cols-2 gap-3">
-                <div>
-                  <label className={label}>Categoria principal</label>
-                  <select className={input} value={categoria} onChange={(e) => { setCategoria(e.target.value); setSubcategoria(''); }}>
-                    {!NOME_CATEGORIA[categoria] && <option value={categoria}>{categoria}</option>}
-                    {Object.entries(NOME_CATEGORIA).map(([v, n]) => <option key={v} value={v}>{n}</option>)}
-                  </select>
-                </div>
-                <div>
-                  <label className={label}>Subcategoria (ícone redondo)</label>
-                  <select className={input} value={subNaLista ? subcategoria : subcategoria ? '__outra' : ''} onChange={(e) => setSubcategoria(e.target.value === '__outra' ? subcategoria : e.target.value)}>
-                    <option value="">— sem subcategoria (cai em &ldquo;Outros&rdquo;) —</option>
-                    {subs.map((s) => <option key={s.chave} value={s.rotulo}>{s.rotulo}</option>)}
-                    {subcategoria && !subNaLista && <option value="__outra">Texto do parceiro: {subcategoria}</option>}
-                  </select>
-                </div>
-              </div>
-              <p className="text-[11px] text-[#626274] mt-2">A categoria <b>principal</b> é a página onde ele nasce no app. Cada página onde ele aparece tem as suas próprias vagas (passo 3).</p>
-
-              <div className="mt-4 border-t border-[#232230] pt-3">
-                <p className="text-xs font-bold mb-1">Também aparece em outras categorias</p>
-                <p className="text-[11px] text-[#A0A0B2] mb-3">Um local pode estar em mais de uma categoria (ex.: um bar que também entra em Festas &amp; Eventos), cada uma com a sua subcategoria e as suas vagas de banner.</p>
-                {extras.map((x, i) => {
-                  const subsX = SUBCATEGORIAS_APP[x.categoria]?.itens || [];
-                  return (
-                    <div key={i} className="grid grid-cols-[1fr_1fr_auto] gap-2 mb-2 items-center">
-                      <select className={input} value={x.categoria} onChange={(e) => setExtras((a) => a.map((y, j) => (j === i ? { categoria: e.target.value, subcategoria: '' } : y)))}>
-                        <option value="">Escolha a categoria…</option>
-                        {Object.entries(NOME_CATEGORIA).filter(([v]) => v !== categoria).map(([v, n]) => <option key={v} value={v}>{n}</option>)}
-                      </select>
-                      <select className={input} value={x.subcategoria} disabled={!x.categoria} onChange={(e) => setExtras((a) => a.map((y, j) => (j === i ? { ...y, subcategoria: e.target.value } : y)))}>
-                        <option value="">— sem subcategoria —</option>
-                        {subsX.map((s) => <option key={s.chave} value={s.rotulo}>{s.rotulo}</option>)}
-                      </select>
-                      <button type="button" onClick={() => setExtras((a) => a.filter((_, j) => j !== i))} className="text-[#E1306C] text-xs font-bold px-2" aria-label="Remover categoria">Tirar</button>
-                    </div>
-                  );
-                })}
-                <div className="flex flex-wrap gap-3">
-                  <button type="button" onClick={() => setExtras((a) => [...a, { categoria: '', subcategoria: '' }])} className="text-xs font-bold text-[#E1306C]">+ Adicionar outra categoria</button>
-                  {!temFestasExtra && (
-                    <button type="button" onClick={() => setExtras((a) => [...a, { categoria: 'eventos', subcategoria: '' }])} className="text-xs font-bold text-[#E1306C]">+ Aparecer também em Festas &amp; Eventos</button>
-                  )}
-                </div>
-              </div>
+              <SeletorCategorias escolhas={escolhas} onChange={setEscolhas} semLimite disabled={salvando} />
+              <p className="text-[11px] text-[#626274] mt-2">
+                A categoria <b>principal</b> é a página onde ele tem destaque (banners, vagas e cupons do plano). Nas outras ele aparece só na lista.
+              </p>
             </div>
 
             <div className={sec}>
@@ -309,6 +279,17 @@ export default function PosicaoLocal({ localId, onFechar, onSalvo }: { localId: 
                       <span className="text-[10px] font-bold text-[#A0A0B2] uppercase">{ROTULO_ORIGEM[b.origem]}</span>
                     </div>
 
+                    {b.origem === 'extra' && !original[b.slug] && (
+                      <p className="text-[11px] text-[#A0A0B2]">
+                        Categoria extra: o local aparece só na lista, sem banner nem cupom. Para ter destaque aqui, ele precisa tornar esta a categoria principal.
+                      </p>
+                    )}
+                    {b.origem === 'extra' && original[b.slug] && (
+                      <p className="text-[11px] text-amber-400 mb-2">
+                        Categoria extra com vaga antiga: pela regra nova (destaque só na principal), escolha &ldquo;Nenhuma&rdquo; e salve para liberar.
+                      </p>
+                    )}
+                    {!(b.origem === 'extra' && !original[b.slug]) && (<>
                     <label className="flex items-start gap-2 text-xs cursor-pointer mb-1">
                       <input type="checkbox" className="accent-[#E1306C] mt-0.5" checked={v.master} onChange={(e) => mudaVaga(b.slug, { master: e.target.checked })} />
                       <span><b>Patrocínio Master</b> desta página (a faixa grande do topo; 1 só). <span className="text-[#A0A0B2]">Ao tocar: abre o destino definido em Categorias (por padrão, a página do local).</span></span>
@@ -341,6 +322,7 @@ export default function PosicaoLocal({ localId, onFechar, onSalvo }: { localId: 
                       )}
                     </div>
 
+                    </>)}
                     {festasForaDoPool && <p className="text-[11px] text-amber-400 mt-2">Atenção: a página de Festas só encontra locais cuja categoria principal é Bares ou Festas &amp; Eventos. Com outra categoria principal, a vaga fica vazia no app.</p>}
                     {b.origem === 'outra' && <p className="text-[11px] text-[#A0A0B2] mt-2">Este local não está mais listado nesta página, mas ainda ocupa vaga nela. Escolha &ldquo;Nenhuma&rdquo; e salve para liberar a vaga.</p>}
                   </div>

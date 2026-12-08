@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowLeft, CheckCircle2, ImagePlus, Loader2 } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, ImagePlus, Loader2, Lock } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useState } from 'react';
@@ -8,9 +8,11 @@ import { supabase } from '../../lib/supabase';
 import { buscarCoordenadas } from '../../lib/geocodificar';
 import { telefoneParecCurto } from '../../lib/parceiroAuth';
 import { erroFotoNaoSuportada, TAMANHO_MAXIMO_FOTO_MB } from '../../lib/validarFoto';
-import { CLASSIFICACOES_LGBT } from '../../lib/classificacaoLgbt';
-import { SUBCATEGORIAS_APP } from '../../lib/subcategoriasApp';
-import { formatarNome, formatarCidade } from '../../lib/texto';
+import { EscolhaCategoria, faltandoNasEscolhas, subcategoriasFinais } from '../../lib/limitesCategoria';
+import SeletorCategorias from './SeletorCategorias';
+import SeletorRelacaoComunidade from './SeletorRelacaoComunidade';
+import Tick from './Tick';
+import { formatarNome, formatarCidade, nomeDaRazaoSocial } from '../../lib/texto';
 import { PREFIXO_SUGESTAO_CATEGORIA } from '../../lib/sugestaoCategoria';
 import { HorarioFuncionamento, horarioFuncionamentoVazio, limparHorarioFuncionamento } from '../../lib/horarios';
 import CampoHorarioFuncionamento from '../CampoHorarioFuncionamento';
@@ -120,31 +122,6 @@ async function enviarFotoCapaLocal(localId: string, arquivo: File): Promise<stri
   return data.publicUrl;
 }
 
-// Espelha a taxonomia de categorias do app (src/lib/categorias.ts). "Festas"
-// não entra aqui porque no app ela abre a aba de Eventos (agenda), não uma
-// categoria de local — pra cadastrar uma festa/evento use /cadastro/evento.
-// As categorias sem valor real no enum public.categoria_tipo, e "Serviços"
-// (que já tem valor real mas a Andrea decidiu manter fora do app por
-// enquanto — mesma decisão refletida no app), aparecem desabilitadas como
-// "Em breve".
-const CATEGORIAS = [
-  { value: 'lugares', label: 'Bares', disabled: false, emBreve: false },
-  { value: 'eventos', label: 'Festas & Eventos (casa noturna, produtora ou festa avulsa)', disabled: false, emBreve: false }, // casa/produtora de festas — categoria própria com subcategorias (a data de cada festa continua em /cadastro/evento)
-  { value: 'gastronomia', label: 'Gastronomia', disabled: false, emBreve: false },
-  { value: 'cultura', label: 'Cultura', disabled: false, emBreve: false },
-  { value: 'turismo', label: 'Turismo / Agências de turismo', disabled: false, emBreve: false },
-  { value: 'beleza', label: 'Beleza & Estética', disabled: false, emBreve: false },
-  { value: 'mais18', label: 'Espaços 18+', disabled: false, emBreve: false },
-  { value: 'saude', label: 'Saúde & Bem-estar', disabled: false, emBreve: false },
-  { value: 'lojas', label: 'Lojas', disabled: false, emBreve: true },
-  { value: 'servicos', label: 'Serviços', disabled: false, emBreve: false },
-  { value: 'produtos', label: 'Moda & Acessórios', disabled: false, emBreve: false },
-  { value: 'educacao', label: 'Educação', disabled: false, emBreve: false },
-  { value: 'artistas', label: 'Artistas & Entretenimento', disabled: false, emBreve: false },
-  { value: 'lazer', label: 'Lazer', disabled: false, emBreve: true },
-  { value: '__outra__', label: 'Outra — sugerir uma categoria nova', disabled: false, emBreve: false },
-] as const;
-
 // Precisam bater com o enum public.publico_tag
 // Precisam bater com o enum public.publico_tag. Taxonomia revisada (Rodada
 // 25) — pensada pra personalizar a descoberta, não pra representar a
@@ -236,12 +213,20 @@ export default function FormularioLocal({
 
   const [nomeResponsavel, setNomeResponsavel] = useState('');
   const [whatsapp, setWhatsapp] = useState('');
-  const [nomeEspaco, setNomeEspaco] = useState('');
-  const [nomeVeioDaRazaoSocial, setNomeVeioDaRazaoSocial] = useState(false);
-  const [categoria, setCategoria] = useState<string>('');
-  const [subcategoria, setSubcategoria] = useState<string>(''); // da lista do app; '__outros__' = digitar
-  const [subcategoriaLivre, setSubcategoriaLivre] = useState<string>('');
+  // 02/12/2026 — razão social (vem do CNPJ, só leitura) + "Usar nome fantasia no app".
+  const [razaoSocial, setRazaoSocial] = useState('');
+  const [usaNomeFantasia, setUsaNomeFantasia] = useState(true);
+  const [cnpjSemFantasia, setCnpjSemFantasia] = useState(false);
+  const [nomeEspaco, setNomeEspaco] = useState(''); // nome fantasia (como aparece no app)
+  // 02/12/2026 — várias categorias (a 1ª é a principal) e várias subcategorias em cada.
+  const [escolhas, setEscolhas] = useState<EscolhaCategoria[]>([]);
+  const [sugerirCategoria, setSugerirCategoria] = useState(false);
   const [categoriaSugerida, setCategoriaSugerida] = useState('');
+  const categoria = escolhas[0]?.categoria ?? (sugerirCategoria ? '__outra__' : '');
+  const ehCpf = documento.replace(/\D/g, '').length <= 11;
+  // Com CPF não há razão social: o nome digitado é o do app.
+  const usandoFantasia = ehCpf || !razaoSocial || usaNomeFantasia;
+  const nomeNoApp = usandoFantasia ? formatarNome(nomeEspaco) : nomeDaRazaoSocial(razaoSocial);
   const [horario, setHorario] = useState<HorarioFuncionamento>(horarioFuncionamentoVazio());
   const [classificacaoLgbt, setClassificacaoLgbt] = useState<string>('');
   // Rodada 61 (fazer direito) — campos que só fazem sentido pra
@@ -280,12 +265,13 @@ export default function FormularioLocal({
     if (docLen !== 11 && docLen !== 14) f.push({ campo: 'documento', texto: 'CNPJ (14 números) ou CPF (11 números)' });
     if (vazio(nomeResponsavel)) f.push({ campo: 'responsavel', texto: 'Nome do responsável' });
     if (vazio(whatsapp)) f.push({ campo: 'whatsapp', texto: 'WhatsApp' });
-    if (vazio(nomeEspaco)) f.push({ campo: 'nome', texto: 'Nome do local' });
-    if (!categoria) f.push({ campo: 'categoria', texto: 'Categoria' });
-    if (categoria === '__outra__' && vazio(categoriaSugerida)) f.push({ campo: 'categoriaSugerida', texto: 'Nome da categoria que você sugere' });
-    if (SUBCATEGORIAS_APP[categoria] && !subcategoria) f.push({ campo: 'subcategoria', texto: 'Subcategoria (escolha uma da lista ou "Outros")' });
-    if (subcategoria === '__outros__' && vazio(subcategoriaLivre)) f.push({ campo: 'subcategoria', texto: 'Nome da sua subcategoria' });
-    if (!classificacaoLgbt) f.push({ campo: 'relacao', texto: 'Relação com a comunidade LGBT+: toque em uma das 4 opções' });
+    if (usandoFantasia && vazio(nomeEspaco)) f.push({ campo: 'nome', texto: ehCpf || !razaoSocial ? 'Nome do local' : 'Nome fantasia (ou desmarque "Usar nome fantasia")' });
+    if (sugerirCategoria && escolhas.length === 0) {
+      if (vazio(categoriaSugerida)) f.push({ campo: 'categoriaSugerida', texto: 'Nome da categoria que você sugere' });
+    } else {
+      for (const t of faltandoNasEscolhas(escolhas)) f.push({ campo: 'categoria', texto: t });
+    }
+    if (!classificacaoLgbt) f.push({ campo: 'relacao', texto: 'Relação com a comunidade LGBT+: marque uma das 4 opções' });
     if (enderecoObrigatorio) {
       if (vazio(logradouro)) f.push({ campo: 'logradouro', texto: 'Endereço: logradouro' });
       if (vazio(numero)) f.push({ campo: 'numero', texto: 'Endereço: número' });
@@ -317,12 +303,17 @@ export default function FormularioLocal({
       if (!resp.ok) return;
       const dados = await resp.json();
 
-      if (!nomeEspaco && (dados.nome_fantasia || dados.razao_social)) {
-        setNomeEspaco(dados.nome_fantasia || dados.razao_social);
-        // BrasilAPI só retorna a razão social (nome jurídico/formal) pra
-        // muitos CNPJs pequenos, que nunca registraram nome fantasia. Isso
-        // não é o nome que o cliente final conhece — avisamos pra edição.
-        setNomeVeioDaRazaoSocial(!dados.nome_fantasia && !!dados.razao_social);
+      // 02/12/2026 — razão social sempre do CNPJ (só leitura). Nome fantasia: se a Receita tiver, já vem
+      // preenchido e a caixa "Usar nome fantasia no app" fica marcada; se não tiver, a caixa vem desmarcada
+      // (o app usa a razão social, sem caixa alta) com convite para marcar e escrever o nome conhecido.
+      setRazaoSocial(String(dados.razao_social || '').trim());
+      const fantasia = String(dados.nome_fantasia || '').trim();
+      setCnpjSemFantasia(!fantasia);
+      if (fantasia) {
+        if (!nomeEspaco) setNomeEspaco(formatarNome(fantasia));
+        setUsaNomeFantasia(true);
+      } else if (!nomeEspaco) {
+        setUsaNomeFantasia(false);
       }
       if (dados.cep) setCep(String(dados.cep));
       if (dados.descricao_tipo_de_logradouro || dados.logradouro) {
@@ -394,10 +385,12 @@ export default function FormularioLocal({
     setLoading(true);
     try {
       const cnpjLimpo = digitsOnly(documento);
-      const subcategoriaFinal =
+      const principal = escolhas[0];
+      const subsPrincipal =
         categoria === '__outra__'
-          ? `${PREFIXO_SUGESTAO_CATEGORIA}${categoriaSugerida.trim().slice(0, 50)}`
-          : ((subcategoria === '__outros__' ? subcategoriaLivre : subcategoria || subcategoriaLivre).trim() || null);
+          ? [`${PREFIXO_SUGESTAO_CATEGORIA}${categoriaSugerida.trim().slice(0, 50)}`]
+          : principal ? subcategoriasFinais(principal) : [];
+      const extras = escolhas.slice(1).map((e) => ({ categoria: e.categoria, subcategorias: subcategoriasFinais(e) }));
 
       // Mesma checagem de duplicidade feita no backend — evita dois
       // cadastros com o mesmo CNPJ.
@@ -440,11 +433,14 @@ export default function FormularioLocal({
               return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
             });
 
-      const { error } = await supabase.from('locais').insert({
+      const linha: Record<string, unknown> = {
         id: novoId,
-        nome: formatarNome(nomeEspaco),
+        nome: nomeNoApp,
+        razao_social: !ehCpf && razaoSocial ? razaoSocial : null,
+        usa_nome_fantasia: usandoFantasia,
         categoria: categoria === '__outra__' ? 'servicos' : categoria,
-        subcategoria: subcategoriaFinal,
+        subcategoria: subsPrincipal[0] ?? null,
+        subcategorias: subsPrincipal.length ? subsPrincipal : null,
         cnpj: cnpjLimpo,
         bairro: formatarNome(bairro),
         cidade: formatarCidade(cidade),
@@ -462,7 +458,13 @@ export default function FormularioLocal({
         horario_funcionamento: Object.values(horario).some((d) => d.aberto) ? limparHorarioFuncionamento(horario) : null,
         // status / safe_space / plano_destaque / owner_id são forçados pelo
         // trigger enforce_local_seguro_insert no banco — não mandamos aqui.
-      });
+      };
+      let { error } = await supabase.from('locais').insert(linha);
+      // Migration 171 ainda não rodou: grava sem as colunas novas (razão social / várias subcategorias).
+      if (error && /razao_social|usa_nome_fantasia|subcategorias/.test(error.message || '')) {
+        const { razao_social: _r, usa_nome_fantasia: _u, subcategorias: _s, ...semNovas } = linha;
+        ({ error } = await supabase.from('locais').insert(semNovas));
+      }
 
       if (error) {
         // O banco tem índice único de CNPJ/CPF; o aviso acima só enxerga locais aprovados,
@@ -478,6 +480,12 @@ export default function FormularioLocal({
       // upload falhar por qualquer motivo, o local já foi criado
       // normalmente e a foto pode ser adicionada depois (admin ou portal
       // do parceiro), então só avisamos, não bloqueamos a tela de sucesso.
+      // Categorias extras (até 2): só na lista dessas categorias, sem destaque. Nunca trava o cadastro.
+      if (extras.length > 0) {
+        const { error: eEx } = await supabase.rpc('cadastro_definir_categorias_extra', { p_id: novoId, p_extras: extras });
+        if (eEx) console.warn('Cadastro criado, mas as categorias extras não foram gravadas (rode a migration 171):', eEx);
+      }
+
       if (fotoCapa) {
         try {
           const url = await enviarFotoCapaLocal(novoId, fotoCapa);
@@ -487,7 +495,7 @@ export default function FormularioLocal({
         }
       }
 
-      onSucesso(nomeEspaco, whatsapp);
+      onSucesso(nomeNoApp, whatsapp);
     } catch (err: any) {
       console.error('Erro ao cadastrar local:', err);
       setErrorMsg(err.message || 'Não foi possível enviar o cadastro. Tente novamente.');
@@ -564,69 +572,86 @@ export default function FormularioLocal({
           <div className="bg-[#12121A] border border-[#232230] rounded-2xl p-6 space-y-4">
             <h2 className="text-sm font-bold text-white">Dados do espaço</h2>
 
-            <div id="campo-nome" data-erro={temErro('nome')}>
-              <label className={labelClass}>Nome do local (como vai aparecer no app)</label>
-              <input
-                type="text"
-                required
-                value={nomeEspaco}
-                onChange={(e) => {
-                  setNomeEspaco(e.target.value);
-                  setNomeVeioDaRazaoSocial(false);
-                }}
-                placeholder="Ex: Bar Aurora"
-                className={inputClass}
-                disabled={loading}
-              />
-              <p className="text-xs text-[#A0A0B2] mt-2">
-                Esse é o nome que os clientes vão ver no app — pode ser diferente da
-                razão social do CNPJ. Use o nome que o público já conhece (nome de
-                fachada/fantasia).
+            {!ehCpf && razaoSocial && (
+              <div>
+                <label className={labelClass}>Razão social</label>
+                <div className="flex items-center gap-2 w-full bg-[#0E0E14] border border-[#232230] rounded-xl py-3 px-4 text-sm text-[#CFCFE0]">
+                  <Lock className="w-3.5 h-3.5 text-[#626274] shrink-0" />
+                  <span className="truncate">{razaoSocial}</span>
+                </div>
+                <p className="text-[11px] text-[#626274] mt-1.5">Vem do CNPJ — usada no contrato e na nota.</p>
+
+                <button
+                  type="button"
+                  role="checkbox"
+                  aria-checked={usaNomeFantasia}
+                  onClick={() => setUsaNomeFantasia((v) => !v)}
+                  disabled={loading}
+                  className={`mt-3 w-full flex items-center gap-3 rounded-xl border-2 px-4 py-3 text-left transition ${
+                    usaNomeFantasia ? 'border-[#E1306C] bg-[#E1306C]/10' : 'border-[#232230] bg-[#161520]'
+                  }`}
+                >
+                  <Tick marcado={usaNomeFantasia} quadrado />
+                  <span className="text-sm font-semibold text-white">Usar nome fantasia no app</span>
+                </button>
+                {cnpjSemFantasia && !usaNomeFantasia && (
+                  <p className="text-xs text-amber-400 mt-2">
+                    Seu CNPJ não tem nome fantasia. Marque para escrever como o local é conhecido.
+                  </p>
+                )}
+              </div>
+            )}
+
+            {usandoFantasia && (
+              <div id="campo-nome" data-erro={temErro('nome')}>
+                <label className={labelClass}>
+                  {!ehCpf && razaoSocial ? 'Nome fantasia (como vai aparecer no app)' : 'Nome do local (como vai aparecer no app)'}
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={nomeEspaco}
+                  onChange={(e) => setNomeEspaco(e.target.value)}
+                  placeholder="Ex: Bar Aurora"
+                  className={inputClass}
+                  disabled={loading}
+                />
+                <p className="text-xs text-[#A0A0B2] mt-2">Use o nome que o público já conhece (nome de fachada). Evite escrever tudo em maiúsculas.</p>
+              </div>
+            )}
+            {nomeNoApp && (
+              <p className="text-xs text-[#CFCFE0] -mt-1">
+                No app vai aparecer: <b className="text-white">{nomeNoApp}</b>
               </p>
-              {nomeVeioDaRazaoSocial && (
-                <p className="text-xs text-amber-400 mt-1">
-                  Preenchemos com a razão social do CNPJ porque não encontramos um
-                  nome fantasia cadastrado — edite acima se o local é conhecido por
-                  outro nome.
-                </p>
-              )}
-            </div>
+            )}
 
             <div id="campo-categoria" data-erro={temErro('categoria')}>
-              <label className={labelClass}>Categoria</label>
-              <select
-                required
-                value={categoria}
-                onChange={(e) => { setCategoria(e.target.value); setSubcategoria(''); setSubcategoriaLivre(''); setCategoriaSugerida(''); }}
-                className={inputClass}
+              <SeletorCategorias
+                escolhas={escolhas}
+                onChange={(e) => { setEscolhas(e); if (e.length > 0) setSugerirCategoria(false); }}
                 disabled={loading}
-              >
-                <option value="" disabled>
-                  Selecione...
-                </option>
-                {CATEGORIAS.map((c) => (
-                  <option key={c.value} value={c.value} disabled={c.disabled}>
-                    {c.label}
-                    {c.emBreve ? ' — em breve, mas já se cadastre' : ''}
-                  </option>
-                ))}
-              </select>
-              {categoria === 'eventos' && (
+                erro={temErro('categoria')}
+                onFestaAvulsa={onFestaAvulsa ? () => onFestaAvulsa({ nome: nomeResponsavel, whatsapp, documento }) : undefined}
+              />
+              {escolhas.some((e) => e.categoria === 'eventos') && (
                 <p className="mt-2 rounded-lg border border-[#E1306C]/30 bg-[#E1306C]/10 px-3 py-2 text-[11px] leading-relaxed text-[#F9A8C9]">
-                  <b>Produtora ou marca de festas?</b> Escolha o estilo abaixo e siga: depois de aprovada, você cadastra as datas no
-                  portal. <b>Só uma festa com data marcada?</b> Escolha <b>Festa avulsa</b>. <b>Tem uma casa noturna ou balada com
-                  endereço?</b> Cadastre em <b>Bares &amp; Vida Noturna</b>, subcategoria Casas Noturnas &amp; Boates.
+                  <b>Produtora ou marca de festas?</b> Marque o estilo e siga: depois de aprovada, você cadastra as datas no portal.{' '}
+                  <b>Tem uma casa noturna ou balada com endereço?</b> Use <b>Bares &amp; Vida Noturna</b>, tipo Casas Noturnas &amp; Boates.
                 </p>
               )}
-              {CATEGORIAS.find((c) => c.value === categoria)?.emBreve && (
-                <p className="mt-2 rounded-lg border border-[#A855F7]/30 bg-[#A855F7]/10 px-3 py-2 text-[11px] leading-relaxed text-[#D8B4FE]">
-                  Esta categoria ainda não aparece no app, mas você já pode se cadastrar: a gente libera a categoria assim
-                  que houver parceiros, e o seu espaço entra primeiro.
-                </p>
+              {escolhas.length === 0 && (
+                <button
+                  type="button"
+                  onClick={() => setSugerirCategoria((v) => !v)}
+                  disabled={loading}
+                  className="mt-3 text-xs font-semibold text-[#D8B4FE] underline underline-offset-2"
+                >
+                  {sugerirCategoria ? 'Cancelar sugestão de categoria' : 'Não achou sua categoria? Sugira uma nova'}
+                </button>
               )}
             </div>
 
-            {categoria === '__outra__' && (
+            {sugerirCategoria && escolhas.length === 0 && (
               <div id="campo-categoriaSugerida" data-erro={temErro('categoriaSugerida')}>
                 <label className={labelClass}>Qual categoria você sugere?</label>
                 <input
@@ -644,52 +669,9 @@ export default function FormularioLocal({
               </div>
             )}
 
-            {categoria && categoria !== '__outra__' && !SUBCATEGORIAS_APP[categoria] && (
-              <div>
-                <label className={labelClass}>Subcategoria (opcional)</label>
-                <input
-                  type="text"
-                  maxLength={60}
-                  value={subcategoriaLivre}
-                  onChange={(e) => setSubcategoriaLivre(e.target.value)}
-                  placeholder="Qual é o seu tipo de negócio?"
-                  className={inputClass}
-                  disabled={loading}
-                />
-                <p className="text-[11px] text-[#8888A0] mt-1.5">Esta categoria ainda não tem lista pronta: escreva como você define o seu negócio.</p>
-              </div>
-            )}
-
-            {(!categoria || SUBCATEGORIAS_APP[categoria]) && (
-              <div id="campo-subcategoria" data-erro={temErro('subcategoria')}>
-                <label className={labelClass}>Subcategoria</label>
-                <select
-                  value={subcategoria}
-                  onChange={(e) => {
-                    if (e.target.value === '__festa_avulsa__' && onFestaAvulsa) {
-                      onFestaAvulsa({ nome: nomeResponsavel, whatsapp, documento });
-                      return;
-                    }
-                    setSubcategoria(e.target.value);
-                  }}
-                  className={inputClass}
-                  disabled={loading || !categoria}
-                >
-                  <option value="">{categoria ? 'Escolha a que mais combina com você' : 'Escolha a categoria primeiro'}</option>
-                  {(SUBCATEGORIAS_APP[categoria]?.itens ?? []).map((i) => <option key={i.chave} value={i.rotulo}>{i.rotulo}</option>)}
-                  {categoria === 'eventos' && onFestaAvulsa && <option value="__festa_avulsa__">Festa avulsa (uma festa com data marcada)</option>}
-                  {categoria && <option value="__outros__">Outros (não está na lista)</option>}
-                </select>
-                {subcategoria === '__outros__' && (
-                  <input type="text" value={subcategoriaLivre} onChange={(e) => setSubcategoriaLivre(e.target.value)} placeholder="Qual é o seu tipo de negócio?" className={`${inputClass} mt-2`} disabled={loading} />
-                )}
-                <p className="text-[11px] text-[#8888A0] mt-1.5">{categoria ? 'É o ícone redondo em que você aparece dentro da categoria no app. Dá para mudar depois, no seu painel.' : 'Depois de escolher a categoria, as subcategorias dela aparecem aqui (ex.: em Bares, Pubs & Cervejarias, Wine Bars, Casas Noturnas e outras).'}</p>
-              </div>
-            )}
-
             {categoria && (
               <div className="rounded-xl border border-[#232230] bg-[#0B0B0E] p-3 text-[11px] text-[#A0A0B2] leading-relaxed">
-                <b className="text-white">Como você aparece:</b> todo cadastro começa no <b>plano gratuito</b> e aparece na lista da categoria. Depois, se quiser mais destaque: <b>Intermediário</b> (quadradinho de oferta, 1 por semana), <b>Premium</b> (banner grande no topo da categoria, com frase que você troca toda semana) ou <b>Fundador</b> (selo dourado e banner nos Destaques). Você escolhe depois, sem compromisso.
+                <b className="text-white">Como você aparece:</b> todo cadastro começa no <b>plano gratuito</b> e aparece na lista das categorias marcadas. O destaque dos planos pagos vale na categoria <b>principal</b>. Depois, se quiser mais destaque: <b>Intermediário</b> (quadradinho de oferta, 1 por semana), <b>Premium</b> (banner grande no topo da categoria, com frase que você troca toda semana) ou <b>Fundador</b> (selo dourado e banner nos Destaques). Você escolhe depois, sem compromisso.
               </div>
             )}
 
@@ -741,38 +723,7 @@ export default function FormularioLocal({
             )}
 
             <div id="campo-relacao" data-erro={temErro('relacao')}>
-              <label className={labelClass}>
-                Relação com a comunidade LGBT+ * <span className="normal-case font-semibold text-[#F9A8C9]">— toque em uma das opções abaixo</span>
-              </label>
-              <div className="flex flex-col gap-2">
-                {CLASSIFICACOES_LGBT.map((c) => {
-                  const ativo = classificacaoLgbt === c.value;
-                  return (
-                    <button
-                      key={c.value}
-                      type="button"
-                      onClick={() => setClassificacaoLgbt(ativo ? '' : c.value)}
-                      disabled={loading}
-                      className={`text-left px-4 py-3 rounded-xl border transition ${
-                        ativo
-                          ? 'bg-[#7E57C2]/15 border-[#7E57C2] ring-1 ring-[#7E57C2]'
-                          : 'bg-[#161520] border-[#232230] hover:border-[#7E57C2]/50'
-                      }`}
-                    >
-                      <span className={`text-sm font-semibold ${ativo ? 'text-white' : 'text-[#E5E5F0]'}`}>
-                        {c.emoji} {c.label}
-                      </span>
-                      <p className="text-xs text-[#A0A0B2] mt-1 leading-relaxed">{c.descricao}</p>
-                    </button>
-                  );
-                })}
-              </div>
-              <p className="text-xs text-[#626274] mt-2">
-                Escolha a opção que melhor descreve o espaço, seguindo a metodologia da Câmara de Comércio LGBT+. Selecione uma — clique de novo pra desmarcar.
-              </p>
-              {temErro('relacao') && (
-                <p className="text-xs font-semibold text-red-400 mt-2">Falta escolher: toque em um dos quadros acima para marcar.</p>
-              )}
+              <SeletorRelacaoComunidade valor={classificacaoLgbt} onChange={setClassificacaoLgbt} disabled={loading} erro={temErro('relacao')} />
             </div>
 
             <CampoFotoCapa arquivo={fotoCapa} onSelect={setFotoCapa} disabled={loading} />

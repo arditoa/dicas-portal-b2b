@@ -1,5 +1,5 @@
 'use client';
-import { BarChart3, Bell, CalendarDays, Check, ChevronDown, ChevronUp, ClipboardCheck, Compass, LayoutDashboard, LayoutGrid, Loader2, LogOut, Megaphone, Menu, MessageCircle, Route as RouteIcon, Search, ShieldAlert, Sparkles, Star, Store, X } from 'lucide-react';
+import { BarChart3, Bell, FileSpreadsheet, CalendarDays, Check, ChevronDown, ChevronUp, ClipboardCheck, Compass, LayoutDashboard, LayoutGrid, Loader2, LogOut, Megaphone, Menu, MessageCircle, Route as RouteIcon, Search, ShieldAlert, Sparkles, Star, Store, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../../lib/supabase';
@@ -30,7 +30,9 @@ import PainelOcorrencias from '../../components/PainelOcorrencias';
 import PainelDenunciasComunidade from '../../components/PainelDenunciasComunidade';
 import PainelRelatorioPublico from '../../components/PainelRelatorioPublico';
 import PainelAcoesMarca from '../../components/PainelAcoesMarca';
-import { CLASSIFICACOES_LGBT } from '../../lib/classificacaoLgbt';
+import RelatorioLocais from '../../components/RelatorioLocais';
+import SeletorRelacaoComunidade from '../../components/cadastro/SeletorRelacaoComunidade';
+import { rotuloCategoria } from '../../lib/limitesCategoria';
 import { GRUPOS_EVENTO, PUBLICO_FESTA_CADASTRO, TIPOS_EVENTO_CADASTRO, slugTag } from '../../lib/taxonomia';
 
 const URL_PORTAL = 'https://dicas-portal-b2b-dun.vercel.app'; // ajuste aqui quando o domínio definitivo (ex.: portal.vezpabar.com) estiver configurado
@@ -504,7 +506,7 @@ type LeadInstitucional = {
 // Rodada 89 — menu lateral do /admin, agrupado por tarefa do dia.
 type SubAprov = 'todas' | 'interesse' | 'locais' | 'eventos' | 'vinculos' | 'leads' | 'hospedagem' | 'acesso';
 type ItemSub = { id: SubAprov; rotulo: string; badge?: number };
-type ItemMenu = { subs?: ItemSub[]; id: 'visao' | 'aprovacoes' | 'locais' | 'eventos' | 'fundador' | 'destinos' | 'roteiros' | 'push' | 'rodizio' | 'banners' | 'vitrine' | 'categorias' | 'denuncias' | 'comunidade' | 'publico' | 'acoes' | 'mapa'; rotulo: string; icone: typeof Store; badge?: number; alerta?: boolean };
+type ItemMenu = { subs?: ItemSub[]; id: 'visao' | 'aprovacoes' | 'locais' | 'eventos' | 'fundador' | 'destinos' | 'roteiros' | 'push' | 'rodizio' | 'banners' | 'vitrine' | 'categorias' | 'denuncias' | 'comunidade' | 'publico' | 'acoes' | 'mapa' | 'relatorio'; rotulo: string; icone: typeof Store; badge?: number; alerta?: boolean };
 function MENU_ADMIN(pendentes: number, locais: number, eventos: number, fundadores: number, filas: { interesse: number; locais: number; eventos: number; vinculos: number; leads: number; acesso: number }): { grupo: string; itens: ItemMenu[] }[] {
   return [
     // Rodada 135 — 5 grupos: o que precisa de resposta, parceiros, vitrine, Trip e comunicação.
@@ -530,8 +532,14 @@ function MENU_ADMIN(pendentes: number, locais: number, eventos: number, fundador
       itens: [
         { id: 'locais', rotulo: 'Locais e marcas', icone: Store, badge: locais },
         { id: 'eventos', rotulo: 'Festas e eventos', icone: CalendarDays, badge: eventos },
-        { id: 'publico', rotulo: 'Relatório de público', icone: BarChart3 },
         { id: 'acoes', rotulo: 'Ações de marca', icone: Megaphone },
+      ],
+    },
+    {
+      grupo: 'Relatórios',
+      itens: [
+        { id: 'relatorio', rotulo: 'Locais cadastrados', icone: FileSpreadsheet },
+        { id: 'publico', rotulo: 'Relatório de público', icone: BarChart3 },
       ],
     },
     {
@@ -587,8 +595,10 @@ const TITULO_ABA: Record<ItemMenu['id'], string> = {
   publico: 'Relatório de público',
   acoes: 'Ações de marca',
   mapa: 'Mapa do app',
+  relatorio: 'Locais cadastrados',
 };
 const SUBTITULO_ABA: Record<ItemMenu['id'], string> = {
+  relatorio: 'Todos os locais em uma lista: números, filtros, o que precisa de atenção e exportação para Excel. Toque num local para abrir a ficha.',
   visao: 'Como o app e a carteira de parceiros estão indo: cadastros, uso das telas e desempenho dos locais.',
   aprovacoes: 'Aprovações manuais — cadastros, vínculos de conta e leads institucionais.',
   locais: 'Cada parceiro em uma ficha: identidade, fotos (com o lugar onde cada uma aparece), festas da marca e ajustes da equipe. Plano e vaga ficam em "Posição no app".',
@@ -629,7 +639,7 @@ export default function AdminPage() {
   const [subAprov, setSubAprov] = useState<SubAprov>('todas');
   const ver = (k: SubAprov) => subAprov === 'todas' || subAprov === k;
   const [posicaoLocalId, setPosicaoLocalId] = useState<string | null>(null);
-  const [aba, setAba] = useState<'visao' | 'aprovacoes' | 'locais' | 'eventos' | 'fundador' | 'destinos' | 'roteiros' | 'push' | 'rodizio' | 'banners' | 'vitrine' | 'categorias' | 'denuncias' | 'comunidade' | 'publico' | 'acoes' | 'mapa'>('visao');
+  const [aba, setAba] = useState<'visao' | 'aprovacoes' | 'locais' | 'eventos' | 'fundador' | 'destinos' | 'roteiros' | 'push' | 'rodizio' | 'banners' | 'vitrine' | 'categorias' | 'denuncias' | 'comunidade' | 'publico' | 'acoes' | 'mapa' | 'relatorio'>('visao');
   const [filtroPrincipal, setFiltroPrincipal] = useState<string>('todas');
   // Rodada 46 — filtro só da aba Eventos: "O que Fazer Hoje" (destaque_secoes
   // contém 'hoje', mesmo mecanismo que locais já tinham) vs todos.
@@ -673,6 +683,21 @@ export default function AdminPage() {
   const [enviandoFlierId, setEnviandoFlierId] = useState<string | null>(null);
 
   const [locaisPendentes, setLocaisPendentes] = useState<LocalPendente[]>([]);
+  // 02/12/2026 — razão social, várias subcategorias e categorias extras dos pendentes (migration 171; consulta separada).
+  const [extra171, setExtra171] = useState<Record<string, { razao_social: string | null; usa_nome_fantasia: boolean | null; subcategorias: string[]; extras: string[] }>>({});
+  useEffect(() => {
+    const ids = locaisPendentes.map((l) => l.id);
+    if (ids.length === 0) return;
+    (async () => {
+      const { data: a, error } = await supabase.from('locais').select('id, razao_social, usa_nome_fantasia, subcategorias').in('id', ids);
+      if (error) return;
+      const { data: b } = await supabase.from('local_categorias_extra').select('local_id, categoria').in('local_id', ids);
+      const m: Record<string, { razao_social: string | null; usa_nome_fantasia: boolean | null; subcategorias: string[]; extras: string[] }> = {};
+      for (const x of (a as any[]) || []) m[x.id] = { razao_social: x.razao_social, usa_nome_fantasia: x.usa_nome_fantasia, subcategorias: x.subcategorias || [], extras: [] };
+      for (const x of (b as any[]) || []) m[x.local_id]?.extras.push(x.categoria);
+      setExtra171(m);
+    })();
+  }, [locaisPendentes]);
   const [eventosPendentes, setEventosPendentes] = useState<EventoPendente[]>([]);
   const [docsEventos, setDocsEventos] = useState<Record<string, string>>({});
   const [aprovadosSemConta, setAprovadosSemConta] = useState<AprovadoSemConta[]>([]);
@@ -2073,9 +2098,17 @@ Dicas LGBT+`;
               <div className="flex items-start justify-between gap-3 flex-wrap">
                 <div className="min-w-0 flex-1">
                   <h3 className="font-bold text-sm truncate">{l.nome}</h3>
+                  {extra171[l.id]?.razao_social && (
+                    <p className="text-[11px] text-[#8888A0] truncate">Razão social: {extra171[l.id].razao_social}{extra171[l.id].usa_nome_fantasia === false ? ' (usa a razão social no app)' : ''}</p>
+                  )}
                   <p className="text-xs text-[#8888A0] mt-0.5 truncate">
-                    {CATEGORIA_REAL_LABEL_ADMIN[l.categoria] || l.categoria} · {[l.bairro, l.cidade].filter(Boolean).join(', ') || '—'}
+                    {CATEGORIA_REAL_LABEL_ADMIN[l.categoria] || l.categoria}
+                    {(extra171[l.id]?.extras || []).length > 0 && <> <span className="text-[#626274]">+ {(extra171[l.id].extras).map(rotuloCategoria).join(', ')} (só lista)</span></>}
+                    {' '}· {[l.bairro, l.cidade].filter(Boolean).join(', ') || '—'}
                   </p>
+                  {(extra171[l.id]?.subcategorias || []).length > 1 && (
+                    <p className="text-[11px] text-[#626274] truncate">Tipos: {extra171[l.id].subcategorias.join(', ')}</p>
+                  )}
                   <div className="flex flex-wrap gap-1.5 mt-2">
                     <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${diasDesde(l.created_at) >= 3 ? 'bg-[#FFB74D]/15 text-[#FFB74D]' : 'bg-[#232230] text-[#A0A0B2]'}`}>
                       Esperando {textoDias(diasDesde(l.created_at))}
@@ -2751,16 +2784,15 @@ Dicas LGBT+`;
                       placeholder={`Bairro pra exibir (opcional — hoje mostra "${l.bairro || l.cidade}")`}
                       className="w-full bg-[#0B0B0E] border border-[#232230] rounded-lg text-xs px-3 py-2"
                     />
-                    <select
-                      value={rascunhoConteudoItem.classificacao_lgbt}
-                      onChange={(e) => setRascunhoConteudo((atual) => ({ ...atual, [l.id]: { ...rascunhoConteudoItem, classificacao_lgbt: e.target.value } }))}
-                      className="w-full bg-[#0B0B0E] border border-[#232230] rounded-lg text-xs px-3 py-2"
-                    >
-                      <option value="">Relação com a comunidade LGBT+ (nenhuma)</option>
-                      {CLASSIFICACOES_LGBT.map((c) => (
-                        <option key={c.value} value={c.value}>{c.emoji} {c.label}</option>
-                      ))}
-                    </select>
+                    <div className="w-full">
+                      <SeletorRelacaoComunidade
+                        compacto
+                        permiteDesmarcar
+                        obrigatorio={false}
+                        valor={rascunhoConteudoItem.classificacao_lgbt}
+                        onChange={(v) => setRascunhoConteudo((atual) => ({ ...atual, [l.id]: { ...rascunhoConteudoItem, classificacao_lgbt: v } }))}
+                      />
+                    </div>
                   </div>
                 </div>
                 <textarea
@@ -3082,6 +3114,7 @@ Dicas LGBT+`;
       {aba === 'denuncias' && <PainelOcorrencias />}
       {aba === 'comunidade' && <PainelDenunciasComunidade />}
       {aba === 'publico' && <PainelRelatorioPublico />}
+      {aba === 'relatorio' && <RelatorioLocais onAbrirLocal={abrirFichaLocal} />}
       {aba === 'acoes' && <PainelAcoesMarca />}
 
       {aba === 'fundador' && (

@@ -418,11 +418,10 @@ function VagasCategoria({ cat, tipo, total, ok, falha }: Props & { tipo: 'premiu
     // Quem o app colocaria sozinho (pelo plano) nas vagas livres.
     if (premium && cat.real) {
       const { data: a } = await supabase.from('locais').select('id, nome, plano_comercial, plano_comercial_status').eq('status', 'aprovado').eq('categoria', cat.real).in('plano_comercial', cat.fundadores ? ['fundador'] : ['premium', 'fundador']).eq('plano_comercial_status', 'ativo').limit(60);
-      // locais de outra categoria principal que também estão aqui (migration 072)
-      const { data: ex } = await supabase.from('local_categorias_extra').select('locais!inner(id, nome, plano_comercial, plano_comercial_status, status)').eq('categoria', cat.real).eq('locais.status', 'aprovado').eq('locais.plano_comercial_status', 'ativo').in('locais.plano_comercial', cat.fundadores ? ['fundador'] : ['premium', 'fundador']);
-      const extrasLoc = ((ex as any[]) || []).map((r) => r.locais as LocalMini).filter(Boolean);
+      // 02/12/2026 — destaque só na categoria PRINCIPAL: locais que estão aqui como categoria extra (072)
+      // não entram mais como candidatos automáticos aos banners (aparecem só na lista).
       const mapa = new Map<string, LocalMini>();
-      for (const l of [...((a as LocalMini[]) || []), ...extrasLoc]) mapa.set(l.id, l);
+      for (const l of ((a as LocalMini[]) || [])) mapa.set(l.id, l);
       setAutomaticos(Array.from(mapa.values()).sort((x, y) => x.id.localeCompare(y.id)));
     } else setAutomaticos([]);
     setPronto(true);
@@ -439,6 +438,11 @@ function VagasCategoria({ cat, tipo, total, ok, falha }: Props & { tipo: 'premiu
   }, [livres, vagas, total]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const escolher = async (n: number, l: LocalMini) => {
+    // 02/12/2026 — destaque só na categoria PRINCIPAL. Festas aceita também casas de Bares (regra antiga das festas dos bares).
+    const catLocal = (l as LocalMini & { categoria?: string }).categoria;
+    if (cat.real && !cat.fundadores && catLocal && catLocal !== cat.real && !(cat.real === 'eventos' && catLocal === 'lugares')) {
+      return falha(`${l.nome} está nesta categoria só como extra. Para ter destaque aqui, ele precisa torná-la a categoria principal (Locais › Posição no app).`);
+    }
     await supabase.from('vitrine_vaga').delete().eq('categoria', cat.slug).eq('tipo', tipo).eq('local_id', l.id);
     const { error } = await supabase.from('vitrine_vaga').upsert({ categoria: cat.slug, tipo, posicao: n, local_id: l.id, atualizado_em: new Date().toISOString() }, { onConflict: 'categoria,tipo,posicao' });
     if (error) return falha(error.message);

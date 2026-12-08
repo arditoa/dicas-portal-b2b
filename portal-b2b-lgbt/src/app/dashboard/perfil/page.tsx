@@ -1,6 +1,5 @@
 'use client';
-import { SUBCATEGORIAS_APP } from '../../../lib/subcategoriasApp';
-import { Check, KeyRound, Loader2, MapPin, Save, Upload } from 'lucide-react';
+import { Check, KeyRound, Loader2, Lock, MapPin, Save, Upload } from 'lucide-react';
 import { TIPOS_SERVICO } from '../../../lib/servicosTipos';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -16,7 +15,11 @@ import {
   normalizarHorarioFuncionamento,
 } from '../../../lib/horarios';
 import CampoHorarioFuncionamento from '../../../components/CampoHorarioFuncionamento';
-import { CLASSIFICACOES_LGBT } from '../../../lib/classificacaoLgbt';
+import SeletorRelacaoComunidade from '../../../components/cadastro/SeletorRelacaoComunidade';
+import SeletorCategorias from '../../../components/cadastro/SeletorCategorias';
+import Tick from '../../../components/cadastro/Tick';
+import { EscolhaCategoria, escolhasDoBanco, faltandoNasEscolhas, rotuloCategoria, subcategoriasFinais } from '../../../lib/limitesCategoria';
+import { nomeDaRazaoSocial } from '../../../lib/texto';
 
 // Upload de foto real (Rodada 17) — bucket "fotos-locais" (ver
 // 007_storage_fotos_locais.sql). Convenção de caminho: "<local_id>/<nome>",
@@ -33,25 +36,6 @@ const TAMANHO_MAXIMO_MB = 5;
 // status/safe_space/plano_destaque continuam só-admin de propósito (o
 // trigger protect_admin_fields_locais reverte se o dono tentar mudar) —
 // por isso NÃO aparecem aqui como editáveis; aparecem só como informação.
-
-// Espelha a mesma taxonomia reduzida de /cadastro/local e /cadastro/rapido
-// (ver src/lib/categorias.ts no app) — categorias sem valor real no enum
-// aparecem desabilitadas como "Em breve".
-const CATEGORIAS = [
-  { value: 'lugares', label: 'Bares', disabled: false },
-  { value: 'gastronomia', label: 'Gastronomia', disabled: false },
-  { value: 'cultura', label: 'Cultura', disabled: false },
-  { value: 'turismo', label: 'Turismo / Agências de turismo', disabled: false },
-  { value: 'beleza', label: 'Beleza & Estética', disabled: false },
-  { value: 'mais18', label: 'Espaços 18+', disabled: false },
-  { value: 'saude', label: 'Saúde & Bem-estar', disabled: false },
-  { value: 'lojas', label: 'Lojas', disabled: true },
-  { value: 'servicos', label: 'Serviços', disabled: false },
-  { value: 'produtos', label: 'Moda & Acessórios', disabled: false },
-  { value: 'educacao', label: 'Educação', disabled: false },
-  { value: 'artistas', label: 'Artistas & Entretenimento', disabled: false },
-  { value: 'lazer', label: 'Lazer', disabled: true },
-] as const;
 
 // Taxonomia revisada (Rodada 25) — mesma lista usada nos cadastros
 // públicos. "todos" não aparece aqui de propósito: nenhuma tag marcada já
@@ -147,7 +131,11 @@ export default function MinhaPaginaPage() {
   const [erro, setErro] = useState('');
   const [enviandoFoto, setEnviandoFoto] = useState(false);
   const [enviandoLogo, setEnviandoLogo] = useState(false);
-  const [outrosAberto, setOutrosAberto] = useState(false);
+  // 02/12/2026 — razão social (só leitura) + "usar nome fantasia" + várias categorias (migration 171).
+  const [razaoSocial, setRazaoSocial] = useState('');
+  const [usaNomeFantasia, setUsaNomeFantasia] = useState(true);
+  const [temColunas171, setTemColunas171] = useState(false);
+  const [escolhas, setEscolhas] = useState<EscolhaCategoria[]>([]);
 
   // Rodada 22: muita conta de parceiro agora nasce com senha temporária
   // gerada na aprovação (ver /api/aprovar-local) — este bloco é o único
@@ -181,6 +169,23 @@ export default function MinhaPaginaPage() {
         router.push('/dashboard');
         return;
       }
+      // Colunas da migration 171 em consulta separada: sem a migration, a página continua funcionando como antes.
+      const base = data as Local;
+      let subsPrincipal: string[] | null = null;
+      let extras: { categoria: string; subcategoria: string | null; subcategorias?: string[] | null }[] = [];
+      const { data: n171, error: e171 } = await supabase.from('locais').select('razao_social, usa_nome_fantasia, subcategorias').eq('id', base.id).maybeSingle();
+      if (!e171 && n171) {
+        setTemColunas171(true);
+        setRazaoSocial((n171 as any).razao_social || '');
+        setUsaNomeFantasia((n171 as any).usa_nome_fantasia !== false);
+        subsPrincipal = (n171 as any).subcategorias || null;
+        const { data: ex } = await supabase.from('local_categorias_extra').select('categoria, subcategoria, subcategorias').eq('local_id', base.id);
+        extras = (ex as any[]) || [];
+      } else {
+        const { data: ex } = await supabase.from('local_categorias_extra').select('categoria, subcategoria').eq('local_id', base.id);
+        extras = (ex as any[]) || [];
+      }
+      setEscolhas(escolhasDoBanco({ categoria: base.categoria, subcategoria: base.subcategoria, subcategorias: subsPrincipal }, extras));
       setLocal({
         ...(data as Local),
         horario_funcionamento: normalizarHorarioFuncionamento(
@@ -328,16 +333,24 @@ export default function MinhaPaginaPage() {
   const salvar = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!local) return;
-    setSalvando(true);
     setErro('');
     setSalvo(false);
+    const faltaCat = faltandoNasEscolhas(escolhas);
+    if (faltaCat.length > 0) { setErro(faltaCat.join(' · ')); return; }
+    const principal = escolhas[0];
+    const subsPrincipal = subcategoriasFinais(principal);
+    const usandoFantasia = !razaoSocial || usaNomeFantasia;
+    const nomeFinal = usandoFantasia ? local.nome.trim() : nomeDaRazaoSocial(razaoSocial);
+    if (!nomeFinal) { setErro('Escreva o nome do local.'); return; }
+    setSalvando(true);
 
     const { error } = await supabase
       .from('locais')
       .update({
-        nome: local.nome,
-        categoria: local.categoria,
-        subcategoria: local.subcategoria,
+        nome: nomeFinal,
+        categoria: principal.categoria,
+        subcategoria: subsPrincipal[0] ?? null,
+        ...(temColunas171 ? { subcategorias: subsPrincipal.length ? subsPrincipal : null, usa_nome_fantasia: usandoFantasia } : {}),
         descricao: local.descricao,
         bairro: local.bairro,
         bairro_exibicao: local.bairro_exibicao,
@@ -367,9 +380,21 @@ export default function MinhaPaginaPage() {
 
     if (error) {
       setErro(error.message);
-    } else {
-      setSalvo(true);
+      setSalvando(false);
+      return;
     }
+    // Categorias extras (até 2): só na lista, sem destaque. Precisa da migration 171 (o dono passa a poder editar).
+    if (temColunas171) {
+      const { error: eDel } = await supabase.from('local_categorias_extra').delete().eq('local_id', local.id);
+      const extras = escolhas.slice(1).map((e) => {
+        const subs = subcategoriasFinais(e);
+        return { local_id: local.id, categoria: e.categoria, subcategoria: subs[0] ?? null, subcategorias: subs.length ? subs : null };
+      });
+      const { error: eIns } = !eDel && extras.length ? await supabase.from('local_categorias_extra').insert(extras) : { error: eDel };
+      if (eIns) { setErro(`Dados salvos, mas as categorias extras não: ${eIns.message}`); setSalvando(false); return; }
+    }
+    setLocal({ ...local, nome: nomeFinal, categoria: principal.categoria, subcategoria: subsPrincipal[0] ?? null });
+    setSalvo(true);
     setSalvando(false);
   };
 
@@ -544,20 +569,47 @@ export default function MinhaPaginaPage() {
           </p>
         </div>
 
-        <div>
-          <label className="text-[11px] font-bold text-[#A0A0B2] uppercase block mb-2">Nome do local (como aparece no app)</label>
-          <input
-            type="text"
-            required
-            value={local.nome}
-            onChange={(e) => setLocal({ ...local, nome: e.target.value })}
-            className="w-full bg-[#161520] border border-[#232230] rounded-xl py-3 px-4 text-white text-sm focus:outline-none focus:border-[#E1306C]"
-          />
-          <p className="text-xs text-[#A0A0B2] mt-2">
-            Pode ser diferente da razão social do CNPJ — use o nome que os clientes já
-            conhecem.
-          </p>
-        </div>
+        {razaoSocial && (
+          <div>
+            <label className="text-[11px] font-bold text-[#A0A0B2] uppercase block mb-2">Razão social</label>
+            <div className="flex items-center gap-2 w-full bg-[#0E0E14] border border-[#232230] rounded-xl py-3 px-4 text-sm text-[#CFCFE0]">
+              <Lock className="w-3.5 h-3.5 text-[#626274] shrink-0" />
+              <span className="truncate">{razaoSocial}</span>
+            </div>
+            <p className="text-[11px] text-[#626274] mt-1.5">Vem do CNPJ — usada no contrato e na nota. Para corrigir, fale com a equipe.</p>
+            <button
+              type="button"
+              role="checkbox"
+              aria-checked={usaNomeFantasia}
+              onClick={() => setUsaNomeFantasia((v) => !v)}
+              className={`mt-3 w-full flex items-center gap-3 rounded-xl border-2 px-4 py-3 text-left transition ${
+                usaNomeFantasia ? 'border-[#E1306C] bg-[#E1306C]/10' : 'border-[#232230] bg-[#161520]'
+              }`}
+            >
+              <Tick marcado={usaNomeFantasia} quadrado />
+              <span className="text-sm font-semibold text-white">Usar nome fantasia no app</span>
+            </button>
+          </div>
+        )}
+
+        {(!razaoSocial || usaNomeFantasia) && (
+          <div>
+            <label className="text-[11px] font-bold text-[#A0A0B2] uppercase block mb-2">
+              {razaoSocial ? 'Nome fantasia (como aparece no app)' : 'Nome do local (como aparece no app)'}
+            </label>
+            <input
+              type="text"
+              required
+              value={local.nome}
+              onChange={(e) => setLocal({ ...local, nome: e.target.value })}
+              className="w-full bg-[#161520] border border-[#232230] rounded-xl py-3 px-4 text-white text-sm focus:outline-none focus:border-[#E1306C]"
+            />
+            <p className="text-xs text-[#A0A0B2] mt-2">Use o nome que os clientes já conhecem. Evite escrever tudo em maiúsculas.</p>
+          </div>
+        )}
+        <p className="text-xs text-[#CFCFE0] -mt-2">
+          No app aparece: <b className="text-white">{!razaoSocial || usaNomeFantasia ? local.nome : nomeDaRazaoSocial(razaoSocial)}</b>
+        </p>
 
         <div>
           <label className="text-[11px] font-bold text-[#A0A0B2] uppercase block mb-2">Sobre o seu negócio</label>
@@ -575,82 +627,27 @@ export default function MinhaPaginaPage() {
           </p>
         </div>
 
-        <div className="grid grid-cols-2 gap-4">
-          <div>
-            <label className="text-[11px] font-bold text-[#A0A0B2] uppercase block mb-2">Categoria</label>
-            <select
-              value={local.categoria}
-              onChange={(e) => setLocal({ ...local, categoria: e.target.value })}
-              className="w-full bg-[#161520] border border-[#232230] rounded-xl py-3 px-4 text-white text-sm focus:outline-none focus:border-[#E1306C]"
-            >
-              {CATEGORIAS.map((c) => (
-                <option key={c.value} value={c.value} disabled={c.disabled}>
-                  {c.label}
-                  {c.disabled ? ' (Em breve)' : ''}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="text-[11px] font-bold text-[#A0A0B2] uppercase block mb-2">Subcategoria</label>
-            {(() => {
-              const lista = SUBCATEGORIAS_APP[local.categoria]?.itens;
-              const classe = 'w-full bg-[#161520] border border-[#232230] rounded-xl py-3 px-4 text-white text-sm focus:outline-none focus:border-[#E1306C]';
-              if (!lista) {
-                return (
-                  <input
-                    type="text"
-                    value={local.subcategoria || ''}
-                    onChange={(e) => setLocal({ ...local, subcategoria: e.target.value })}
-                    placeholder={local.categoria === 'lojas' ? 'Escolha o tipo de serviço' : 'Ex: Bar, Balada, Drag...'}
-                    list={local.categoria === 'lojas' ? 'tipos-servico' : undefined}
-                    className={classe}
-                  />
-                );
-              }
-              const norm = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
-              const atual = local.subcategoria || '';
-              const naLista = lista.find((i) => i.chave === norm(atual));
-              const modoOutros = !naLista && (outrosAberto || atual.trim() !== '');
-              return (
-                <>
-                  <select
-                    value={naLista ? naLista.rotulo : modoOutros ? '__outros__' : ''}
-                    onChange={(e) => {
-                      if (e.target.value === '__outros__') {
-                        setOutrosAberto(true);
-                        if (naLista) setLocal({ ...local, subcategoria: '' });
-                      } else {
-                        setOutrosAberto(false);
-                        setLocal({ ...local, subcategoria: e.target.value });
-                      }
-                    }}
-                    className={classe}
-                  >
-                    <option value="">Escolha uma subcategoria</option>
-                    {lista.map((i) => (
-                      <option key={i.chave} value={i.rotulo}>{i.rotulo}</option>
-                    ))}
-                    <option value="__outros__">Outros (não está na lista)</option>
-                  </select>
-                  {modoOutros && (
-                    <>
-                      <input
-                        type="text"
-                        value={atual}
-                        onChange={(e) => setLocal({ ...local, subcategoria: e.target.value })}
-                        placeholder="Qual é o seu tipo de negócio? Ex.: Chaveiro"
-                        className={`${classe} mt-2`}
-                      />
-                      <p className="text-[10px] text-[#626274] mt-1">
-                        Seu local aparece normalmente em &quot;Outros&quot; no app, e nossa equipe avalia criar essa subcategoria.
-                      </p>
-                    </>
-                  )}
-                </>
-              );
-            })()}
-          </div>
+        <div>
+          <SeletorCategorias
+            escolhas={escolhas}
+            onChange={(e) => {
+              setEscolhas(e);
+              if (e[0]) setLocal({ ...local, categoria: e[0].categoria });
+            }}
+            disabled={salvando}
+          />
+          {escolhas[0] && (
+            <p className="mt-3 rounded-xl border border-[#232230] bg-[#0B0B0E] p-3 text-xs text-[#CFCFE0] leading-relaxed">
+              Seu destaque aparece em <b className="text-white">{rotuloCategoria(escolhas[0].categoria)}</b>.
+              {escolhas.length > 1 && (
+                <> Em {escolhas.slice(1).map((e) => rotuloCategoria(e.categoria)).join(' e ')} seu local aparece na lista.</>
+              )}{' '}
+              Para trocar, toque em &quot;Tornar principal&quot; e salve.
+            </p>
+          )}
+          {!temColunas171 && (
+            <p className="mt-2 text-[11px] text-amber-400">Várias categorias ficam disponíveis assim que a equipe atualizar o sistema (migration 171).</p>
+          )}
         </div>
 
         <datalist id="tipos-servico">
@@ -702,37 +699,13 @@ export default function MinhaPaginaPage() {
           </div>
         )}
 
-        <div>
-          <label className="text-[11px] font-bold text-[#A0A0B2] uppercase block mb-2">
-            Relação com a comunidade LGBT+ (aparece na página do local no app)
-          </label>
-          <div className="flex flex-col gap-2">
-            {CLASSIFICACOES_LGBT.map((c) => {
-              const ativo = local.classificacao_lgbt === c.value;
-              return (
-                <button
-                  key={c.value}
-                  type="button"
-                  onClick={() => setLocal({ ...local, classificacao_lgbt: ativo ? null : c.value })}
-                  disabled={salvando}
-                  className={`text-left px-4 py-3 rounded-xl border transition ${
-                    ativo
-                      ? 'bg-[#7E57C2]/15 border-[#7E57C2] ring-1 ring-[#7E57C2]'
-                      : 'bg-[#161520] border-[#232230] hover:border-[#7E57C2]/50'
-                  }`}
-                >
-                  <span className={`text-sm font-semibold ${ativo ? 'text-white' : 'text-[#E5E5F0]'}`}>
-                    {c.emoji} {c.label}
-                  </span>
-                  <p className="text-xs text-[#A0A0B2] mt-1 leading-relaxed">{c.descricao}</p>
-                </button>
-              );
-            })}
-          </div>
-          <p className="text-[10px] text-[#626274] mt-2">
-            Metodologia da Câmara de Comércio LGBT+. Escolha uma (toque de novo para desmarcar). Muda no app assim que você salvar.
-          </p>
-        </div>
+        <SeletorRelacaoComunidade
+          valor={local.classificacao_lgbt || ''}
+          onChange={(v) => setLocal({ ...local, classificacao_lgbt: v || null })}
+          disabled={salvando}
+          permiteDesmarcar
+          obrigatorio={false}
+        />
 
         <div>
           <label className="text-[11px] font-bold text-[#A0A0B2] uppercase block mb-2">

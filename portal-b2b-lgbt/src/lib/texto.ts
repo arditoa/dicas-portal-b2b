@@ -66,3 +66,17 @@ export function formatarCidade(cidade?: string | null): string {
   if (CIDADES_COM_ACENTO[chave]) return CIDADES_COM_ACENTO[chave];
   return temMinuscula(s) ? s : emTitulo(s);
 }
+
+/**
+ * 02/12/2026 — nome do app a partir da razão social (quando o parceiro não usa nome fantasia):
+ * tira o tipo de empresa do fim (LTDA, ME, EPP, EIRELI, S/A, MEI) e não deixa em CAIXA ALTA.
+ * Ex.: "VEZPA BOTEQUIM BAR E RESTAURANTE LTDA" → "Vezpa Botequim Bar e Restaurante".
+ */
+export function nomeDaRazaoSocial(razao?: string | null): string {
+  let s = (razao ?? '').trim();
+  const sufixo = /[\s,.\-]+(LTDA\.?|LIMITADA|ME|EPP|EIRELI|MEI|S\/?A\.?|S\.A\.?)$/i;
+  for (let i = 0; i < 3 && sufixo.test(s); i++) s = s.replace(sufixo, '').trim();
+  // remove "12.345.678 " que algumas razões sociais de MEI trazem no começo
+  s = s.replace(/^\d{2}\.?\d{3}\.?\d{3}\s+/, '').trim();
+  return formatarNome(s);
+}
