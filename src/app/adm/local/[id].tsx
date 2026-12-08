@@ -12,10 +12,14 @@ import { Modal, ScrollView } from 'react-native';
 import { supabase } from '../../../lib/supabase';
 import { chamarPortalAdmin } from '../../../lib/admin';
 import { mandarLogin } from '../../../lib/adm/login';
+import MensagemCasa, { ROTULO_FALTA } from '../../../components/adm/MensagemCasa';
+import { faltasDaCasa, SECAO_DA_FALTA } from '../../../lib/adm/faltas';
+import { situacaoVencimento, textoVencimento } from '../../../lib/adm/vencimento';
 import { carregarConfigExperiencias, ConfigExperiencias, limiteDoPlano } from '../../../lib/experiencias';
 
 type Casa = { id: string; nome: string; categoria: string; subcategoria: string | null; bairro: string | null; cidade: string | null; status: string; plano_comercial: string | null;
-  plano_comercial_status: string | null; destaque_secoes: string[] | null; foto_capa_url: string | null; instagram: string | null; experiencias?: string[] | null };
+  plano_comercial_status: string | null; destaque_secoes: string[] | null; foto_capa_url: string | null; instagram: string | null; experiencias?: string[] | null;
+  galeria_fotos?: string[] | null; lat?: number | null; lng?: number | null; contato_telefone?: string | null; contato_nome?: string | null; plano_vence_em?: string | null };
 type Onde = { plano: string; plano_status: string; status: string; mp_conectado: boolean; lugares: { lugar: string; motivo: string; ok: boolean; banner_id?: string }[] };
 type Caixa = { chave: string; titulo: string; tipo: string };
 
@@ -23,6 +27,8 @@ export default function FichaLocalAdm() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const [c, setC] = useState<Casa | null>(null);
+  const [falar, setFalar] = useState(false); // dez/2026: WhatsApp da casa com mensagem pronta
+  const [modeloMsg, setModeloMsg] = useState<string | undefined>(undefined);
   const [onde, setOnde] = useState<Onde | null>(null);
   const [caixas, setCaixas] = useState<Caixa[]>([]);
   const [erroOnde, setErroOnde] = useState('');
@@ -39,7 +45,7 @@ export default function FichaLocalAdm() {
 
   const carregar = useCallback(async () => {
     const [l, o, cx] = await Promise.all([
-      supabase.from('locais').select('id, nome, categoria, subcategoria, bairro, cidade, status, plano_comercial, plano_comercial_status, destaque_secoes, foto_capa_url, instagram, experiencias').eq('id', id).maybeSingle(),
+      supabase.from('locais').select('id, nome, categoria, subcategoria, bairro, cidade, status, plano_comercial, plano_comercial_status, destaque_secoes, foto_capa_url, instagram, experiencias, galeria_fotos, lat, lng, contato_telefone, contato_nome, plano_vence_em').eq('id', id).maybeSingle(),
       supabase.rpc('admin_onde_aparece', { p_local: id }),
       supabase.from('home_caixas').select('chave, titulo, tipo').eq('tipo', 'curadoria').order('ordem'),
     ]);
@@ -77,9 +83,10 @@ export default function FichaLocalAdm() {
 
   async function mudar(campos: Partial<Casa>, aviso?: string) {
     if (!c) return;
-    const { error } = await supabase.from('locais').update(campos).eq('id', c.id);
+    // .select: o banco pode ajustar o vencimento do plano sozinho (migração 180), então lemos de volta.
+    const { data: volta, error } = await supabase.from('locais').update(campos).eq('id', c.id).select('plano_vence_em').maybeSingle();
     if (error) return Alert.alert('Casa', error.message);
-    setC({ ...c, ...campos });
+    setC({ ...c, ...campos, ...(volta ? { plano_vence_em: (volta as any).plano_vence_em } : {}) });
     void supabase.rpc('admin_onde_aparece', { p_local: c.id }).then(({ data }) => data && setOnde(data as Onde));
     if (aviso) Alert.alert('Pronto', aviso);
   }
@@ -101,6 +108,9 @@ export default function FichaLocalAdm() {
     <TelaAdm titulo={c.nome} subtitulo={`${CATEGORIA_REAL_LABEL[c.categoria] || c.categoria} · ${[c.bairro, c.cidade].filter(Boolean).join(', ')}`} voltar>
       {!!c.foto_capa_url && <Image source={{ uri: c.foto_capa_url }} style={e.capa} />}
       <View style={e.atalhos}>
+        <TouchableOpacity style={[sa.botaoSec, { backgroundColor: '#25D366', borderColor: '#25D366' }]} onPress={() => { setModeloMsg(undefined); setFalar(true); }} accessibilityRole="button">
+          <Feather name="message-circle" size={14} color="#FFF" /><Text style={[sa.botaoSecTxt, { color: '#FFF' }]}>WhatsApp</Text>
+        </TouchableOpacity>
         <TouchableOpacity style={sa.botaoSec} onPress={() => router.push(`/business/${c.id}` as any)} accessibilityRole="button">
           <Feather name="eye" size={14} color={CA.texto} /><Text style={sa.botaoSecTxt}>Ver no app</Text>
         </TouchableOpacity>
@@ -108,6 +118,20 @@ export default function FichaLocalAdm() {
           <Feather name="image" size={14} color={CA.texto} /><Text style={sa.botaoSecTxt}>Banner para esta casa</Text>
         </TouchableOpacity>
       </View>
+
+      {/* Dez/2026: o que falta para a casa aparecer bem. Cada item abre o campo certo. */}
+      {c.status === 'aprovado' && faltasDaCasa(c).length > 0 && (
+        <View style={[sa.card, { borderColor: '#F2C94C55', marginTop: 12 }]}>
+          <Text style={[sa.tit, { fontSize: 13.5, color: CA.amarelo }]}>Falta para aparecer bem</Text>
+          {faltasDaCasa(c).map((f) => (
+            <TouchableOpacity key={f} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8 }} onPress={() => router.push(`/adm/local-editar?id=${c.id}&secao=${SECAO_DA_FALTA[f]}` as any)} accessibilityRole="button">
+              <Feather name="circle" size={14} color={CA.amarelo} /><Text style={[sa.tit, { flex: 1, fontSize: 13.5 }]}>{ROTULO_FALTA[f].charAt(0).toUpperCase() + ROTULO_FALTA[f].slice(1)}</Text>
+              <Text style={[sa.sub, { color: CA.rosa, fontSize: 12 }]}>Completar</Text>
+            </TouchableOpacity>
+          ))}
+          <Text style={sa.sub}>Ou toque em WhatsApp e mande "Completar cadastro" para a casa.</Text>
+        </View>
+      )}
 
       <Text style={sa.secao}>INFORMAÇÕES DA CASA</Text>
       <View style={sa.lista}>
@@ -230,6 +254,29 @@ export default function FichaLocalAdm() {
       <View style={[sa.card, { gap: 12 }]}>
         <Chips rotulo="Plano" opcoes={PLANOS as any} valor={c.plano_comercial || 'freemium'} aoMudar={(v) => trocarPlano(String(v))} />
         <Chips rotulo="Situação do pagamento" opcoes={STATUS_PLANO as any} valor={c.plano_comercial_status || 'ativo'} aoMudar={(v) => void mudar({ plano_comercial_status: String(v) })} />
+        {/* Dez/2026: vencimento do plano pago. Ao ativar, o banco põe 30 dias; aqui a equipe renova. */}
+        {situacaoVencimento(c) && (
+          <View style={{ gap: 8 }}>
+            <Text style={[sa.tit, { fontSize: 13.5, color: situacaoVencimento(c) === 'vencido' ? '#FF6B6B' : situacaoVencimento(c) === 'vencendo' ? CA.amarelo : CA.texto }]}>{textoVencimento(c)}</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+              {([['+1 mês', 1], ['+3 meses', 3], ['+6 meses', 6], ['+1 ano', 12]] as const).map(([rot, meses]) => (
+                <TouchableOpacity key={rot} style={sa.botaoSec} onPress={() => {
+                  const base = c.plano_vence_em && new Date(c.plano_vence_em).getTime() > Date.now() ? new Date(c.plano_vence_em) : new Date();
+                  base.setMonth(base.getMonth() + meses);
+                  void mudar({ plano_vence_em: base.toISOString() }, `Plano pago até ${base.toLocaleDateString('pt-BR')}.`);
+                }} accessibilityRole="button" accessibilityLabel={`Renovar ${rot}`}>
+                  <Text style={sa.botaoSecTxt}>{rot}</Text>
+                </TouchableOpacity>
+              ))}
+              {(situacaoVencimento(c) === 'vencido' || situacaoVencimento(c) === 'vencendo') && (
+                <TouchableOpacity style={[sa.botaoSec, { backgroundColor: '#25D366', borderColor: '#25D366' }]} onPress={() => { setModeloMsg('renovar'); setFalar(true); }} accessibilityRole="button">
+                  <Feather name="message-circle" size={14} color="#FFF" /><Text style={[sa.botaoSecTxt, { color: '#FFF' }]}>Cobrar renovação</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+            <Text style={sa.sub}>Os botões somam a partir do vencimento atual (ou de hoje, se já venceu). O plano não cai sozinho: o Resumo avisa.</Text>
+          </View>
+        )}
       </View>
 
       <Text style={sa.secao}>CAIXAS DA HOME (ESCOLHA DA EQUIPE)</Text>
@@ -270,6 +317,7 @@ export default function FichaLocalAdm() {
           <Text style={sa.sub}>Esta casa está "{c.status}". Aprove na aba Aprovar.</Text>
         </>
       )}
+    <MensagemCasa casa={{ nome: c.nome, contato_telefone: c.contato_telefone ?? null, contato_nome: c.contato_nome ?? null, venceTxt: situacaoVencimento(c) ? textoVencimento(c) : null }} faltas={faltasDaCasa(c)} visivel={falar} aoFechar={() => setFalar(false)} inicial={modeloMsg} key={falar ? `aberta-${modeloMsg || ''}` : 'fechada'} />
     </TelaAdm>
   );
 }

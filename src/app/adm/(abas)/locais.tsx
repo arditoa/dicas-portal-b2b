@@ -5,11 +5,19 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Image, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import TelaAdm, { CA, sa } from '../../../components/adm/TelaAdm';
 import { PLANOS } from '../../../lib/admin';
+import { CAMPOS_FALTAS, faltasDaCasa } from '../../../lib/adm/faltas';
+import { PLANOS_PAGOS, situacaoVencimento, textoVencimento } from '../../../lib/adm/vencimento';
+import { ROTULO_FALTA } from '../../../components/adm/MensagemCasa';
 import { CATEGORIA_REAL_LABEL } from '../../../lib/categorias';
 import { supabase } from '../../../lib/supabase';
 
-type Casa = { id: string; nome: string; categoria: string; bairro: string | null; cidade: string | null; status: string; plano_comercial: string | null; plano_comercial_status: string | null; foto_capa_url: string | null; logo_url?: string | null };
-const FILTROS = [{ valor: '', rotulo: 'Todas' }, { valor: 'pagos', rotulo: 'Plano pago' }, ...PLANOS, { valor: 'interesse', rotulo: 'Querem plano pago' }, { valor: 'pendente', rotulo: 'Em análise' }];
+type Casa = { id: string; nome: string; categoria: string; bairro: string | null; cidade: string | null; status: string; plano_comercial: string | null; plano_comercial_status: string | null; foto_capa_url: string | null; logo_url?: string | null;
+  updated_at?: string | null; galeria_fotos?: string[] | null; instagram?: string | null; lat?: number | null; lng?: number | null; contato_telefone?: string | null; plano_vence_em?: string | null };
+const FILTROS = [{ valor: '', rotulo: 'Todas' }, { valor: 'pagos', rotulo: 'Plano pago' }, ...PLANOS, { valor: 'interesse', rotulo: 'Querem plano pago' }, { valor: 'aguardando', rotulo: 'Esperando pagamento' }, { valor: 'pendente', rotulo: 'Em análise' },
+  // Dez/2026 — filtros de decisão que o Resumo abre ("Precisa de você").
+  { valor: 'vencendo', rotulo: 'Vencem em 7 dias' }, { valor: 'vencidos', rotulo: 'Plano vencido' }, { valor: 'semdata', rotulo: 'Pago sem vencimento' },
+  { valor: 'falta', rotulo: 'Falta algo' }, { valor: 'semagenda', rotulo: 'Bares sem agenda' }, { valor: 'parada', rotulo: 'Paradas há 60 dias' }];
+const FILTROS_AMPLOS = ['falta', 'semagenda', 'vencendo', 'vencidos', 'semdata'];
 const NOME_PLANO: Record<string, string> = Object.fromEntries(PLANOS.map((p) => [p.valor, p.rotulo]));
 
 export default function LocaisAdm() {
@@ -26,23 +34,38 @@ export default function LocaisAdm() {
 
   useEffect(() => {
     const t = setTimeout(async () => {
-      let q = supabase.from('locais').select('id, nome, categoria, bairro, cidade, status, plano_comercial, plano_comercial_status, foto_capa_url, logo_url').order('nome').limit(80);
+      let q = supabase.from('locais').select(`id, nome, categoria, bairro, cidade, status, plano_comercial, plano_comercial_status, logo_url, updated_at, plano_vence_em, ${CAMPOS_FALTAS}`).order('nome').limit(FILTROS_AMPLOS.includes(filtro) ? 1000 : 80);
       if (busca.trim().length >= 2) q = q.ilike('nome', `%${busca.trim()}%`);
       if (cid) q = q.ilike('cidade', cid);
       if (cat === '__vazia') q = q.is('categoria', null);
       else if (cat) q = q.eq('categoria', cat);
-      if (filtro === 'interesse') q = q.in('plano_comercial_status', ['interesse', 'aguardando_pagamento']);
+      if (filtro === 'interesse') q = q.eq('plano_comercial_status', 'interesse');
+      else if (filtro === 'aguardando') q = q.eq('plano_comercial_status', 'aguardando_pagamento');
+      else if (filtro === 'falta') q = q.eq('status', 'aprovado');
+      else if (['vencendo', 'vencidos', 'semdata'].includes(filtro)) q = q.in('plano_comercial', PLANOS_PAGOS).eq('plano_comercial_status', 'ativo');
+      else if (filtro === 'semagenda') q = q.eq('status', 'aprovado').eq('categoria', 'lugares');
+      else if (filtro === 'parada') q = q.eq('status', 'aprovado').lt('updated_at', new Date(Date.now() - 60 * 864e5).toISOString());
       else if (filtro === 'pendente') q = q.eq('status', 'pendente');
       else if (filtro === 'pagos') q = q.in('plano_comercial', ['fundador', 'premium', 'intermediario']).eq('status', 'aprovado');
       else if (filtro) q = q.eq('plano_comercial', filtro).eq('status', 'aprovado');
       const { data } = await q;
-      setLista((data as Casa[]) || []);
+      let res = (data as Casa[]) || [];
+      if (filtro === 'falta') res = res.filter((c) => faltasDaCasa(c).length > 0);
+      if (filtro === 'vencendo') res = res.filter((c) => situacaoVencimento(c) === 'vencendo');
+      if (filtro === 'vencidos') res = res.filter((c) => situacaoVencimento(c) === 'vencido');
+      if (filtro === 'semdata') res = res.filter((c) => situacaoVencimento(c) === 'semdata');
+      if (filtro === 'semagenda') {
+        const ag = await supabase.from('agenda_semanal').select('local_id').eq('ativo', true).in('local_id', res.map((c) => c.id));
+        const com = new Set(((ag.data as { local_id: string }[]) || []).map((x) => x.local_id));
+        res = res.filter((c) => !com.has(c.id));
+      }
+      setLista(res);
     }, 250);
     return () => clearTimeout(t);
   }, [busca, filtro, cid, cat]);
 
   return (
-    <TelaAdm titulo="Casas" subtitulo="Busque uma casa para ver onde ela aparece e mudar plano e caixas.">
+    <TelaAdm titulo="Casas" subtitulo="Busque uma casa ou use os filtros de decisão (Falta algo, Esperando pagamento…).">
       {(!!cid || !!cat) && (
         <TouchableOpacity style={[sa.card, { flexDirection: 'row', alignItems: 'center', gap: 8 }]} onPress={() => { setCid(''); setCat(''); }} accessibilityRole="button" accessibilityLabel="Tirar filtro de cidade e categoria">
           <Feather name="filter" size={14} color={CA.rosa} />
@@ -66,6 +89,12 @@ export default function LocaisAdm() {
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={sa.tit} numberOfLines={1}>{c.nome}</Text>
                 <Text style={sa.sub} numberOfLines={1}>{CATEGORIA_REAL_LABEL[c.categoria] || c.categoria} · {c.bairro || c.cidade || ''}</Text>
+                {(situacaoVencimento(c) === 'vencido' || situacaoVencimento(c) === 'vencendo') && (
+                  <Text style={[sa.sub, { color: situacaoVencimento(c) === 'vencido' ? '#FF6B6B' : CA.amarelo }]} numberOfLines={1}>{textoVencimento(c)}</Text>
+                )}
+                {c.status === 'aprovado' && faltasDaCasa(c).length > 0 && (
+                  <Text style={[sa.sub, { color: CA.amarelo }]} numberOfLines={1}>Falta: {faltasDaCasa(c).map((f) => ROTULO_FALTA[f]).join(', ')}</Text>
+                )}
               </View>
               <View style={[sa.selo, { backgroundColor: c.status !== 'aprovado' ? '#F2C94C22' : '#9B3CFF22' }]}>
                 <Text style={[sa.seloTxt, { color: c.status !== 'aprovado' ? CA.amarelo : '#C9A7FF' }]}>{c.status !== 'aprovado' ? c.status : NOME_PLANO[c.plano_comercial || 'freemium'] || c.plano_comercial}</Text>
