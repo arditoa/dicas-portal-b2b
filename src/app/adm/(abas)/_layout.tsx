@@ -1,4 +1,4 @@
-// Rodapé do Modo equipe: Início (caixa de entrada do dia) · Aprovar · Vitrine (tudo por lugar: Home, Trip, categorias) · Locais.
+// Rodapé do Modo equipe (dez/2026): Hoje · Aprovar · Números (painel por cidade) · Casas · Vitrine.
 import { Feather } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
 import { useCallback, useState } from 'react';
@@ -21,14 +21,15 @@ export default function AbasAdm() {
       tabBarStyle: { backgroundColor: '#0B0B0E', borderTopColor: '#232230', height: 60 + insets.bottom, paddingTop: 6, paddingBottom: Math.max(insets.bottom, 8) },
       tabBarLabelStyle: { fontSize: 11, fontWeight: '700', marginTop: 2 }, sceneStyle: { backgroundColor: '#0B0B0E' },
     }}>
-      <Tabs.Screen name="index" options={{ title: 'Início', tabBarIcon: ({ color }) => <Feather name="home" size={21} color={color as string} /> }} />
+      <Tabs.Screen name="index" options={{ title: 'Hoje', tabBarIcon: ({ color }) => <Feather name="sun" size={21} color={color as string} /> }} />
       <Tabs.Screen name="aprovar" options={{
         title: 'Aprovar', tabBarBadge: pend > 0 ? (pend > 99 ? '99+' : pend) : undefined,
         tabBarBadgeStyle: { backgroundColor: '#E1306C', color: '#FFF', fontSize: 10, fontWeight: '800' },
         tabBarIcon: ({ color }) => <Feather name="check-square" size={21} color={color as string} />,
       }} />
       <Tabs.Screen name="banners" options={{ href: null }} />
-      <Tabs.Screen name="locais" options={{ title: 'Locais', tabBarIcon: ({ color }) => <Feather name="map-pin" size={21} color={color as string} /> }} />
+      <Tabs.Screen name="numeros" options={{ title: 'Números', tabBarIcon: ({ color }) => <Feather name="bar-chart-2" size={21} color={color as string} /> }} />
+      <Tabs.Screen name="locais" options={{ title: 'Casas', tabBarIcon: ({ color }) => <Feather name="map-pin" size={21} color={color as string} /> }} />
       <Tabs.Screen name="vitrine" options={{ title: 'Vitrine', tabBarIcon: ({ color }) => <Feather name="layout" size={21} color={color as string} /> }} />
     </Tabs>
   );

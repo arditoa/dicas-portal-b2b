@@ -9,12 +9,16 @@ import { CATEGORIA_REAL_LABEL } from '../../../lib/categorias';
 import { supabase } from '../../../lib/supabase';
 
 type Casa = { id: string; nome: string; categoria: string; bairro: string | null; cidade: string | null; status: string; plano_comercial: string | null; plano_comercial_status: string | null; foto_capa_url: string | null; logo_url?: string | null };
-const FILTROS = [{ valor: '', rotulo: 'Todas' }, ...PLANOS, { valor: 'interesse', rotulo: 'Querem plano pago' }, { valor: 'pendente', rotulo: 'Em análise' }];
+const FILTROS = [{ valor: '', rotulo: 'Todas' }, { valor: 'pagos', rotulo: 'Plano pago' }, ...PLANOS, { valor: 'interesse', rotulo: 'Querem plano pago' }, { valor: 'pendente', rotulo: 'Em análise' }];
 const NOME_PLANO: Record<string, string> = Object.fromEntries(PLANOS.map((p) => [p.valor, p.rotulo]));
 
 export default function LocaisAdm() {
   const router = useRouter();
-  const { plano } = useLocalSearchParams<{ plano?: string }>();
+  // Dez/2026 — o painel Números abre esta aba já filtrada por cidade e/ou categoria.
+  const { plano, cidade, categoria } = useLocalSearchParams<{ plano?: string; cidade?: string; categoria?: string }>();
+  const [cid, setCid] = useState(cidade || '');
+  const [cat, setCat] = useState(categoria ?? '');
+  useEffect(() => { setCid(cidade || ''); setCat(categoria ?? ''); }, [cidade, categoria]);
   const [busca, setBusca] = useState('');
   const [filtro, setFiltro] = useState(plano || '');
   const [lista, setLista] = useState<Casa[] | null>(null);
@@ -24,17 +28,28 @@ export default function LocaisAdm() {
     const t = setTimeout(async () => {
       let q = supabase.from('locais').select('id, nome, categoria, bairro, cidade, status, plano_comercial, plano_comercial_status, foto_capa_url, logo_url').order('nome').limit(80);
       if (busca.trim().length >= 2) q = q.ilike('nome', `%${busca.trim()}%`);
+      if (cid) q = q.ilike('cidade', cid);
+      if (cat === '__vazia') q = q.is('categoria', null);
+      else if (cat) q = q.eq('categoria', cat);
       if (filtro === 'interesse') q = q.in('plano_comercial_status', ['interesse', 'aguardando_pagamento']);
       else if (filtro === 'pendente') q = q.eq('status', 'pendente');
+      else if (filtro === 'pagos') q = q.in('plano_comercial', ['fundador', 'premium', 'intermediario']).eq('status', 'aprovado');
       else if (filtro) q = q.eq('plano_comercial', filtro).eq('status', 'aprovado');
       const { data } = await q;
       setLista((data as Casa[]) || []);
     }, 250);
     return () => clearTimeout(t);
-  }, [busca, filtro]);
+  }, [busca, filtro, cid, cat]);
 
   return (
-    <TelaAdm titulo="Locais" subtitulo="Busque uma casa para ver onde ela aparece e mudar plano e caixas.">
+    <TelaAdm titulo="Casas" subtitulo="Busque uma casa para ver onde ela aparece e mudar plano e caixas.">
+      {(!!cid || !!cat) && (
+        <TouchableOpacity style={[sa.card, { flexDirection: 'row', alignItems: 'center', gap: 8 }]} onPress={() => { setCid(''); setCat(''); }} accessibilityRole="button" accessibilityLabel="Tirar filtro de cidade e categoria">
+          <Feather name="filter" size={14} color={CA.rosa} />
+          <Text style={[sa.tit, { flex: 1, fontSize: 13 }]}>{[cid, cat ? (cat === 'lugares' ? 'Bares & Vida Noturna' : CATEGORIA_REAL_LABEL[cat] || cat) : ''].filter(Boolean).join(' · ')}</Text>
+          <Feather name="x" size={16} color={CA.dim} />
+        </TouchableOpacity>
+      )}
       <TextInput style={sa.campoBusca} value={busca} onChangeText={setBusca} placeholder="Nome da casa" placeholderTextColor={CA.fraco} />
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingVertical: 10 }}>
         {FILTROS.map((f) => (

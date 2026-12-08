@@ -81,8 +81,13 @@ export function emailSinteticoParceiro(telefoneNormalizado: string): string {
 // é provisória por natureza — serve pra dar acesso rápido na aprovação/
 // venda, não pra ser a senha definitiva. Por isso continua valendo a
 // pena reforçar pro parceiro trocar em "Minha Página" no primeiro login.
-export function gerarSenhaInicial(telefoneOuWhatsapp: string): string {
-  const digitos = telefoneOuWhatsapp.replace(/\D/g, '');
-  const ultimosQuatro = digitos.slice(-4).padStart(4, '0');
-  return `dica${ultimosQuatro}`;
+// 08/12/2026 — SEGURANÇA: a senha provisória deixou de ser "dica" + 4 últimos números do WhatsApp
+// (quem soubesse o WhatsApp da casa, que muitas vezes é público, entrava antes do dono).
+// Agora é "dica" + 6 caracteres sorteados, sem letras/números que se confundem (0/o, 1/l/i).
+// O parâmetro fica só para não mudar quem chama.
+const ALFABETO_SENHA = 'abcdefghjkmnpqrstuvwxyz23456789';
+export function gerarSenhaInicial(_telefoneOuWhatsapp?: string): string {
+  const bytes = new Uint8Array(6);
+  globalThis.crypto.getRandomValues(bytes);
+  return `dica${Array.from(bytes, (b) => ALFABETO_SENHA[b % ALFABETO_SENHA.length]).join('')}`;
 }

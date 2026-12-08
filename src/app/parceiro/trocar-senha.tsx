@@ -25,13 +25,11 @@ export default function TrocarSenha() {
   const [repetir, setRepetir] = useState('');
   const [salvando, setSalvando] = useState(false);
 
-  const digitosEmail = (user?.email || '').replace(/\D/g, '');
-  const senhaAntiga = `dica${digitosEmail.slice(-4)}`;
 
   const salvar = async () => {
     if (nova.length < 6) return Alert.alert('Senha curta', 'Use pelo menos 6 caracteres.');
     if (nova !== repetir) return Alert.alert('As senhas não batem', 'Digite a mesma senha nos dois campos.');
-    if (nova.toLowerCase() === senhaAntiga) return Alert.alert('Escolha outra', 'A nova senha precisa ser diferente da provisória.');
+    // 08/12/2026: a senha provisória agora é sorteada; o Supabase recusa senhas vazadas ou fáceis.
     setSalvando(true);
     try {
       const { error } = await supabase.auth.updateUser({ password: nova, data: { senha_trocada: true } });

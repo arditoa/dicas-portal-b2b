@@ -1,4 +1,4 @@
-// Modo equipe · Início: a caixa de entrada do dia (o que espera a equipe) e os números do app.
+// Modo equipe · Hoje: a caixa de entrada do dia. Os números por cidade e categoria ficam na aba Números (dez/2026).
 import { Feather } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
@@ -89,7 +89,7 @@ export default function InicioAdm() {
   ].filter((x) => x.n > 0) : [];
 
   return (
-    <TelaAdm titulo="Bom dia, equipe" subtitulo="O que espera vocês hoje e como o app está indo." atualizando={atualizando}
+    <TelaAdm titulo="Hoje" subtitulo="O que espera a equipe, do mais urgente para o resto." atualizando={atualizando}
       aoAtualizar={async () => { setAtualizando(true); await carregar(); setAtualizando(false); }}>
       {!!erro && <Text style={[sa.sub, { color: CA.amarelo }]}>{erro}</Text>}
       {!r && !erro && <ActivityIndicator color={CA.rosa} />}
@@ -136,23 +136,14 @@ export default function InicioAdm() {
             ))}
           </View>
 
-          <Text style={sa.secao}>CRESCIMENTO</Text>
-          <View style={e.grade}>
-            <View style={e.caixa}><Text style={e.valor}>{r.numeros.usuarios}</Text><Text style={e.rot}>pessoas com conta</Text></View>
-            <View style={e.caixa}><Text style={[e.valor, { color: CA.verde }]}>+{r.numeros.usuarios_7d}</Text><Text style={e.rot}>nos últimos 7 dias</Text></View>
-            <View style={e.caixa}><Text style={e.valor}>{r.numeros.casas_no_ar}</Text><Text style={e.rot}>casas no ar</Text></View>
-          </View>
-
-          <Text style={sa.secao}>CASAS POR PLANO</Text>
-          <View style={sa.lista}>
-            {Object.entries(r.planos).sort((a, b) => b[1] - a[1]).map(([pl, n], i, arr) => (
-              <TouchableOpacity key={pl} style={[sa.linha, i < arr.length - 1 && sa.borda]} onPress={() => router.push(`/adm/locais?plano=${pl}` as any)} accessibilityRole="button">
-                <Text style={[sa.tit, { flex: 1 }]}>{NOME_PLANO[pl] || pl}</Text>
-                <Text style={sa.tit}>{n}</Text>
-                <Feather name="chevron-right" size={16} color={CA.fraco} />
-              </TouchableOpacity>
-            ))}
-          </View>
+          <TouchableOpacity style={[sa.card, { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 10 }]} onPress={() => router.push('/adm/numeros' as any)} accessibilityRole="button">
+            <Feather name="bar-chart-2" size={16} color={CA.rosa} />
+            <View style={{ flex: 1 }}>
+              <Text style={sa.tit}>{r.numeros.casas_no_ar} casas no ar · {r.numeros.usuarios} pessoas com conta (+{r.numeros.usuarios_7d} em 7 dias)</Text>
+              <Text style={sa.sub}>Ver por cidade, categoria e plano</Text>
+            </View>
+            <Feather name="chevron-right" size={16} color={CA.fraco} />
+          </TouchableOpacity>
 
           <Text style={sa.secao}>ATALHOS</Text>
           <View style={e.atalhos}>

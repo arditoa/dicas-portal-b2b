@@ -14,7 +14,10 @@ export function traduzErroAuth(err: any): string {
     return 'Já existe uma conta com esse e-mail. Toque em "Já tem uma conta? Entrar".';
   }
   if (code === 'weak_password' || msg.includes('password should be at least') || msg.includes('weak password')) {
-    return 'A senha precisa ter pelo menos 6 caracteres.';
+    // 08/12/2026: o Supabase também recusa senha que já apareceu em vazamentos (HaveIBeenPwned).
+    return msg.includes('pwned') || msg.includes('leaked') || msg.includes('known') || msg.includes('guess')
+      ? 'Essa senha é muito comum ou já apareceu em vazamentos na internet. Escolha outra.'
+      : 'A senha precisa ter pelo menos 6 caracteres e não pode ser muito comum.';
   }
   if (code === 'validation_failed' || msg.includes('invalid format') || msg.includes('unable to validate email') || msg.includes('invalid email')) {
     return 'E-mail inválido. Confira se digitou certo.';

@@ -10,6 +10,8 @@ import { CATEGORIA_ORDER, CATEGORIA_REAL_LABEL, CATEGORIAS } from '../../../lib/
 import { carregarSubcategorias, SubDef } from '../../../lib/subcategorias';
 import { Modal, ScrollView } from 'react-native';
 import { supabase } from '../../../lib/supabase';
+import { chamarPortalAdmin } from '../../../lib/admin';
+import { mandarLogin } from '../../../lib/adm/login';
 import { carregarConfigExperiencias, ConfigExperiencias, limiteDoPlano } from '../../../lib/experiencias';
 
 type Casa = { id: string; nome: string; categoria: string; subcategoria: string | null; bairro: string | null; cidade: string | null; status: string; plano_comercial: string | null;
@@ -239,6 +241,28 @@ export default function FichaLocalAdm() {
           </View>
         ))}
       </View>
+
+      {/* Dez/2026 — login da casa: gera senha provisória nova e manda no WhatsApp do responsável. */}
+      {c.status === 'aprovado' && (
+        <>
+          <Text style={sa.secao}>LOGIN DA CASA</Text>
+          <View style={sa.card}>
+            <Text style={sa.sub}>A casa entra em Conta › Entrar com o WhatsApp do responsável e a senha. Esqueceu a senha? Gere uma nova e mande no WhatsApp dela.</Text>
+            <TouchableOpacity style={[sa.botaoSec, { marginTop: 10 }]} accessibilityRole="button" onPress={() => Alert.alert('Gerar login novo?', `A senha atual de ${c.nome} para de funcionar e a casa recebe uma senha provisória nova.`, [
+              { text: 'Voltar', style: 'cancel' },
+              { text: 'Gerar e mandar', onPress: async () => {
+                try {
+                  const r = await chamarPortalAdmin('/api/aprovar-local', { local_id: c.id });
+                  if (r?.senha && r?.telefone) await mandarLogin({ nome: r.nomeLocal || c.nome, telefone: String(r.telefone), senha: String(r.senha), tipo: 'casa' });
+                  else Alert.alert('Login', 'A casa já usa a senha dela; nada mudou.');
+                } catch (err: any) { Alert.alert('Login', err?.message || 'Não deu agora.'); }
+              } },
+            ])}>
+              <Feather name="key" size={14} color={CA.texto} /><Text style={sa.botaoSecTxt}>Gerar login novo e mandar no WhatsApp</Text>
+            </TouchableOpacity>
+          </View>
+        </>
+      )}
 
       {c.status !== 'aprovado' && (
         <>
