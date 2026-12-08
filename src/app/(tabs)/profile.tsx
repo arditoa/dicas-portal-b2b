@@ -457,6 +457,20 @@ export default function ProfileScreen() {
             </View>
           ) : !isLogado ? (
             <View style={styles.authBox}>
+              {/* 08/12/2026: Entrar | Criar conta no topo (antes "Já tem uma conta?" ficava escondido no fim) */}
+              {(!isModoCadastro || passo === 1) && (
+                <View style={styles.segAuth} accessibilityRole="tablist">
+                  {([['entrar', 'Entrar'], ['criar', 'Criar conta']] as const).map(([k, rot]) => {
+                    const ativo = (k === 'criar') === isModoCadastro;
+                    return (
+                      <TouchableOpacity key={k} style={[styles.segAuthBtn, ativo && styles.segAuthAtivo]} disabled={submitting}
+                        onPress={() => { setIsModoCadastro(k === 'criar'); setPasso(1); }} accessibilityRole="tab" accessibilityState={{ selected: ativo }}>
+                        <Text style={[styles.segAuthTxt, ativo && styles.segAuthTxtAtivo]}>{rot}</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              )}
               <Text style={styles.authTitle}>
                 {isModoCadastro ? 'Criar sua conta' : 'Entrar na sua conta'}
               </Text>
@@ -515,7 +529,7 @@ export default function ProfileScreen() {
               {isModoCadastro && (
                 <>
                   <View style={styles.inputGroup}>
-                    <Text style={styles.label}>Telefone (WhatsApp) <Text style={{ fontWeight: '400' }}>(opcional)</Text></Text>
+                    <Text style={styles.label}>WhatsApp <Text style={{ fontWeight: '400' }}>(opcional)</Text></Text>
                     <View style={styles.inputContainer}>
                       <Feather name="phone" size={16} color={COLORS.textMuted} />
                       <TextInput
@@ -648,17 +662,6 @@ export default function ProfileScreen() {
                 </TouchableOpacity>
               )}
 
-              <TouchableOpacity
-                style={styles.switchAuthBtn}
-                onPress={() => { setIsModoCadastro(!isModoCadastro); setPasso(1); }}
-                disabled={submitting}
-              >
-                <Text style={styles.switchAuthText}>
-                  {isModoCadastro
-                    ? 'Já tem uma conta? Entrar'
-                    : 'Novo por aqui? Criar uma conta'}
-                </Text>
-              </TouchableOpacity>
             </View>
           ) : (
             <>
@@ -911,6 +914,11 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   checkboxActive: { backgroundColor: COLORS.purple },
+  segAuth: { flexDirection: 'row', backgroundColor: COLORS.background, borderRadius: 12, padding: 3, marginBottom: 16, borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
+  segAuthBtn: { flex: 1, minHeight: 38, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  segAuthAtivo: { backgroundColor: '#2A2142' },
+  segAuthTxt: { color: COLORS.textMuted, fontSize: 14, fontWeight: '600' },
+  segAuthTxtAtivo: { color: '#FFFFFF', fontWeight: '800' },
   lgpdNota: { flexDirection: 'row', gap: 8, paddingHorizontal: 6, marginTop: 10 },
   lgpdNotaTxt: { flex: 1, color: COLORS.textMuted, fontSize: 12, lineHeight: 17 },
   lgpdText: { flex: 1, fontSize: 14, color: COLORS.textSecondary, lineHeight: 20 },
