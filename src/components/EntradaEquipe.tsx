@@ -15,24 +15,70 @@ import { CampoSenha } from './CampoSenha';
 import { useAuth } from '../lib/authContext';
 import { useModoParceiro } from '../lib/modoParceiro';
 import { aceitarConvite, entrarNaPorta, hora } from '../lib/parceiro/equipe';
+import { supabase } from '../lib/supabase';
+import { traduzErroAuth } from '../lib/erroAuth';
+import { emailDeLogin } from '../lib/parceiroAuth';
+import { abrirNoApp } from '../lib/abrirNoApp';
+import { URL_PORTAL } from '../lib/parceiroMenu';
+import { useContaAdmin } from '../lib/admin';
+import CartaoEquipeDicas from './CartaoEquipeDicas';
 
 const C = { card: '#161520', borda: '#232230', texto: '#FFFFFF', dim: '#A0A0B2', fraco: '#626274', rosa: '#E1306C', campo: '#0F0E15', erro: '#FF7A7A' };
 
 export default function EntradaEquipe() {
   const router = useRouter();
   const { session, user, signOut } = useAuth();
-  const { recarregar, escolherLocal, definirModo, locais } = useModoParceiro();
+  const { recarregar, escolherLocal, definirModo, locais, localAtivo, ehParceiro } = useModoParceiro();
   const anonimo = !!user?.is_anonymous;
   const logado = !!session && !anonimo;
+  const ehEquipeDicas = useContaAdmin(logado ? user?.id : null);
 
-  const [aberto, setAberto] = useState<'convite' | 'porta' | null>(null);
+  const [aberto, setAberto] = useState<'convite' | 'porta' | 'portal' | null>(null);
+  const [loginPortal, setLoginPortal] = useState('');
+  const [senhaPortal, setSenhaPortal] = useState('');
   const [codigo, setCodigo] = useState('');
   const [pin, setPin] = useState('');
   const [apelido, setApelido] = useState('');
   const [erro, setErro] = useState('');
   const [enviando, setEnviando] = useState(false);
 
-  const fechar = () => { setAberto(null); setCodigo(''); setPin(''); setErro(''); };
+  const fechar = () => { setAberto(null); setCodigo(''); setPin(''); setErro(''); setSenhaPortal(''); };
+
+  // 04/12/2026 — dono/gestor que já usa o Portal do Parceiro entra no app com o MESMO login (e-mail ou WhatsApp + senha).
+  const abrirPortal = () => {
+    if (logado && ehParceiro) { definirModo('parceiro'); router.push('/parceiro'); return; }
+    if (logado) {
+      // 08/12/2026: texto mais claro (antes parecia erro).
+      return Alert.alert(
+        'Entrar como casa?',
+        `Este celular está na conta ${user?.email || 'pessoal'}, que não tem casa ligada. Para entrar com o login da casa (WhatsApp ou e-mail do portal), saímos desta conta. Depois é só entrar nela de novo.`,
+        [{ text: 'Cancelar', style: 'cancel' }, { text: 'Entrar como casa', onPress: () => { void signOut().then(() => setAberto('portal')); } }],
+      );
+    }
+    setAberto('portal');
+  };
+
+  const enviarPortal = async () => {
+    setErro('');
+    if (!loginPortal.trim() || !senhaPortal) return setErro('Digite o e-mail (ou WhatsApp) e a senha do portal.');
+    setEnviando(true);
+    try {
+      const { error } = await supabase.auth.signInWithPassword({ email: emailDeLogin(loginPortal.trim()), password: senhaPortal });
+      if (error) throw error;
+      const { data } = await supabase.rpc('meus_locais_parceiro');
+      if (!Array.isArray(data) || data.length === 0) {
+        fechar();
+        return Alert.alert('Conta sem casa ligada', 'Você entrou, mas este login ainda não tem nenhuma casa no Dicas LGBT+. Cadastre a sua no portal ou fale com a equipe Dicas.');
+      }
+      definirModo('parceiro');
+      fechar();
+      router.push('/parceiro');
+    } catch (e: any) {
+      setErro(traduzErroAuth(e));
+    } finally {
+      setEnviando(false);
+    }
+  };
 
   const abrirConvite = () => {
     if (!logado) {
@@ -109,6 +155,37 @@ export default function EntradaEquipe() {
 
   return (
     <View>
+      {/* 08/12/2026: quem é da equipe Dicas vê o atalho certo aqui (antes caía em "Sou dono" e travava). */}
+      {ehEquipeDicas && (
+        <>
+          <Text style={s.grupo}>EQUIPE DICAS</Text>
+          <View style={[s.cartao, { paddingVertical: 2 }]}><CartaoEquipeDicas naLista /></View>
+        </>
+      )}
+
+      {!(logado && ehParceiro) && (
+        <>
+          <Text style={s.grupo}>AINDA NÃO TEM CASA NO APP</Text>
+          <TouchableOpacity style={[s.cartao, s.linha]} onPress={() => void abrirNoApp(`${URL_PORTAL}/cadastro`)} accessibilityRole="button" accessibilityLabel="Cadastrar minha casa. É grátis, a equipe Dicas aprova e manda o login no WhatsApp.">
+            <View style={[s.icone, { backgroundColor: '#34D39926' }]}><Feather name="plus-circle" size={18} color="#34D399" /></View>
+            <View style={{ flex: 1 }}>
+              <Text style={s.titulo}>Cadastrar minha casa</Text>
+              <Text style={s.sub}>É grátis. A equipe Dicas aprova e manda o login no seu WhatsApp.</Text>
+            </View>
+            <Feather name="chevron-right" size={18} color={C.fraco} />
+          </TouchableOpacity>
+        </>
+      )}
+
+      <Text style={s.grupo}>{logado && ehParceiro ? 'SUA CASA' : 'JÁ É PARCEIRO'}</Text>
+      <TouchableOpacity style={[s.cartao, s.linha]} onPress={abrirPortal} accessibilityRole="button" accessibilityLabel="Sou dono ou gestor da casa. Entre com o login do Portal do Parceiro.">
+        <View style={[s.icone, { backgroundColor: '#F5C45126' }]}><Feather name="briefcase" size={18} color="#F5C451" /></View>
+        <View style={{ flex: 1 }}>
+          <Text style={s.titulo}>{logado && ehParceiro ? 'Abrir Modo Parceiro' : 'Sou dono ou gestor da casa'}</Text>
+          <Text style={s.sub}>{logado && ehParceiro ? (localAtivo?.nome || 'Sua casa') : 'Entre com o WhatsApp e a senha que a equipe Dicas mandou.'}</Text>
+        </View>
+        <Feather name="chevron-right" size={18} color={C.fraco} />
+      </TouchableOpacity>
       <TouchableOpacity style={[s.cartao, s.linha]} onPress={abrirConvite} accessibilityRole="button" accessibilityLabel="Tenho um código de equipe. Para gerente ou social media. O dono da casa envia o código.">
         <View style={[s.icone, { backgroundColor: '#7E57C226' }]}><Feather name="users" size={18} color="#B39DDB" /></View>
         <View style={{ flex: 1 }}>
@@ -130,9 +207,19 @@ export default function EntradaEquipe() {
         <KeyboardAvoidingView style={s.fundo} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <View style={s.folha}>
             <View style={s.topo}>
-              <Text style={s.folhaTitulo}>{aberto === 'convite' ? 'Código de equipe' : 'Equipe da porta'}</Text>
+              <Text style={s.folhaTitulo}>{aberto === 'portal' ? 'Login do Portal do Parceiro' : aberto === 'convite' ? 'Código de equipe' : 'Equipe da porta'}</Text>
               <TouchableOpacity onPress={fechar} style={s.x} accessibilityLabel="Fechar"><Feather name="x" size={22} color={C.texto} /></TouchableOpacity>
             </View>
+            {aberto === 'portal' ? (
+              <>
+                <Text style={s.sub}>Use o mesmo e-mail (ou WhatsApp) e a senha com que você entra no Portal do Parceiro. O app abre direto na sua casa.</Text>
+                <Text style={s.rotulo}>E-mail ou WhatsApp</Text>
+                <TextInput style={s.input} value={loginPortal} onChangeText={(v) => { setLoginPortal(v); setErro(''); }} autoCapitalize="none" autoCorrect={false} keyboardType="email-address" textContentType="username" placeholder="voce@suacasa.com.br" placeholderTextColor={C.fraco} accessibilityLabel="E-mail ou WhatsApp do portal" />
+                <Text style={s.rotulo}>Senha</Text>
+                <CampoSenha tipo="entrar" estiloCampo={s.input} style={{ color: C.texto, fontSize: 15 }} corIcone={C.dim} value={senhaPortal} onChangeText={(v: string) => { setSenhaPortal(v); setErro(''); }} placeholder="Sua senha do portal" placeholderTextColor={C.fraco} accessibilityLabel="Senha do portal" />
+                <TouchableOpacity onPress={() => void abrirNoApp(`${URL_PORTAL}/login`)} style={s.esqueci} accessibilityRole="link"><Text style={s.esqueciTxt}>Esqueci a senha do portal</Text></TouchableOpacity>
+              </>
+            ) : (<>
             <Text style={s.sub}>
               {aberto === 'convite'
                 ? 'Digite o código de 8 letras que o dono da casa te mandou. Ele vale 7 dias e só uma vez.'
@@ -158,14 +245,15 @@ export default function EntradaEquipe() {
                 <TextInput style={s.input} value={apelido} onChangeText={setApelido} maxLength={40} placeholder="Ex.: Celular da portaria" placeholderTextColor={C.fraco} accessibilityLabel="Nome deste aparelho" />
               </>
             )}
+            </>)}
             {!!erro && <Text style={s.erro}>{erro}</Text>}
             <TouchableOpacity
               style={[s.enviar, enviando && { opacity: 0.6 }]}
-              onPress={() => void (aberto === 'convite' ? enviarConvite() : enviarPorta())}
+              onPress={() => void (aberto === 'portal' ? enviarPortal() : aberto === 'convite' ? enviarConvite() : enviarPorta())}
               disabled={enviando}
               accessibilityRole="button"
             >
-              {enviando ? <ActivityIndicator color="#FFF" /> : <Text style={s.enviarTxt}>{aberto === 'convite' ? 'Entrar na equipe' : 'Abrir a porta'}</Text>}
+              {enviando ? <ActivityIndicator color="#FFF" /> : <Text style={s.enviarTxt}>{aberto === 'portal' ? 'Entrar no Modo Parceiro' : aberto === 'convite' ? 'Entrar na equipe' : 'Abrir a porta'}</Text>}
             </TouchableOpacity>
           </View>
         </KeyboardAvoidingView>
@@ -179,6 +267,7 @@ const s = StyleSheet.create({
   linha: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   icone: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#2A1420', alignItems: 'center', justifyContent: 'center' },
   titulo: { color: C.texto, fontSize: 16, fontWeight: '700' },
+  grupo: { color: C.dim, fontSize: 12, fontWeight: '700', letterSpacing: 0.6, marginTop: 6, marginBottom: 8, marginLeft: 2 },
   sub: { color: C.dim, fontSize: 13, lineHeight: 18, marginTop: 2 },
   botoes: { flexDirection: 'row', gap: 8, marginTop: 12 },
   botao: { flex: 1, minHeight: 46, borderRadius: 12, borderWidth: 1, borderColor: C.borda, alignItems: 'center', justifyContent: 'center' },
@@ -197,5 +286,7 @@ const s = StyleSheet.create({
   pinTexto: { color: C.texto, paddingLeft: 36 },
   erro: { color: C.erro, fontSize: 13, fontWeight: '700', marginTop: 12, lineHeight: 18 },
   enviar: { minHeight: 50, borderRadius: 14, backgroundColor: C.rosa, alignItems: 'center', justifyContent: 'center', marginTop: 18 },
+  esqueci: { alignSelf: 'flex-end', minHeight: 40, justifyContent: 'center' },
+  esqueciTxt: { color: '#B39DDB', fontSize: 13, fontWeight: '600' },
   enviarTxt: { color: '#FFF', fontSize: 15, fontWeight: '800' },
 });

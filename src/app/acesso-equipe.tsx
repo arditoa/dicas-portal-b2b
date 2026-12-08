@@ -8,9 +8,9 @@ import { COR } from '../components/publico/tema';
 
 export default function AcessoEquipe() {
   return (
-    <TelaPublica titulo="Acesso da equipe">
+    <TelaPublica titulo="Casas parceiras">
       <Text style={s.intro}>
-        Área para quem trabalha em bares e casas parceiras do Dicas LGBT+. Se você só quer usar o app, não precisa disso.
+        Para bares, festas e lugares LGBT+ e quem trabalha neles. Se você só quer usar o app, não precisa de nada aqui.
       </Text>
       <EntradaEquipe />
     </TelaPublica>

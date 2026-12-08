@@ -37,6 +37,7 @@ import { traduzErroAuth } from '../../lib/erroAuth';
 import { ehContaWhatsApp, emailDeLogin, pareceWhatsApp } from '../../lib/parceiroAuth';
 import { useModoParceiro } from '../../lib/modoParceiro';
 import CartaoEquipeDicas from '../../components/CartaoEquipeDicas';
+import { useContaAdmin } from '../../lib/admin';
 import EntradaEquipe from '../../components/EntradaEquipe';
 import { beneficiosJaVistos, contarLigados, lerBeneficios } from '../../lib/beneficios';
 import CabecalhoAba from '../../components/CabecalhoAba';
@@ -85,6 +86,7 @@ export default function ProfileScreen() {
   const { aba } = useLocalSearchParams<{ aba?: string }>();
   // Etapa 6 — sessão anônima é o aparelho da porta: não é conta de cliente (vê o cartão do modo porta).
   const isLogado = !!session && !session.user?.is_anonymous;
+  const ehEquipeDicas = useContaAdmin(isLogado ? user?.id : null); // 08/12/2026: grupo TRABALHO
   // Rodada 145 — conta de parceiro criada pelo WhatsApp: mostra o nome do local e o WhatsApp, nunca o e-mail interno.
   const { localAtivo: localParceiro, ehParceiro, definirModo, locais: locaisParceiro } = useModoParceiro();
   const contaWhats = ehContaWhatsApp(user?.email);
@@ -485,7 +487,7 @@ export default function ProfileScreen() {
                     <Feather name="user" size={16} color={COLORS.textMuted} />
                     <TextInput
                       style={styles.input}
-                      placeholder="Como prefere ser chamado(a/e)"
+                      placeholder="Seu nome ou apelido"
                       placeholderTextColor={COLORS.textMuted}
                       value={nomeSocial}
                       onChangeText={setNomeSocial}
@@ -564,27 +566,33 @@ export default function ProfileScreen() {
               </View>
 
               {isModoCadastro && (
-                <TouchableOpacity
-                  style={styles.lgpdBox}
-                  activeOpacity={0.8}
-                  onPress={() => setAceitaLGPD(!aceitaLGPD)}
-                >
-                  <View style={[styles.checkbox, aceitaLGPD && styles.checkboxActive]}>
-                    {aceitaLGPD && <Feather name="check" size={12} color="#FFF" />}
-                  </View>
-                  <Text style={styles.lgpdText}>
-                    Autorizo a coleta do <Text style={styles.bold}>Telefone (se informado)</Text> e{' '}
-                    <Text style={styles.bold}>Data de Nascimento</Text> conforme a LGPD para
-                    personalização de ofertas e contato da comunidade, e li a{' '}
-                    <Text style={styles.link} onPress={() => void abrirNoApp(`${URL_SITE}/privacidade`)}>
-                      Política de Privacidade
-                    </Text>{' '}e os{' '}
-                    <Text style={styles.link} onPress={() => void abrirNoApp(`${URL_SITE}/termos-de-uso`)}>
-                      Termos de Uso
+                <>
+                  {/* 08/12/2026: aceite curto (estilo iPhone) + explicação dos dados em letra menor, fora da caixa */}
+                  <TouchableOpacity
+                    style={styles.lgpdBox}
+                    activeOpacity={0.8}
+                    onPress={() => setAceitaLGPD(!aceitaLGPD)}
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked: aceitaLGPD }}
+                    accessibilityLabel="Li e aceito os Termos de Uso e a Política de Privacidade"
+                  >
+                    <View style={[styles.checkbox, aceitaLGPD && styles.checkboxActive]}>
+                      {aceitaLGPD && <Feather name="check" size={12} color="#FFF" />}
+                    </View>
+                    <Text style={styles.lgpdText}>
+                      Li e aceito os{' '}
+                      <Text style={styles.link} onPress={() => void abrirNoApp(`${URL_SITE}/termos-de-uso`)}>Termos de Uso</Text>
+                      {' '}e a{' '}
+                      <Text style={styles.link} onPress={() => void abrirNoApp(`${URL_SITE}/privacidade`)}>Política de Privacidade</Text>.
                     </Text>
-                    .
-                  </Text>
-                </TouchableOpacity>
+                  </TouchableOpacity>
+                  <View style={styles.lgpdNota}>
+                    <Feather name="lock" size={13} color={COLORS.textMuted} style={{ marginTop: 2 }} />
+                    <Text style={styles.lgpdNotaTxt}>
+                      A data de nascimento confirma que você tem 18+. O WhatsApp é opcional, para avisos e ofertas da comunidade. Nada disso aparece para outras pessoas, e você apaga quando quiser em Conta.
+                    </Text>
+                  </View>
+                </>
               )}
 
                 </>
@@ -726,12 +734,30 @@ export default function ProfileScreen() {
             ))}
           </View>
 
+          {/* 08/12/2026 — TRABALHO: só para quem é de casa parceira ou da equipe Dicas (estilo Ajustes do iPhone) */}
+          {isLogado && ((ehParceiro && localParceiro) || ehEquipeDicas) && (
+            <>
+              <Text style={styles.grupoTituloNovo}>TRABALHO</Text>
+              <View style={styles.grupoNovo}>
+                {ehParceiro && localParceiro && (
+                  <Pressable style={({ pressed }) => [styles.linhaNova, ehEquipeDicas && styles.linhaNovaBorda, pressed && { backgroundColor: '#2A2142' }]} onPress={() => { definirModo('parceiro'); router.push('/parceiro' as any); }} accessibilityRole="button" accessibilityLabel={`Modo Parceiro, ${localParceiro.nome}`}>
+                    <View style={[styles.iconeNovo, { backgroundColor: '#D0206F' }]}><Feather name="briefcase" size={15} color="#FFF" /></View>
+                    <Text style={styles.linhaNovaTxt}>Modo Parceiro</Text>
+                    <Text style={styles.linhaNovaDet} numberOfLines={1}>{localParceiro.nome}{(locaisParceiro?.length || 0) > 1 ? ` +${locaisParceiro.length - 1}` : ''}</Text>
+                    <Feather name="chevron-right" size={16} color="#8E86A3" />
+                  </Pressable>
+                )}
+                {ehEquipeDicas && <CartaoEquipeDicas naLista />}
+              </View>
+            </>
+          )}
+
           {/* App */}
           <Text style={styles.grupoTituloNovo}>APP</Text>
           <View style={styles.grupoNovo}>
             {[
               // 02/12/2026 — Modo Parceiro como linha do grupo App (antes era um cartão branco grande)
-              ...(isLogado && ehParceiro && localParceiro ? [{ chave: 'parceiro', icone: 'briefcase', cor: '#D0206F', txt: 'Modo Parceiro', det: `${localParceiro.nome}${(locaisParceiro?.length || 0) > 1 ? ` +${locaisParceiro.length - 1}` : ''}`, onPress: () => { definirModo('parceiro'); router.push('/parceiro' as any); } }] : []),
+              // 08/12/2026: Modo Parceiro e Modo equipe foram para o grupo TRABALHO, acima
               // 03/12/2026: "Entrar em outra casa com código" saiu daqui — a entrada de equipe fica só no rodapé (Acesso da equipe)
               ...(isLogado ? [{ chave: 'notif', icone: 'bell', cor: '#FF3B30', txt: 'Notificações', det: '', onPress: () => router.push('/notificacoes') }] : []),
               { chave: 'idioma', icone: 'globe', cor: '#8E8E93', txt: t('conta.idioma'), det: idiomaAtual.nome, onPress: proximoIdioma },
@@ -744,8 +770,6 @@ export default function ProfileScreen() {
                 <Feather name="chevron-right" size={16} color="#8E86A3" />
               </Pressable>
             ))}
-            {/* Equipe Dicas (admin): uma linha só, com o código do autenticador quando precisar */}
-            {isLogado && <CartaoEquipeDicas naLista />}
           </View>
 
           {/* Caixa de entrada (comunicados) e últimas ações — o atalho de avisos da Home pode abrir aqui (?aba=inbox) */}
@@ -753,12 +777,6 @@ export default function ProfileScreen() {
 
           {/* 03/12/2026: a seção "Trabalha em uma casa parceira?" saiu da Conta (confundia clientes).
               Quem é de equipe entra pelo link discreto do rodapé, que abre /acesso-equipe. */}
-          {!session?.user?.is_anonymous && (
-            <Pressable onPress={() => router.push('/acesso-equipe' as any)} accessibilityRole="link" accessibilityLabel="Acesso da equipe de casas parceiras" style={styles.rodapeEquipe}>
-              <Ionicons name="id-card-outline" size={14} color="#8E86A3" />
-              <Text style={styles.rodapeEquipeTxt}>Acesso da equipe de casas parceiras</Text>
-            </Pressable>
-          )}
 
           {/* Rodapé: Privacidade · Termos · Sair */}
           <View style={styles.rodapeConta}>
@@ -774,6 +792,13 @@ export default function ProfileScreen() {
               </Pressable>
             )}
           </View>
+          {/* 04/12/2026: acesso da equipe logo abaixo de Privacidade · Termos (antes ficava acima) */}
+          {!session?.user?.is_anonymous && (
+            <Pressable onPress={() => router.push('/acesso-equipe' as any)} accessibilityRole="link" accessibilityLabel="Tem um bar, festa ou lugar LGBT+? Cadastre ou entre" style={styles.rodapeEquipe}>
+              <Ionicons name="id-card-outline" size={14} color="#8E86A3" />
+              <Text style={styles.rodapeEquipeTxt}>Tem um bar, festa ou lugar LGBT+? Cadastre ou entre</Text>
+            </Pressable>
+          )}
 
         </ScrollView>
       </SafeAreaView>
@@ -801,7 +826,7 @@ const styles = StyleSheet.create({
   linhaNovaTxt: { flex: 1, color: '#FFFFFF', fontSize: 15 },
   linhaNovaDet: { color: '#B8B0C8', fontSize: 14 },
   rodapeConta: { flexDirection: 'row', justifyContent: 'center', gap: 18, marginTop: 20 },
-  rodapeEquipe: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 44, alignSelf: 'center', paddingHorizontal: 8, marginTop: 20, marginBottom: -20 }, // fica logo acima de Privacidade · Termos
+  rodapeEquipe: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 44, alignSelf: 'center', paddingHorizontal: 8, marginTop: -6, marginBottom: 8 }, // 04/12: logo abaixo de Privacidade · Termos
   rodapeEquipeTxt: { color: '#8E86A3', fontSize: 12 },
   rodapeLink: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 4 },
   rodapeTxt: { color: '#B8B0C8', fontSize: 13 },
@@ -813,7 +838,7 @@ const styles = StyleSheet.create({
   logo: { width: 140, height: 34 },
   appSub: { fontSize: 11, fontWeight: '500', color: COLORS.textSecondary, marginTop: 2 },
   headerTitle: { fontSize: 26, fontWeight: '800', letterSpacing: -0.5, lineHeight: 32, color: COLORS.textPrimary, paddingHorizontal: 16, marginTop: 4, marginBottom: 16 },
-  scrollContent: { paddingHorizontal: 16, paddingBottom: 40 },
+  scrollContent: { paddingHorizontal: 16, paddingBottom: 120 }, // 08/12/2026: o botão Continuar não fica atrás das abas
 
   statsRow: { flexDirection: 'row', gap: 8, marginTop: 0, marginBottom: 14 },
   // Rodada 146 — mais compacto e no mesmo padrão dos grupos da Conta: cartão escuro, ícone em quadradinho arredondado.
@@ -862,7 +887,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     height: 42,
   },
-  input: { flex: 1, color: COLORS.textPrimary, fontSize: 12 },
+  input: { flex: 1, color: COLORS.textPrimary, fontSize: 16 }, // 08/12/2026: 16 como no iPhone (12 ficava miúdo e espaçava a dica)
 
   lgpdBox: {
     flexDirection: 'row',
@@ -886,7 +911,9 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   checkboxActive: { backgroundColor: COLORS.purple },
-  lgpdText: { flex: 1, fontSize: 12, color: COLORS.textSecondary, lineHeight: 17 },
+  lgpdNota: { flexDirection: 'row', gap: 8, paddingHorizontal: 6, marginTop: 10 },
+  lgpdNotaTxt: { flex: 1, color: COLORS.textMuted, fontSize: 12, lineHeight: 17 },
+  lgpdText: { flex: 1, fontSize: 14, color: COLORS.textSecondary, lineHeight: 20 },
   bold: { fontWeight: '700', color: COLORS.textPrimary },
   link: { fontWeight: '700', color: COLORS.pink, textDecorationLine: 'underline' },
 

@@ -37,12 +37,35 @@ export async function sessaoComCodigo(): Promise<boolean> {
 }
 
 // Confere os 6 dígitos do app autenticador (o mesmo cadastrado no portal /admin) e sobe a sessão para aal2.
-export async function confirmarCodigoAdmin(codigo: string): Promise<void> {
-  const lista = await supabase.auth.mfa.listFactors();
-  const fator = lista.data?.totp?.find((f) => f.status === 'verified');
-  if (!fator) throw new Error('Esta conta ainda não tem o app autenticador. Cadastre no portal (/admin) e volte aqui.');
-  const r = await supabase.auth.mfa.challengeAndVerify({ factorId: fator.id, code: codigo.replace(/\D/g, '') });
+// `factorId` vem de iniciarAutenticador() quando a pessoa está cadastrando o autenticador pelo próprio app.
+export async function confirmarCodigoAdmin(codigo: string, factorId?: string): Promise<void> {
+  let id = factorId;
+  if (!id) {
+    const lista = await supabase.auth.mfa.listFactors();
+    id = lista.data?.totp?.find((f) => f.status === 'verified')?.id;
+  }
+  if (!id) throw new Error('Esta conta ainda não tem o app autenticador. Toque em "Configurar agora".');
+  const r = await supabase.auth.mfa.challengeAndVerify({ factorId: id, code: codigo.replace(/\D/g, '') });
   if (r.error) throw new Error('Código inválido ou vencido. Confira no app autenticador e tente de novo.');
+}
+
+// 08/12/2026 — a conta da equipe já tem autenticador confirmado?
+export async function temAutenticador(): Promise<boolean> {
+  const lista = await supabase.auth.mfa.listFactors();
+  return !!lista.data?.totp?.some((f) => f.status === 'verified');
+}
+
+// 08/12/2026 — cadastrar o autenticador pelo próprio app (antes só pelo portal /admin).
+// Apaga tentativas antigas não confirmadas e cria uma nova. Devolve o link otpauth:// (abre o Google Authenticator
+// direto no celular) e a chave para digitar à mão. A confirmação é o primeiro código, em confirmarCodigoAdmin(codigo, id).
+export async function iniciarAutenticador(): Promise<{ id: string; uri: string; chave: string }> {
+  const lista = await supabase.auth.mfa.listFactors();
+  for (const f of (lista.data?.all || []) as { id: string; status: string; factor_type?: string }[]) {
+    if (f.status !== 'verified') await supabase.auth.mfa.unenroll({ factorId: f.id });
+  }
+  const { data, error } = await supabase.auth.mfa.enroll({ factorType: 'totp', issuer: 'Dicas LGBT+', friendlyName: `Dicas app ${Date.now()}` });
+  if (error || !data) throw new Error('Não deu para começar a configuração. Tente de novo.');
+  return { id: data.id, uri: data.totp.uri, chave: data.totp.secret };
 }
 
 // Lugares do app onde um banner (banners_app.telas) pode aparecer

@@ -4,8 +4,8 @@
 import { Feather } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { confirmarCodigoAdmin, sessaoComCodigo, useContaAdmin } from '../lib/admin';
+import { ActivityIndicator, Linking, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { confirmarCodigoAdmin, iniciarAutenticador, sessaoComCodigo, temAutenticador, useContaAdmin } from '../lib/admin';
 import { useAuth } from '../lib/authContext';
 
 // dez/2026 (B5): `naLista` = linha dentro de um grupo da Conta (sem moldura própria).
@@ -17,6 +17,9 @@ export default function CartaoEquipeDicas({ naLista = false }: { naLista?: boole
   const [codigo, setCodigo] = useState('');
   const [erro, setErro] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
+  // 08/12/2026: conta nova sem autenticador configura aqui mesmo (antes mandava para o portal).
+  const [novo, setNovo] = useState<{ id: string; uri: string; chave: string } | null>(null);
+  const [semAutenticador, setSemAutenticador] = useState(false);
   if (!eh) return null;
 
   const abrir = async () => {
@@ -24,6 +27,7 @@ export default function CartaoEquipeDicas({ naLista = false }: { naLista?: boole
     setOcupado(true);
     try {
       if (await sessaoComCodigo()) { router.push('/adm' as any); return; }
+      setSemAutenticador(!(await temAutenticador()));
       setPedindo(true);
     } catch { setPedindo(true); } finally { setOcupado(false); }
   };
@@ -31,9 +35,18 @@ export default function CartaoEquipeDicas({ naLista = false }: { naLista?: boole
     setErro(null);
     setOcupado(true);
     try {
-      await confirmarCodigoAdmin(codigo);
-      setPedindo(false); setCodigo('');
+      await confirmarCodigoAdmin(codigo, novo?.id);
+      setPedindo(false); setCodigo(''); setNovo(null); setSemAutenticador(false);
       router.push('/adm' as any);
+    } catch (e: any) { setErro(e?.message || 'Não deu. Tente de novo.'); } finally { setOcupado(false); }
+  };
+
+  const configurar = async () => {
+    setErro(null); setOcupado(true);
+    try {
+      const n = await iniciarAutenticador();
+      setNovo(n);
+      await Linking.openURL(n.uri).catch(() => {}); // abre o Google Authenticator já com a conta
     } catch (e: any) { setErro(e?.message || 'Não deu. Tente de novo.'); } finally { setOcupado(false); }
   };
 
@@ -49,14 +62,30 @@ export default function CartaoEquipeDicas({ naLista = false }: { naLista?: boole
       </TouchableOpacity>
       {pedindo && (
         <View style={s.codigoBox}>
-          <Text style={s.sub}>Digite o código de 6 números do seu app autenticador (o mesmo do portal).</Text>
-          <View style={s.codigoLinha}>
+          {semAutenticador && !novo ? (
+            <>
+              <Text style={[s.tit, { fontSize: 13 }]}>Primeira vez: configure o código de segurança</Text>
+              <Text style={[s.sub, { fontSize: 12, lineHeight: 17, marginTop: 4 }]}>1. Instale o Google Authenticator (grátis).{'\n'}2. Toque em "Configurar agora": ele abre e guarda a conta Dicas sozinho.{'\n'}3. Volte aqui e digite os 6 números que ele mostra.</Text>
+              <TouchableOpacity style={[s.btn, { marginTop: 10, minHeight: 44 }]} onPress={() => void configurar()} disabled={ocupado} accessibilityRole="button">
+                {ocupado ? <ActivityIndicator color="#FFF" /> : <Text style={s.btnTxt}>Configurar agora</Text>}
+              </TouchableOpacity>
+            </>
+          ) : novo ? (
+            <>
+              <Text style={[s.sub, { fontSize: 12, lineHeight: 17 }]}>Se o app autenticador não abriu, adicione à mão em "Inserir chave de configuração" com esta chave:</Text>
+              <Text selectable style={s.chave}>{novo.chave}</Text>
+              <Text style={[s.sub, { fontSize: 12, marginTop: 6 }]}>Depois digite os 6 números que aparecem lá:</Text>
+            </>
+          ) : (
+            <Text style={s.sub}>Digite o código de 6 números do seu app autenticador.</Text>
+          )}
+          {!(semAutenticador && !novo) && <View style={s.codigoLinha}>
             <TextInput value={codigo} onChangeText={(t) => setCodigo(t.replace(/\D/g, '').slice(0, 6))} placeholder="000000" placeholderTextColor="#626274"
               keyboardType="number-pad" textContentType="oneTimeCode" autoFocus maxLength={6} style={s.input} onSubmitEditing={confirmar} />
             <TouchableOpacity style={[s.btn, (codigo.length < 6 || ocupado) && { opacity: 0.5 }]} onPress={confirmar} disabled={codigo.length < 6 || ocupado} accessibilityRole="button">
               {ocupado ? <ActivityIndicator color="#FFF" /> : <Text style={s.btnTxt}>Entrar</Text>}
             </TouchableOpacity>
-          </View>
+          </View>}
           {!!erro && <Text style={s.erro}>{erro}</Text>}
         </View>
       )}
@@ -77,4 +106,5 @@ const s = StyleSheet.create({
   btn: { backgroundColor: '#0F766E', borderRadius: 12, paddingHorizontal: 18, alignItems: 'center', justifyContent: 'center' },
   btnTxt: { color: '#FFF', fontSize: 13, fontWeight: '700' },
   erro: { color: '#F87171', fontSize: 11, marginTop: 8 },
+  chave: { color: '#FFF', fontSize: 15, fontWeight: '700', letterSpacing: 1.5, backgroundColor: '#0F0E16', borderRadius: 10, padding: 10, marginTop: 8 },
 });
