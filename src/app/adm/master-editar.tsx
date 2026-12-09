@@ -9,7 +9,7 @@ import { CATEGORIAS } from '../../lib/categorias';
 import { supabase } from '../../lib/supabase';
 
 const CORES: [string, string][] = [['#E1306C', '#7E57C2'], ['#6D28D9', '#DB2777'], ['#0DA372', '#0E7490'], ['#0A8FD0', '#7048B8'], ['#CC7A0A', '#9A4A0A'], ['#F2692A', '#C42660'], ['#111111', '#3A3950']];
-type Casa = { id: string; nome: string };
+type Casa = { id: string; nome: string; plano_comercial?: string | null };
 
 export default function MasterEditar() {
   const router = useRouter();
@@ -38,7 +38,7 @@ export default function MasterEditar() {
         setCor([m.cor1, m.cor2]); setAtivo(m.ativo);
         if ((m.destino || '').startsWith('local:') || m.local_id) {
           const lid = m.local_id || m.destino.slice(6);
-          const { data: l } = await supabase.from('locais').select('id, nome').eq('id', lid).maybeSingle();
+          const { data: l } = await supabase.from('locais').select('id, nome, plano_comercial').eq('id', lid).maybeSingle();
           if (l) setCasa(l as Casa);
         } else setDestino(m.destino || '');
       }
@@ -49,7 +49,7 @@ export default function MasterEditar() {
   useEffect(() => {
     if (casa || busca.trim().length < 2) { setAchadas([]); return; }
     const t = setTimeout(async () => {
-      const { data } = await supabase.from('locais').select('id, nome').eq('status', 'aprovado').ilike('nome', `%${busca.trim()}%`).limit(6);
+      const { data } = await supabase.from('locais').select('id, nome, plano_comercial').eq('status', 'aprovado').ilike('nome', `%${busca.trim()}%`).limit(6);
       setAchadas((data as Casa[]) || []);
     }, 250);
     return () => clearTimeout(t);
@@ -57,6 +57,15 @@ export default function MasterEditar() {
 
   const salvar = async () => {
     if (!titulo.trim()) return Alert.alert('Patrocinador', 'Escreva o título (ex.: o nome da marca).');
+    // 09/12/2026 — Patrocínio Master é produto à parte (R$ 2.000/mês). Não vem com Fundador/Premium: quem já tem plano
+    // sai do banner rotativo desta página para não aparecer duas vezes, então só vale se pagou o Master também.
+    const plano = (casa as any)?.plano_comercial;
+    if (ativo && (plano === 'fundador' || plano === 'premium')) {
+      const seguir = await new Promise<boolean>((ok) => Alert.alert('Essa casa já é ' + (plano === 'fundador' ? 'Fundadora' : 'Premium'),
+        `O Patrocínio Master não vem com o plano: é um produto à parte (R$ 2.000/mês, 1 por página). Ao virar Master, ${casa?.nome} sai do banner rotativo de ${nomeCat} para não aparecer duas vezes. Ela contratou o Master à parte?`,
+        [{ text: 'Não, voltar', style: 'cancel', onPress: () => ok(false) }, { text: 'Sim, contratou', onPress: () => ok(true) }]));
+      if (!seguir) return;
+    }
     setSalvando(true);
     const dados = {
       categoria, titulo: titulo.trim(), tag: tag.trim() || 'PATROCINADOR DA CATEGORIA', subtitulo: subtitulo.trim() || null, cta: cta.trim() || 'Conhecer',
@@ -77,6 +86,10 @@ export default function MasterEditar() {
   if (carregando) return <TelaAdm titulo="Patrocinador" voltar><ActivityIndicator color={CA.rosa} /></TelaAdm>;
   return (
     <TelaAdm titulo={`Topo 1 · ${nomeCat}`} subtitulo="Patrocinador da categoria · fixo, 1 vaga" voltar>
+      <View style={[sa.card, { flexDirection: 'row', gap: 10 }]}>
+        <Feather name="info" size={15} color={CA.dim} style={{ marginTop: 2 }} />
+        <Text style={[sa.sub, { flex: 1, fontSize: 12 }]}>Produto à parte: R$ 2.000/mês, 1 por página, no topo o tempo todo. Não vem com Fundador nem Premium. Se a casa escolhida já tem plano, ela sai do banner rotativo desta página. Sem patrocinador, deixe desligado: o topo fica vazio e o rotativo sobe.</Text>
+      </View>
       <View style={c.previa}>
         <FundoCaixaDegrade id="master-previa" cores={cor} />
         <Text style={c.previaTag}>{tag || 'PATROCINADOR DA CATEGORIA'}</Text>

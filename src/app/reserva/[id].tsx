@@ -1,5 +1,6 @@
 // Rodada 146 — Fazer reserva (app cliente). Abre pelo botão "Fazer reserva" da página da casa quando o modo é 'app'.
 // Um passo a passo numa tela só: área → dia → horário → pessoas → ocasião → enviar. A casa confirma em Aprovações.
+import { pedidoFeitoEm } from '../../lib/pedidoFeitoEm';
 import { Feather } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -22,7 +23,7 @@ const STATUS: Record<string, { txt: string; cor: string }> = {
 
 type Config = { modo: string; chamada: string | null; aviso: string | null; dias_semana: number[]; antecedencia_horas: number; dias_a_frente: number; max_pessoas: number };
 type Area = { id: string; nome: string; descricao: string | null; tipo_mesa: string | null; indicado_para: string[]; hora_inicio: string; hora_limite: string; min_pessoas: number; max_pessoas: number | null };
-type Minha = { id: string; area_nome: string; data: string; horario: string; pessoas: number; status: string; resposta: string | null };
+type Minha = { id: string; area_nome: string; data: string; horario: string; pessoas: number; status: string; resposta: string | null; created_at?: string | null };
 
 const chave = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const diaBonito = (k: string) => new Date(`${k}T12:00:00`).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' }).replace('.', '');
@@ -57,7 +58,7 @@ export default function FazerReserva() {
       supabase.from('reserva_config').select('modo, chamada, aviso, dias_semana, antecedencia_horas, dias_a_frente, max_pessoas').eq('local_id', id).maybeSingle(),
       supabase.from('reserva_areas').select('id, nome, descricao, tipo_mesa, indicado_para, hora_inicio, hora_limite, min_pessoas, max_pessoas').eq('local_id', id).eq('ativo', true).order('ordem'),
       user
-        ? supabase.from('reservas').select('id, area_nome, data, horario, pessoas, status, resposta').eq('local_id', id).eq('user_id', user.id)
+        ? supabase.from('reservas').select('id, area_nome, data, horario, pessoas, status, resposta, created_at').eq('local_id', id).eq('user_id', user.id)
             .gte('data', hoje).in('status', ['aguardando', 'confirmada']).order('data').limit(1).maybeSingle()
         : Promise.resolve({ data: null }),
     ]);
@@ -95,6 +96,17 @@ export default function FazerReserva() {
   const minP = area?.min_pessoas ?? 1;
   useEffect(() => { setPessoas((p) => Math.min(Math.max(p, minP), maxP)); }, [minP, maxP]);
   useEffect(() => { setHora(null); }, [area, dia]);
+  // 05/12/2026 (migração 177) — vagas que restam na área neste dia (null = sem limite; sem a migração, segue sem limite)
+  const [vagas, setVagas] = useState<number | null>(null);
+  useEffect(() => {
+    setVagas(null);
+    if (!area || !dia) return;
+    let vivo = true;
+    (supabase.rpc as any)('vagas_reserva_area', { p_area: (area as any).id, p_data: dia }).then(({ data, error }: any) => {
+      if (vivo && !error && typeof data === 'number') setVagas(data);
+    });
+    return () => { vivo = false; };
+  }, [area, dia]);
 
   const enviar = async () => {
     if (!user) return Alert.alert('Entre na sua conta', 'Para reservar, entre na aba Conta.', [{ text: 'Agora não', style: 'cancel' }, { text: 'Entrar', onPress: () => router.push('/(tabs)/profile') }]);
@@ -121,6 +133,10 @@ export default function FazerReserva() {
         <Text style={s.local}>{nomeLocal}</Text>
         <Text style={s.titulo}>{cfg?.chamada || 'Faça sua reserva'}</Text>
         {!!cfg?.aviso && <Text style={s.aviso}>{cfg.aviso}</Text>}
+        {/* 05/12/2026 — regra de antecedência da casa, à vista antes de escolher */}
+        {!!cfg && cfg.modo === 'app' && cfg.antecedencia_horas >= 2 && (
+          <Text style={s.aviso}>Reservas com pelo menos {cfg.antecedencia_horas >= 24 ? (cfg.antecedencia_horas === 24 ? '1 dia' : `${Math.round(cfg.antecedencia_horas / 24)} dias`) : `${cfg.antecedencia_horas} horas`} de antecedência.</Text>
+        )}
 
         {carregando ? (
           <ActivityIndicator color={C.rosa} style={{ marginTop: 32 }} />
@@ -134,6 +150,8 @@ export default function FazerReserva() {
             </View>
             <Text style={s.minhaTitulo}>{minha.area_nome} · {diaBonito(minha.data)} às {minha.horario.slice(0, 5)}</Text>
             <Text style={s.minhaSub}>{minha.pessoas} pessoa{minha.pessoas > 1 ? 's' : ''}{minha.resposta ? ` · “${minha.resposta}”` : ''}</Text>
+            {/* 05/12/2026 — quando o pedido foi feito (para a pessoa e para a casa saberem a antecedência) */}
+            {!!minha.created_at && <Text style={s.minhaSub}>Pedido feito {pedidoFeitoEm(minha.created_at)}</Text>}
             {enviada && <Text style={s.minhaSub}>A casa responde por aqui. Você pode voltar nesta tela para ver.</Text>}
             <TouchableOpacity onPress={cancelar} style={{ marginTop: 12 }}><Text style={s.cancelar}>Cancelar reserva</Text></TouchableOpacity>
           </View>
@@ -176,7 +194,9 @@ export default function FazerReserva() {
             {area && dia && (
               <>
                 <Passo n={3} titulo="Que horas você chega?" />
-                {horarios.length === 0 ? (
+                {vagas === 0 ? (
+                  <Text style={s.vazioPeq}>As reservas desta área para este dia acabaram. Escolha outro dia ou outra área.</Text>
+                ) : horarios.length === 0 ? (
                   <Text style={s.vazioPeq}>Sem horário livre neste dia. Escolha outro.</Text>
                 ) : (
                   <View style={s.grade}>

@@ -19,6 +19,8 @@ type Config = {
 type Area = {
   id?: string; nome: string; descricao: string; tipo_mesa: string; indicado_para: string[];
   hora_inicio: string; hora_limite: string; min_pessoas: number; max_pessoas: number | null; ativo: boolean; ordem: number;
+  /** 05/12/2026 (migração 177) — quantas reservas a área aceita por dia; null = sem limite */
+  max_reservas_dia?: number | null;
 };
 
 const DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
@@ -74,7 +76,7 @@ export default function Reservas() {
     setAreas(((a.data as any[]) || []).map((x) => ({
       id: x.id, nome: x.nome, descricao: x.descricao || '', tipo_mesa: x.tipo_mesa || '', indicado_para: x.indicado_para || [],
       hora_inicio: String(x.hora_inicio).slice(0, 5), hora_limite: String(x.hora_limite).slice(0, 5),
-      min_pessoas: x.min_pessoas, max_pessoas: x.max_pessoas, ativo: x.ativo, ordem: x.ordem,
+      min_pessoas: x.min_pessoas, max_pessoas: x.max_pessoas, ativo: x.ativo, ordem: x.ordem, max_reservas_dia: x.max_reservas_dia ?? null,
     })));
     setCarregando(false);
   }, [localId]);
@@ -131,7 +133,7 @@ export default function Reservas() {
     if (!horaOk(a.hora_inicio) || !horaOk(a.hora_limite) || a.hora_inicio > a.hora_limite) return Alert.alert('Horário', 'Use o formato 18:00 e a última chegada depois da primeira.');
     const linha = {
       local_id: localId, nome: a.nome.trim(), descricao: a.descricao.trim() || null, tipo_mesa: a.tipo_mesa.trim() || null, indicado_para: a.indicado_para,
-      hora_inicio: a.hora_inicio, hora_limite: a.hora_limite, min_pessoas: a.min_pessoas, max_pessoas: a.max_pessoas, ativo: a.ativo,
+      hora_inicio: a.hora_inicio, hora_limite: a.hora_limite, min_pessoas: a.min_pessoas, max_pessoas: a.max_pessoas, ativo: a.ativo, max_reservas_dia: a.max_reservas_dia ?? null,
       ordem: a.id ? a.ordem : areas.length,
     };
     const { error } = a.id ? await supabase.from('reserva_areas').update(linha).eq('id', a.id) : await supabase.from('reserva_areas').insert(linha);
@@ -243,7 +245,18 @@ export default function Reservas() {
                 </View>
                 {cfg.modo === 'app' && (
                   <>
-                    <Contador rotulo="Antecedência mínima" sufixo="h" valor={cfg.antecedencia_horas} min={0} max={48} aoMudar={(v) => setCfg({ ...cfg, antecedencia_horas: v })} />
+                    {/* 05/12/2026 — antecedência em opções prontas (antes: contador de 1 em 1 hora) */}
+                    <Text style={[r.rotulo, { marginTop: 10 }]}>Aceitar reservas até</Text>
+                    <View style={r.chips}>
+                      {[[2, '2 horas antes'], [6, '6 horas antes'], [24, '1 dia antes'], [48, '2 dias antes']].map(([h, t]) => {
+                        const on = cfg.antecedencia_horas === h;
+                        return (
+                          <TouchableOpacity key={h} style={[r.chip, on && r.chipOn]} onPress={() => setCfg({ ...cfg, antecedencia_horas: h as number })} accessibilityRole="button" accessibilityState={{ selected: on }}>
+                            <Text style={[r.chipTxt, on && { color: '#FFF' }]}>{t}</Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
                     <Contador rotulo="Reserva até quantos dias à frente" sufixo=" dias" valor={cfg.dias_a_frente} min={1} max={90} passo={7} aoMudar={(v) => setCfg({ ...cfg, dias_a_frente: v })} />
                     <Contador rotulo="Máximo de pessoas por reserva" valor={cfg.max_pessoas} min={1} max={50} aoMudar={(v) => setCfg({ ...cfg, max_pessoas: v })} />
                   </>
@@ -335,6 +348,8 @@ function EditorArea({ area, aoFechar, aoSalvar, aoApagar }: { area: Area | null;
             <View style={[r.caixa, { marginTop: ESP.m }]}>
               <Contador rotulo="Mínimo de pessoas" valor={a.min_pessoas} min={1} max={30} aoMudar={(v) => setA({ ...a, min_pessoas: v })} />
               <Contador rotulo="Máximo de pessoas (0 = regra geral)" valor={a.max_pessoas ?? 0} min={0} max={50} aoMudar={(v) => setA({ ...a, max_pessoas: v === 0 ? null : Math.max(v, a.min_pessoas) })} />
+              {/* 05/12/2026 (migração 177) — limite de reservas por dia nesta área */}
+              <Contador rotulo="Reservas por dia (0 = sem limite)" valor={a.max_reservas_dia ?? 0} min={0} max={100} aoMudar={(v) => setA({ ...a, max_reservas_dia: v === 0 ? null : v })} />
               <View style={r.contador}>
                 <Text style={[r.rotulo, { flex: 1, marginBottom: 0 }]}>Aceitando reservas</Text>
                 <Switch value={a.ativo} onValueChange={(v) => setA({ ...a, ativo: v })} trackColor={{ true: CP.rosa }} />

@@ -1145,6 +1145,82 @@ export default function BusinessDetailScreen() {
                     />
                   );
                 })() : null}
+                  {/* 05/12/2026 — cartão fidelidade aberto logo abaixo da linha dele (antes abria no fim do grupo, depois da enquete) */}
+                {fid && fidAberto && (() => {
+                  const n = fid.visitas_necessarias;
+                  const v = Math.min(fid.visitas, n);
+                  const noMes = fid.janela === 'mes';
+                  const noPeriodo = fid.visitas_periodo ?? fid.visitas;
+                  const total = Math.max(fid.visitas_total ?? noPeriodo, noPeriodo);
+                  const vipN = fid.visitas_vip ?? null;
+                  const ehVip = !!vipN && noPeriodo >= vipN;
+                  return (
+                    <View style={[styles.fid, styles.fidNoGrupo]}>
+                      <Text style={styles.fidRegra}>
+                        A cada {n} visita{n === 1 ? '' : 's'}{noMes ? ' no mês' : ''}, ganhe: <Text style={{ color: COR.dourado }}>{fid.recompensa}</Text>
+                      </Text>
+                      {!!fid.descricao && <Text style={styles.fidTexto}>{fid.descricao}</Text>}
+                      {n <= 12 ? (
+                        <View style={styles.fidBolinhas} accessibilityLabel={`${v} de ${n} visitas`}>
+                          {Array.from({ length: n }).map((_, i) => (
+                            <View key={i} style={[styles.fidBolinha, i < v && styles.fidBolinhaOn]}>
+                              {i < v && <Feather name="check" size={11} color="#1A1300" />}
+                            </View>
+                          ))}
+                        </View>
+                      ) : (
+                        <View style={styles.fidBarra}><View style={[styles.fidBarraOn, { width: `${Math.round((v / n) * 100)}%` }]} /></View>
+                      )}
+                      <Text style={styles.fidTexto}>
+                        {!user
+                          ? 'Entre no app para acompanhar suas visitas.'
+                          : fid.ja_ganhou
+                            ? noMes ? 'Você já ganhou o brinde deste mês! A contagem recomeça no dia 1º.' : 'Brinde conquistado! Uma nova contagem começou.'
+                            : fid.visitas >= n
+                              ? 'Meta batida! Mostre esta tela ao atendente para ganhar seu brinde.'
+                              : `Você tem ${fid.visitas} de ${n} visitas${noMes ? ' neste mês' : ''}.`}
+                      </Text>
+                      {!!user && total > noPeriodo && <Text style={styles.fidTexto}>{total} visitas no total nesta casa.</Text>}
+                      {!!vipN && !!fid.beneficio_vip && (
+                        <View style={[styles.fidVip, ehVip && styles.fidVipOn]}>
+                          <Feather name="star" size={14} color={ehVip ? '#1A1300' : COR.dourado} />
+                          <Text style={[styles.fidVipTxt, ehVip && { color: '#1A1300' }]}>
+                            {ehVip
+                              ? `Cliente VIP! ${fid.beneficio_vip}`
+                              : `Nível VIP: com ${vipN} visitas${noMes ? ' no mês' : ''} você ganha ${fid.beneficio_vip}${user ? ` (faltam ${Math.max(0, vipN - noPeriodo)})` : ''}`}
+                          </Text>
+                        </View>
+                      )}
+                      {!fid.ja_ganhou && fid.visitas < n && (
+                        <Pressable onPress={() => void handleEstouAqui()} disabled={estouAquiEnviando} style={({ pressed }) => [styles.fidBotao, pressed && { opacity: 0.85 }]} accessibilityRole="button" accessibilityLabel="Fazer check-in: contar a visita de hoje">
+                          {estouAquiEnviando ? <ActivityIndicator color="#FFF" /> : (
+                            <>
+                              <Feather name="map-pin" size={16} color="#FFF" />
+                              <Text style={styles.fidBotaoTxt}>Fazer check-in · contar a visita de hoje</Text>
+                            </>
+                          )}
+                        </Pressable>
+                      )}
+                      {!!user && fid.visitas >= n && !fid.ja_ganhou && (
+                        <View style={styles.fidResgate}>
+                          <Feather name="gift" size={16} color="#1A1300" />
+                          <Text style={styles.fidResgateTxt}>Mostre esta tela no balcão para ganhar {fid.recompensa}</Text>
+                        </View>
+                      )}
+                    </View>
+                  );
+                })()}
+                {/* 05/12/2026 — reserva logo abaixo do cartão fidelidade (antes ficava escondida no bloco de informações) */}
+                {temReserva && reserva!.modo === 'app' ? (
+                  <LinhaLista
+                    icone="calendar"
+                    corFundo={COR.rosa}
+                    titulo={reserva!.chamada || 'Reservar mesa'}
+                    detalhe="Escolha o dia, o horário e quantas pessoas"
+                    acao="Reservar"
+                    onPress={abrirReserva}
+                  />
+                ) : null}
                 {festaVip ? (
                   <LinhaLista
                     sigla="VIP"
@@ -1169,71 +1245,6 @@ export default function BusinessDetailScreen() {
                 <Text style={styles.comoUsarTxt}>Faça o <Text style={styles.passoForte}>check-in</Text> ao chegar e mostre a tela para a equipe.</Text>
               )}
 
-              {/* Cartão fidelidade aberto: progresso, nível VIP e atualizar */}
-              {fid && fidAberto && (() => {
-                const n = fid.visitas_necessarias;
-                const v = Math.min(fid.visitas, n);
-                const noMes = fid.janela === 'mes';
-                const noPeriodo = fid.visitas_periodo ?? fid.visitas;
-                const total = Math.max(fid.visitas_total ?? noPeriodo, noPeriodo);
-                const vipN = fid.visitas_vip ?? null;
-                const ehVip = !!vipN && noPeriodo >= vipN;
-                return (
-                  <View style={styles.fid}>
-                    <Text style={styles.fidRegra}>
-                      A cada {n} visita{n === 1 ? '' : 's'}{noMes ? ' no mês' : ''}, ganhe: <Text style={{ color: COR.dourado }}>{fid.recompensa}</Text>
-                    </Text>
-                    {!!fid.descricao && <Text style={styles.fidTexto}>{fid.descricao}</Text>}
-                    {n <= 12 ? (
-                      <View style={styles.fidBolinhas} accessibilityLabel={`${v} de ${n} visitas`}>
-                        {Array.from({ length: n }).map((_, i) => (
-                          <View key={i} style={[styles.fidBolinha, i < v && styles.fidBolinhaOn]}>
-                            {i < v && <Feather name="check" size={11} color="#1A1300" />}
-                          </View>
-                        ))}
-                      </View>
-                    ) : (
-                      <View style={styles.fidBarra}><View style={[styles.fidBarraOn, { width: `${Math.round((v / n) * 100)}%` }]} /></View>
-                    )}
-                    <Text style={styles.fidTexto}>
-                      {!user
-                        ? 'Entre no app para acompanhar suas visitas.'
-                        : fid.ja_ganhou
-                          ? noMes ? 'Você já ganhou o brinde deste mês! A contagem recomeça no dia 1º.' : 'Brinde conquistado! Uma nova contagem começou.'
-                          : fid.visitas >= n
-                            ? 'Meta batida! Mostre esta tela ao atendente para ganhar seu brinde.'
-                            : `Você tem ${fid.visitas} de ${n} visitas${noMes ? ' neste mês' : ''}.`}
-                    </Text>
-                    {!!user && total > noPeriodo && <Text style={styles.fidTexto}>{total} visitas no total nesta casa.</Text>}
-                    {!!vipN && !!fid.beneficio_vip && (
-                      <View style={[styles.fidVip, ehVip && styles.fidVipOn]}>
-                        <Feather name="star" size={14} color={ehVip ? '#1A1300' : COR.dourado} />
-                        <Text style={[styles.fidVipTxt, ehVip && { color: '#1A1300' }]}>
-                          {ehVip
-                            ? `Cliente VIP! ${fid.beneficio_vip}`
-                            : `Nível VIP: com ${vipN} visitas${noMes ? ' no mês' : ''} você ganha ${fid.beneficio_vip}${user ? ` (faltam ${Math.max(0, vipN - noPeriodo)})` : ''}`}
-                        </Text>
-                      </View>
-                    )}
-                    {!fid.ja_ganhou && fid.visitas < n && (
-                      <Pressable onPress={() => void handleEstouAqui()} disabled={estouAquiEnviando} style={({ pressed }) => [styles.fidBotao, pressed && { opacity: 0.85 }]} accessibilityRole="button" accessibilityLabel="Fazer check-in: contar a visita de hoje">
-                        {estouAquiEnviando ? <ActivityIndicator color="#FFF" /> : (
-                          <>
-                            <Feather name="map-pin" size={16} color="#FFF" />
-                            <Text style={styles.fidBotaoTxt}>Fazer check-in · contar a visita de hoje</Text>
-                          </>
-                        )}
-                      </Pressable>
-                    )}
-                    {!!user && fid.visitas >= n && !fid.ja_ganhou && (
-                      <View style={styles.fidResgate}>
-                        <Feather name="gift" size={16} color="#1A1300" />
-                        <Text style={styles.fidResgateTxt}>Mostre esta tela no balcão para ganhar {fid.recompensa}</Text>
-                      </View>
-                    )}
-                  </View>
-                );
-              })()}
 
             </>
           )}
@@ -1277,7 +1288,7 @@ export default function BusinessDetailScreen() {
             <View style={{ marginTop: 10 }}>
               <GrupoLista>
                 {/* 03/12/2026 — reserva no topo do bloco de informações */}
-                {temReserva && reserva!.modo === 'app' ? (
+                {temReserva && reserva!.modo === 'app' && !temBeneficios ? (
                   <LinhaLista
                     icone="calendar"
                     corFundo={COR.rosa}
@@ -1372,7 +1383,7 @@ export default function BusinessDetailScreen() {
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                 {local.rating_total > 0 && (
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }} accessibilityLabel={`Nota ${local.rating_media.toFixed(1)}, ${local.rating_total} avaliações`}>
-                    <Feather name="star" size={13} color={COR.dourado} />
+                    <Ionicons name="star" size={13} color={COR.dourado} />
                     <Text style={styles.contagem}>{local.rating_media.toFixed(1).replace('.', ',')} ({local.rating_total})</Text>
                   </View>
                 )}
@@ -1406,7 +1417,7 @@ export default function BusinessDetailScreen() {
                   <View style={styles.reviewTopo}>
                     <Text style={styles.reviewAutor} numberOfLines={1}>{av.perfis_publicos?.display_name || 'Usuário Dicas LGBT+'}</Text>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }} accessibilityLabel={`${av.nota} de 5 estrelas`}>
-                      {[1, 2, 3, 4, 5].map((n) => <Feather key={n} name="star" size={11} color={n <= av.nota ? COR.dourado : '#3A3150'} />)}
+                      {[1, 2, 3, 4, 5].map((n) => <Ionicons key={n} name="star" size={12} color={n <= av.nota ? COR.dourado : '#3A3150'} />)}
                       {av.user_id !== user?.id && (
                         <Pressable onPress={() => handleOpcoesAvaliacao(av)} hitSlop={14} style={{ marginLeft: 8, paddingHorizontal: 4 }} accessibilityRole="button" accessibilityLabel="Opções da avaliação: denunciar ou bloquear">
                           <Feather name="more-horizontal" size={16} color={COR.detalhe} />
@@ -1655,6 +1666,7 @@ const styles = StyleSheet.create({
   rodape: { color: COR.detalhe, fontSize: 12, lineHeight: 17, marginTop: 7, marginHorizontal: 4 },
 
   fid: { marginTop: 10, backgroundColor: COR.cartao, borderRadius: RAIO.bloco, padding: 14 },
+  fidNoGrupo: { marginTop: 0, borderRadius: 0, paddingTop: 4, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#2E2545' },
   fidRegra: { color: COR.texto, fontSize: 15, fontWeight: '700', lineHeight: 20 },
   fidTexto: { color: COR.detalhe, fontSize: 13, lineHeight: 18, marginTop: 6 },
   fidBolinhas: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },

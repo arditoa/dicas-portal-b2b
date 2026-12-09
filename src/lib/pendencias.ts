@@ -15,7 +15,7 @@ export type PedidoVip = {
   visitas?: number;
 };
 export type CheckinPendente = { id: string; codigo: string; cliente: string; cupom: string | null; criado_em: string; distancia: number | null };
-export type ReservaPendente = { id: string; nome: string; area: string; data: string; horario: string; pessoas: number; ocasiao: string | null; observacao: string | null; telefone: string | null };
+export type ReservaPendente = { id: string; nome: string; area: string; data: string; horario: string; pessoas: number; ocasiao: string | null; observacao: string | null; telefone: string | null; pedidoEm?: string | null };
 export type FestaHoje = { id: string; titulo: string; data_inicio: string; faltam: number; entraram: number };
 export type Pendencias = {
   vip: PedidoVip[];
@@ -125,7 +125,7 @@ export async function carregarPendencias(local: LocalDoParceiro, pode: (p: Permi
       const hoje = new Date(agora).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }); // Brasília, como o banco
       const { data, error } = await supabase
         .from('reservas')
-        .select('id, nome, area_nome, data, horario, pessoas, ocasiao, observacao, telefone')
+        .select('id, nome, area_nome, data, horario, pessoas, ocasiao, observacao, telefone, created_at')
         .eq('local_id', local.local_id)
         .eq('status', 'aguardando')
         .gte('data', hoje)
@@ -133,8 +133,8 @@ export async function carregarPendencias(local: LocalDoParceiro, pode: (p: Permi
         .order('horario')
         .limit(50);
       if (error) return;
-      out.reservas = ((data as { id: string; nome: string; area_nome: string; data: string; horario: string; pessoas: number; ocasiao: string | null; observacao: string | null; telefone: string | null }[]) || [])
-        .map((x) => ({ id: x.id, nome: x.nome, area: x.area_nome, data: x.data, horario: x.horario.slice(0, 5), pessoas: x.pessoas, ocasiao: x.ocasiao, observacao: x.observacao, telefone: x.telefone }));
+      out.reservas = ((data as { id: string; nome: string; area_nome: string; data: string; horario: string; pessoas: number; ocasiao: string | null; observacao: string | null; telefone: string | null; created_at?: string | null }[]) || [])
+        .map((x) => ({ id: x.id, nome: x.nome, area: x.area_nome, data: x.data, horario: x.horario.slice(0, 5), pessoas: x.pessoas, ocasiao: x.ocasiao, observacao: x.observacao, telefone: x.telefone, pedidoEm: x.created_at ?? null }));
     })());
   }
 

@@ -138,8 +138,9 @@ export default function NotificacoesScreen() {
                   (e já inclui as ofertas de marcas, como em "Quero os benefícios"). Os itens viram uma lista agrupada. */}
               {todosLigados && prefs.marcas ? (
                 <View style={styles.ligados} accessibilityRole="text">
-                  <Feather name="check" size={18} color="#0B2A1F" />
-                  <Text style={styles.ligadosTxt}>Todos os avisos ligados</Text>
+                  {/* 09/12/2026 — já está tudo ligado: só um selinho discreto (o botão grande ficava parecendo algo para tocar) */}
+                  <View style={styles.ligadosBola}><Feather name="check" size={12} color="#0B2A1F" /></View>
+                  <Text style={styles.ligadosTxt}>Tudo ligado por aqui</Text>
                 </View>
               ) : (
                 <TouchableOpacity style={styles.btnTodos} onPress={ativarTudo} disabled={salvando} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel="Ligar todos os avisos">
@@ -193,8 +194,10 @@ const styles = StyleSheet.create({
   btnBola: { width: 36, height: 36, borderRadius: 18, backgroundColor: '#E1306C', alignItems: 'center', justifyContent: 'center' },
   btnTodosTexto: { color: '#FFF', fontSize: 16, fontWeight: '800' },
   btnTodosSub: { color: '#E8D9EE', fontSize: 12, marginTop: 1 },
-  ligados: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, height: 58, borderRadius: 18, backgroundColor: '#34D399' },
-  ligadosTxt: { color: '#0B2A1F', fontSize: 16, fontWeight: '800' },
+  ligados: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 8, height: 34, paddingLeft: 6, paddingRight: 14, borderRadius: 17,
+    backgroundColor: 'rgba(52,211,153,0.12)', borderWidth: 1, borderColor: 'rgba(52,211,153,0.35)' },
+  ligadosBola: { width: 22, height: 22, borderRadius: 11, backgroundColor: '#34D399', alignItems: 'center', justifyContent: 'center' },
+  ligadosTxt: { color: '#34D399', fontSize: 13.5, fontWeight: '700' },
   secao: { color: '#A0A0B2', fontSize: 12, fontWeight: '700', letterSpacing: 0.6, marginTop: 22, marginBottom: 8, marginHorizontal: 4 },
   grupo: { backgroundColor: '#1C1530', borderRadius: 18, overflow: 'hidden' },
   linhaMiolo: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14, paddingRight: 14 },

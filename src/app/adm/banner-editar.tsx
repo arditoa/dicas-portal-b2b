@@ -10,10 +10,11 @@ import { BarraSalvar, Campo, CampoData, Chips } from '../../components/parceiro/
 import { BannerAdm, LUGARES } from '../../lib/admin';
 import { CATEGORIA_ORDER, CATEGORIAS } from '../../lib/categorias';
 import { supabase } from '../../lib/supabase';
+import { CAMPANHAS_AVISO } from '../../lib/banners';
 
 const CORES = ['#E1306C', '#9B3CFF', '#4B5BD6', '#0EA5E9', '#34D399', '#F2C94C', '#F97316', '#E63935', '#7E57C2', '#111111'];
 const ICONES = ['star', 'globe', 'map', 'briefcase', 'gift', 'music', 'heart', 'award', 'calendar', 'tag', 'zap', 'camera', 'flag', 'coffee'];
-type TipoDestino = 'nenhum' | 'casa' | 'marca' | 'categoria' | 'tela' | 'site';
+type TipoDestino = 'nenhum' | 'casa' | 'marca' | 'categoria' | 'tela' | 'site' | 'aviso';
 const VAZIO = { tag: '', titulo: '', cta: 'Conhecer', icone: 'star', cor: '#E1306C', logo_url: '' as string | null, destino: '', telas: [] as string[],
   parceria: 'proprio' as BannerAdm['parceria'], peso: 1, inicio: '', fim: '', ativo: true, acao_marca_id: null as string | null,
   estilo: 'info' as 'info' | 'foto', foto_url: null as string | null };
@@ -21,6 +22,7 @@ const VAZIO = { tag: '', titulo: '', cta: 'Conhecer', icone: 'star', cor: '#E130
 function tipoDe(d: string): TipoDestino {
   if (!d) return 'nenhum';
   if (d.startsWith('local:')) return 'casa';
+  if (d.startsWith('aviso:')) return 'aviso';
   if (d.startsWith('/marca/')) return 'marca';
   if (d.startsWith('/category/')) return 'categoria';
   if (d.startsWith('/')) return 'tela';
@@ -104,7 +106,7 @@ export default function EditarBanner() {
 
   function mudarTipo(t: TipoDestino) {
     setTipo(t);
-    setF({ ...f, destino: t === 'nenhum' ? '' : t === 'site' ? 'https://' : t === 'tela' ? '/' : '', acao_marca_id: t === 'marca' ? f.acao_marca_id : null });
+    setF({ ...f, destino: t === 'nenhum' ? '' : t === 'site' ? 'https://' : t === 'tela' ? '/' : t === 'aviso' ? `aviso:${CAMPANHAS_AVISO[0].chave}` : '', acao_marca_id: t === 'marca' ? f.acao_marca_id : null });
   }
 
   async function salvar() {
@@ -212,6 +214,7 @@ export default function EditarBanner() {
         <Chips rotulo="Ao tocar, leva para" opcoes={[
           { valor: 'nenhum', rotulo: 'Nada' }, { valor: 'casa', rotulo: 'Uma casa' }, { valor: 'marca', rotulo: 'Ação de marca' },
           { valor: 'categoria', rotulo: 'Categoria' }, { valor: 'tela', rotulo: 'Tela do app' }, { valor: 'site', rotulo: 'Site' },
+          { valor: 'aviso', rotulo: 'Quero ser avisada(o)' },
         ] as any} valor={tipo} aoMudar={(v) => mudarTipo(v as TipoDestino)} />
         {tipo === 'casa' && (
           <View style={{ gap: 6 }}>
@@ -236,6 +239,10 @@ export default function EditarBanner() {
           acoes.length ? <Chips rotulo="Qual ação" opcoes={acoes.map((a) => ({ valor: a.id, rotulo: `${a.marca} · ${a.nome}` })) as any}
             valor={f.acao_marca_id || ''} aoMudar={(v) => setF({ ...f, destino: `/marca/${v}`, acao_marca_id: String(v) })} />
             : <Text style={sa.vazio}>Nenhuma ação de marca no período.</Text>
+        )}
+        {tipo === 'aviso' && (
+          <Chips rotulo="Avisar sobre" opcoes={CAMPANHAS_AVISO.map((c) => ({ valor: `aviso:${c.chave}`, rotulo: c.rotulo })) as any}
+            valor={f.destino} aoMudar={(v) => setF({ ...f, destino: String(v) })} />
         )}
         {tipo === 'categoria' && (
           <Chips rotulo="Qual categoria" opcoes={(['destaques', ...CATEGORIA_ORDER] as const).map((s) => ({ valor: `/category/${s}`, rotulo: CATEGORIAS[s]?.label || s })) as any}

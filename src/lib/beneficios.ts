@@ -10,7 +10,8 @@ import { ativarPushNesteAparelho, lerPreferencias, salvarPreferencias } from './
 import { supabase } from './supabase';
 
 // Mude a versão sempre que o texto da tela /beneficios ou dos interruptores mudar.
-export const VERSAO_TEXTO_BENEFICIOS = 'beneficios-v1-2026-12-01';
+// v2 (03/12/2026): botão virou "Ligar todos · Inclui as notificações" (antes "Quero os benefícios").
+export const VERSAO_TEXTO_BENEFICIOS = 'beneficios-v2-2026-12-03';
 
 export type TipoBeneficio = 'marcas' | 'cupons' | 'aniversario' | 'recomendacoes';
 export type EstadoBeneficios = Record<TipoBeneficio, boolean>;

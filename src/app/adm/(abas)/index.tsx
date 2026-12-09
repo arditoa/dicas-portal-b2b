@@ -10,6 +10,8 @@ import TelaAdm, { CA, sa } from '../../../components/adm/TelaAdm';
 import AvisosNoCelular from '../../../components/AvisosNoCelular';
 import { CAMPOS_FALTAS, faltasDaCasa } from '../../../lib/adm/faltas';
 import { situacaoVencimento } from '../../../lib/adm/vencimento';
+import { itensEntrega, lerSinaisEntrega, pendentes } from '../../../lib/adm/entregaPlano';
+import { buscarEntregaEquipe, piorSinal } from '../../../lib/entrega';
 import { reaisAdm } from '../../../lib/admin';
 import { CATEGORIA_REAL_LABEL } from '../../../lib/categorias';
 import { supabase } from '../../../lib/supabase';
@@ -54,6 +56,8 @@ export default function ResumoAdm() {
   const [atualizando, setAtualizando] = useState(false);
   const [maisFerramentas, setMaisFerramentas] = useState(false);
   const [enviandoResumo, setEnviandoResumo] = useState(false);
+  // Dez/2026 — entrega justa (migração 181): casas pagas abaixo do combinado, planos com algo por colocar no app, reservas de vaga.
+  const [entrega, setEntrega] = useState<{ abaixo: { cidade: string | null }[]; pendentes: { cidade: string | null }[]; reservas: number }>({ abaixo: [], pendentes: [], reservas: 0 });
 
   const carregar = useCallback(async () => {
     const agoraD = new Date();
@@ -74,6 +78,21 @@ export default function ResumoAdm() {
       supabase.rpc('admin_lembretes_casas'),
     ]);
     setCasas((c.data as Casa[]) || []);
+    void (async () => {
+      const pagas = ((c.data as Casa[]) || []).filter((x) => x.status === 'aprovado' && pago(x));
+      const [en, sx, rv] = await Promise.all([
+        buscarEntregaEquipe(30),
+        lerSinaisEntrega(pagas.map((x) => x.id)),
+        supabase.from('vaga_reserva').select('id', { count: 'exact', head: true }).eq('status', 'reservada').lte('expira_em', new Date(Date.now() + 24 * 3600e3).toISOString()),
+      ]);
+      const porCasa = new Map<string, typeof en.linhas>();
+      for (const l of en.linhas) if (pagas.some((x) => x.id === l.local_id)) porCasa.set(l.local_id, [...(porCasa.get(l.local_id) || []), l]);
+      setEntrega({
+        abaixo: Array.from(porCasa.values()).filter((ls) => ['vermelho', 'amarelo'].includes(piorSinal(ls)) && !ls.some((l) => l.compensando_ate)).map((ls) => ({ cidade: ls[0].cidade ?? null })),
+        pendentes: pagas.filter((x) => pendentes(itensEntrega(x as any, sx)).length > 0).map((x) => ({ cidade: x.cidade })),
+        reservas: rv.error ? 0 : rv.count || 0,
+      });
+    })();
     setComAgenda(new Set(((ag.data as { local_id: string }[]) || []).map((x) => x.local_id)));
     setFestas((f.data as any[]) || []);
     setChecks((k.data as any[]) || []);
@@ -152,6 +171,9 @@ export default function ResumoAdm() {
     { n: r?.pendencias.festas || 0, txt: 'festas esperando aprovação', porque: 'Festa tem data: aprovar antes do dia', icone: 'music', ir: '/adm/aprovar' },
     { n: d.vencidos, txt: 'planos pagos vencidos', porque: 'Cobrar a renovação ou voltar para o Gratuito', icone: 'alert-triangle', ir: `/adm/locais?${qs({ plano: 'vencidos' })}`, cor: '#FF6B6B' },
     { n: d.vencendo, txt: 'planos vencem em até 7 dias', porque: 'Renovar antes de vencer é mais fácil', icone: 'refresh-cw', ir: `/adm/locais?${qs({ plano: 'vencendo' })}`, cor: CA.amarelo },
+    { n: entrega.abaixo.filter(naCidade).length, txt: 'casas pagas abaixo do combinado', porque: 'Apareceram menos que a parte justa: compensar antes de reclamar', icone: 'bar-chart-2', ir: '/adm/entrega', cor: '#FF6B6B' },
+    { n: entrega.pendentes.filter(naCidade).length, txt: 'planos com algo por colocar no app', porque: 'Pagou e ainda falta frase do banner, cupom, foto ou vencimento', icone: 'check-square', ir: `/adm/locais?${qs({ plano: 'entrega' })}`, cor: CA.amarelo },
+    { n: cidade ? 0 : entrega.reservas, txt: 'reservas de vaga vencem em 24h', porque: 'Fechar a venda ou liberar a vaga', icone: 'lock', ir: '/adm/vagas', cor: CA.amarelo },
     { n: d.aguardando, txt: 'casas esperando pagamento', porque: 'Dinheiro na mesa: mandar o link de novo', icone: 'credit-card', ir: `/adm/locais?${qs({ plano: 'aguardando' })}`, cor: CA.verde },
     { n: d.interesse, txt: 'casas querendo plano pago', porque: 'Contato quente: ligar ou mandar os planos', icone: 'trending-up', ir: `/adm/locais?${qs({ plano: 'interesse' })}`, cor: CA.verde },
     { n: r?.pendencias.acoes_marca || 0, txt: 'ações de marca para liberar', porque: 'A marca já pagou: liberar rápido', icone: 'award', ir: '/adm/acoes' },
@@ -214,6 +236,20 @@ export default function ResumoAdm() {
               ))}
             </View>
           )}
+          {/* Dez/2026 — vagas e entrega: quem está onde, quanto sobra e se cada casa paga apareceu o combinado. */}
+          <View style={{ flexDirection: 'row', gap: 8, marginBottom: 10 }}>
+            <TouchableOpacity style={[sa.card, { flex: 1, marginBottom: 0, gap: 4 }]} onPress={() => router.push(`/adm/vagas${cidade && cidade !== SEM_CIDADE ? `?cidade=${encodeURIComponent(nomeCidade)}` : ''}` as any)} accessibilityRole="button">
+              <Feather name="grid" size={16} color={CA.rosa} /><Text style={[sa.tit, { fontSize: 13.5 }]}>Mapa de vagas</Text><Text style={e.itemSub}>Quem está onde e quanto sobra</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={[sa.card, { flex: 1, marginBottom: 0, gap: 4 }]} onPress={() => router.push('/adm/entrega' as any)} accessibilityRole="button">
+              <Feather name="bar-chart-2" size={16} color={CA.rosa} /><Text style={[sa.tit, { fontSize: 13.5 }]}>Recibo de entrega</Text><Text style={e.itemSub}>Cada casa paga apareceu o combinado?</Text>
+            </TouchableOpacity>
+          </View>
+          <TouchableOpacity style={[sa.card, { flexDirection: 'row', alignItems: 'center', gap: 10 }]} onPress={() => router.push('/resumo-do-dia' as any)} accessibilityRole="button">
+            <Feather name="sun" size={16} color={CA.amarelo} />
+            <View style={{ flex: 1 }}><Text style={[sa.tit, { fontSize: 13.5 }]}>Resumo dos fundadores</Text><Text style={e.itemSub}>O que chega às 8h30 nos 4 celulares · receita, crescimento e pendências</Text></View>
+            <Feather name="chevron-right" size={16} color={CA.fraco} />
+          </TouchableOpacity>
           {extra.carteira > 0 && (
             <TouchableOpacity style={[sa.card, { flexDirection: 'row', alignItems: 'center', gap: 10 }]} onPress={() => router.push('/adm/carteira' as any)} accessibilityRole="button">
               <Feather name="briefcase" size={16} color={CA.rosa} />
@@ -323,6 +359,13 @@ export default function ResumoAdm() {
               </View>
             </>
           )}
+
+          {/* 09/12/2026 — Protótipo Brasil 2027 (futebol feminino, edital Embratur). Só aparece no Modo equipe. */}
+          <TouchableOpacity style={[sa.card, { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 14 }]} onPress={() => router.push('/adm/brasil2027' as any)} accessibilityRole="button">
+            <Text style={{ fontSize: 16 }}>🇧🇷</Text>
+            <View style={{ flex: 1 }}><Text style={[sa.tit, { fontSize: 13.5 }]}>Brasil 2027 · protótipo</Text><Text style={e.itemSub}>Futebol feminino para o edital Embratur · só a equipe vê</Text></View>
+            <Feather name="chevron-right" size={16} color={CA.fraco} />
+          </TouchableOpacity>
 
           {/* 4. Ferramentas (fechadas para a tela ficar curta) */}
           <TouchableOpacity style={[sa.card, { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 14 }]} onPress={() => setMaisFerramentas((v) => !v)} accessibilityRole="button" accessibilityState={{ expanded: maisFerramentas }}>

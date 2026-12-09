@@ -440,7 +440,8 @@ export default function CategoryListScreen() {
   // atendimento on-line e quando o usuário escolheu outra cidade no filtro.
   const cidadeUsuario = useCidadeAtual().cidade;
   const alvoCidade = normCidade(cidadeUsuario);
-  const filtraPorCidade = !!alvoCidade && !modoTrip && slug !== 'turismo';
+  // 03/12 — Membros Fundadores é vitrine nacional: mostra todos, os da cidade do usuário primeiro.
+  const filtraPorCidade = !!alvoCidade && !modoTrip && slug !== 'turismo' && slug !== 'destaques';
   const locaisDoTipo = useMemo(
     () => (modoTrip ? locais.filter((l) => palavrasTipo.some((p) => (l.subcategoria || '').toLowerCase().includes(p))) : locais),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -602,7 +603,16 @@ export default function CategoryListScreen() {
       const matchesCatDestaques = !catDestaques || item.categoria === catDestaques;
 
       return matchesFiltros && matchesSubcat && matchesTipo && matchesDistance && matchesSearch && matchesCatDestaques;
+    })
+    // 03/12 — Fundadores: os da cidade do usuário primeiro; os de fora depois, do mais perto ao mais longe.
+    .sort((a, b) => {
+      if (slug !== 'destaques' || !alvoCidade) return 0;
+      const ca = Number(normCidade(a.cidade) === alvoCidade), cb = Number(normCidade(b.cidade) === alvoCidade);
+      if (ca !== cb) return cb - ca;
+      if (ca) return 0;
+      return (a.distanceKm ?? 99999) - (b.distanceKm ?? 99999);
     });
+  const fundadoresNaCidade = slug === 'destaques' && !!alvoCidade ? locais.filter((l) => normCidade(l.cidade) === alvoCidade).length : 0;
 
   // Subcategorias em ícones redondos: logo abaixo das ofertas. Tocar filtra a lista; tocar de novo limpa.
   const [subDesligadas, setSubDesligadas] = useState<Set<string>>(new Set());
@@ -782,8 +792,19 @@ export default function CategoryListScreen() {
                 )}
                 {/* Com busca, a vitrine some: as subcategorias continuam acima dos filtros. */}
                 {modoAgenda && <AgendaBares categoria="lugares" cor={categoriaConfig?.color} publico={PUBLICOS.find((p) => p.rotulo === filtros.publico)?.slug || null} />}
+                {slug === 'destaques' && !!alvoCidade && locais.length > 0 && fundadoresNaCidade === 0 && !searchQuery.trim() && (
+                  <TouchableOpacity style={styles.avisoFund} activeOpacity={0.85} accessibilityRole="button"
+                    onPress={() => void abrirWhatsParceiros(`Olá! Tenho um negócio em ${cidadeUsuario} e quero ser Membro Fundador do app Dicas LGBT+.`)}>
+                    <View style={styles.vazioIcone}><Feather name="map-pin" size={18} color="#1A0B2E" /></View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.vazioTitulo}>{`${cidadeUsuario} ainda não tem Membro Fundador`}</Text>
+                      <Text style={styles.vazioSub}>Abaixo, os fundadores de outras cidades. Tem um negócio aqui? Seja o primeiro.</Text>
+                    </View>
+                    <Feather name="chevron-right" size={18} color="#8A829C" />
+                  </TouchableOpacity>
+                )}
                 {!modoAgenda && filteredPlaces.length > 0 && <View style={styles.contagemRow}>
-                  <Text style={styles.contagemTxt}>{slug === 'destaques' ? 'Membros Fundadores' : filtraPorCidade ? `Em ${cidadeUsuario}` : 'Todos os lugares'}</Text>
+                  <Text style={styles.contagemTxt}>{slug === 'destaques' ? (fundadoresNaCidade > 0 && fundadoresNaCidade < filteredPlaces.length ? `Em ${cidadeUsuario} e outras cidades` : fundadoresNaCidade === 0 && alvoCidade ? 'Em outras cidades' : 'Membros Fundadores') : filtraPorCidade ? `Em ${cidadeUsuario}` : 'Todos os lugares'}</Text>
                   <Text style={styles.contagemQtd}>{filteredPlaces.length} {filteredPlaces.length === 1 ? 'lugar' : 'lugares'}</Text>
                 </View>}
               </>
@@ -849,7 +870,8 @@ export default function CategoryListScreen() {
               const ex = extras[item.id] || {};
               // 02/12/2026 — artista: tipo (Solo, Drag, DJ…) e cidade no lugar do bairro (endereço não faz sentido)
               const tipoArtista = categoriaReal === 'artistas' ? ((defsSub || []).find((d) => d.chave === chaveDoLocal(item, defsSub))?.curto || item.subcategoria || '').replace(/\n/g, ' ') : '';
-              const bairro = categoriaReal === 'artistas' ? [tipoArtista, nomeBonito(item.cidade)].filter(Boolean).join(' · ') : nomeBonito(item.bairro_exibicao || item.bairro) || item.cidade;
+              const foraDaCidade = slug === 'destaques' && !!alvoCidade && normCidade(item.cidade) !== alvoCidade;
+              const bairro = categoriaReal === 'artistas' ? [tipoArtista, nomeBonito(item.cidade)].filter(Boolean).join(' · ') : foraDaCidade ? nomeBonito(item.cidade) : nomeBonito(item.bairro_exibicao || item.bairro) || item.cidade;
               const dist = item.distanceKm != null && item.distanceKm < 200 ? (item.distanceKm < 1 ? `${Math.max(50, Math.round((item.distanceKm * 1000) / 50) * 50)} m` : `${item.distanceKm.toFixed(1).replace('.', ',')} km`) : null;
               const aberto = abertoAgora(item);
               const linhaLugar = (
@@ -1039,6 +1061,7 @@ const styles = StyleSheet.create({
   distChipTextActive: { color: '#FFF', fontWeight: '700' },
 
   listContent: { paddingHorizontal: 16, paddingBottom: 32, gap: 10 },
+  avisoFund: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 14, backgroundColor: '#1C1530', borderRadius: 18, padding: 14 },
   vazioCidade: { marginTop: 8, backgroundColor: '#1C1530', borderRadius: 18, paddingHorizontal: 16, paddingTop: 16, paddingBottom: 4 },
   vazioCab: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingBottom: 14, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(255,255,255,0.10)' },
   vazioIcone: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#F5C451', alignItems: 'center', justifyContent: 'center' },

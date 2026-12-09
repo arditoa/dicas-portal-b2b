@@ -52,13 +52,16 @@ export default function CartaoEquipeDicas({ naLista = false }: { naLista?: boole
 
   return (
     <View style={naLista ? s.naLista : s.card}>
-      <TouchableOpacity style={s.linha} onPress={abrir} disabled={ocupado} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel="Abrir o Modo equipe">
-        <View style={s.icone}><Feather name="shield" size={16} color="#FFF" /></View>
-        <View style={{ flex: 1 }}>
-          <Text style={s.tit}>Modo equipe Dicas</Text>
-          <Text style={s.sub}>Banners, vitrine, aprovações e casas</Text>
-        </View>
-        {ocupado && !pedindo ? <ActivityIndicator color="#A0A0B2" /> : <Feather name={pedindo ? 'chevron-down' : 'chevron-right'} size={16} color="#A0A0B2" />}
+      <TouchableOpacity style={naLista ? s.linhaLista : s.linha} onPress={abrir} disabled={ocupado} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel="Abrir o Modo equipe">
+        {/* 09/12/2026 — na Conta, mesma letra e tamanho das outras linhas (como o Modo Parceiro): sem subtítulo. */}
+        <View style={naLista ? s.iconeLista : s.icone}><Feather name="shield" size={15} color="#FFF" /></View>
+        {naLista ? <Text style={s.titLista}>Modo equipe Dicas</Text> : (
+          <View style={{ flex: 1 }}>
+            <Text style={s.tit}>Modo equipe Dicas</Text>
+            <Text style={s.sub}>Banners, vitrine, aprovações e casas</Text>
+          </View>
+        )}
+        {ocupado && !pedindo ? <ActivityIndicator color="#A0A0B2" /> : <Feather name={pedindo ? 'chevron-down' : 'chevron-right'} size={16} color="#8E86A3" />}
       </TouchableOpacity>
       {pedindo && (
         <View style={s.codigoBox}>
@@ -94,7 +97,11 @@ export default function CartaoEquipeDicas({ naLista = false }: { naLista?: boole
 }
 
 const s = StyleSheet.create({
-  naLista: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#2E2545' },
+  naLista: {},
+  // Igual às linhas da Conta (linhaNova / iconeNovo / linhaNovaTxt em (tabs)/profile.tsx)
+  linhaLista: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, minHeight: 52 },
+  iconeLista: { width: 28, height: 28, borderRadius: 8, backgroundColor: '#0F766E', alignItems: 'center', justifyContent: 'center' },
+  titLista: { flex: 1, color: '#FFFFFF', fontSize: 15 },
   card: { backgroundColor: '#161520', borderWidth: 1, borderColor: '#232230', borderRadius: 16, marginBottom: 12, overflow: 'hidden' },
   linha: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 13 },
   icone: { width: 32, height: 32, borderRadius: 10, backgroundColor: '#0F766E', alignItems: 'center', justifyContent: 'center' },

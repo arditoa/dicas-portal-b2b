@@ -25,6 +25,7 @@ import { abertoAgora, fechaAs } from '../../lib/horario';
 import { useI18n } from '../../lib/i18n';
 import { supabase } from '../../lib/supabase';
 import { useRastrearTela } from '../../lib/usoTelas';
+import { useCidadeAtual } from '../../hooks/useCidadeAtual';
 import { compararHierarquia, ComPlano } from '../../lib/hierarquia';
 import { carregarConfigExperiencias, ExperienciaDef, EXPERIENCIAS_PADRAO, tagsVisiveis } from '../../lib/experiencias';
 import { buscarMarcasAtivas, corDaMarca } from '../../lib/marcas';
@@ -191,6 +192,8 @@ function SecaoPadrao() {
   const [carregando, setCarregando] = useState(true);
   // Período do "O que fazer hoje": o título vira seletor (∨).
   const [periodo, setPeriodo] = useState<'hoje' | 'amanha' | 'fim'>('hoje');
+  // 03/12/2026 (Andrea em Palmas via festa de SP): "Hoje na cidade" mostra só o que é da cidade da pessoa.
+  const cidadeAtual = useCidadeAtual().cidade;
   // Rodízio por horário (Em Alta): a lista troca a cada intervalo, como na Home.
   const [cfgRodizio, setCfgRodizio] = useState(CONFIG_RODIZIO_PADRAO);
   useEffect(() => {
@@ -293,7 +296,7 @@ function SecaoPadrao() {
             const ateDom = dow === 0 ? 0 : 7 - dow;
             fim.setDate(fim.getDate() + ateDom);
           }
-          const CAMPOS_EV = 'id, titulo, data_inicio, data_fim, foto_capa_url, estilos_musicais, publico_tags, locais(nome, bairro, bairro_exibicao, plano_comercial, plano_comercial_status, created_at)';
+          const CAMPOS_EV = 'id, titulo, data_inicio, data_fim, foto_capa_url, estilos_musicais, publico_tags, locais(nome, bairro, bairro_exibicao, cidade, plano_comercial, plano_comercial_status, created_at)';
           const evHojeQ = (c: string): any =>
             (supabase.from('eventos') as any).select(c).eq('status', 'aprovado').gte('data_inicio', inicio.toISOString()).lte('data_inicio', fim.toISOString()).order('data_inicio', { ascending: true });
           const evFixQ = (c: string): any =>
@@ -314,7 +317,7 @@ function SecaoPadrao() {
           // Rodada 147 — "Hoje na cidade" mostra só festas e a agenda dos bares do dia (sem lugares abertos).
           const agendaQ = (): any =>
             (supabase.from('agenda_semanal') as any)
-              .select('id, local_id, dia_semana, data, tipo, horario, titulo, foto_url, locais!inner(nome, bairro, bairro_exibicao, status, plano_comercial, plano_comercial_status, created_at, publico_tags)')
+              .select('id, local_id, dia_semana, data, tipo, horario, titulo, foto_url, locais!inner(nome, bairro, bairro_exibicao, cidade, status, plano_comercial, plano_comercial_status, created_at, publico_tags)')
               .eq('ativo', true)
               .eq('locais.status', 'aprovado')
               .limit(400);
@@ -407,7 +410,11 @@ function SecaoPadrao() {
             if (diasPeriodo.length > 1 && dia(a) !== dia(b)) return (a?.quando ?? 0) - (b?.quando ?? 0);
             return compararHierarquia(a?.casa, b?.casa) || (a?.quando ?? 0) - (b?.quando ?? 0);
           });
-          lista = [...acoesHoje, ...juntos];
+          // Só a cidade da pessoa (sem cidade definida, mostra tudo). Ações de marca são nacionais e ficam.
+          const norm = (c?: string | null) => (c || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+          const alvo = norm(cidadeAtual);
+          const daCidade = alvo ? juntos.filter((i) => norm((ordemHoje[i.chave]?.casa as any)?.cidade) === alvo) : juntos;
+          lista = [...acoesHoje, ...daCidade];
         }
       } catch (err) {
         console.error('Erro ao carregar seção:', err);
@@ -421,7 +428,7 @@ function SecaoPadrao() {
     return () => {
       ativo = false;
     };
-  }, [tipo, slotRodizio, cfgRodizio.tamanho, cfgRodizio.completarEmAlta, periodo]);
+  }, [tipo, slotRodizio, cfgRodizio.tamanho, cfgRodizio.completarEmAlta, periodo, cidadeAtual]);
 
   // Filtros do "O que fazer hoje": só aparecem as opções que existem de verdade na lista de hoje.
   const filtrosHoje = useMemo<FiltroDef[]>(() => {
@@ -467,8 +474,9 @@ function SecaoPadrao() {
       onTrocarTitulo={(id) => setPeriodo(id as 'hoje' | 'amanha' | 'fim')}
       tituloSeletor={t('hoje.quando')}
       itens={itensVisiveis}
+      todasAsCidades={tipo === 'trip'}
       carregando={carregando}
-      vazioTexto={tipo === 'hoje' && algumGosto ? 'Nada hoje com esses gostos. Toque em "Limpar" para ver tudo.' : t('secao.vazio')}
+      vazioTexto={tipo === 'hoje' && algumGosto ? 'Nada hoje com esses gostos. Toque em "Limpar" para ver tudo.' : tipo === 'hoje' && cidadeAtual ? `Ainda não tem festa nem agenda de bar hoje em ${cidadeAtual}. Quando as casas daqui publicarem, aparece tudo aqui.` : t('secao.vazio')}
       filtrosExtras={tipo === 'hoje' ? filtrosHoje : undefined}
       onFiltroExtra={(id, valor) => setGostos((g) => ({ ...g, [id]: valor }))}
       onLimparExtras={() => setGostos({})}

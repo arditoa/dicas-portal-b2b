@@ -13,7 +13,7 @@ export const PREFS_VAZIAS: PrefsPush = { festas: false, cupons: false, lembretes
 
 // Telas que o toque numa notificação pode abrir (mesma regra da função de envio).
 // minhas-reservas: aviso da reserva confirmada/recusada (Edge Function avisar-reserva).
-const ROTA_OK = /^\/(evento\/[\w-]+|business\/[\w-]+|marca\/[\w-]+|category\/[\w-]+|secao\/[\w-]+|coupons|ingressos|seguranca|termometro|servicos|volta\/[\w-]+|roteiro\/[\w-]+|roteiros|minhas-reservas|parceiro(\/[\w-]+)*|adm(\/[\w-]+)*|\(tabs\)(\/\w+)?)?$/;
+const ROTA_OK = /^\/(evento\/[\w-]+|business\/[\w-]+|marca\/[\w-]+|category\/[\w-]+|secao\/[\w-]+|coupons|ingressos|seguranca|termometro|servicos|volta\/[\w-]+|roteiro\/[\w-]+|roteiros|minhas-reservas|resumo-do-dia|parceiro(\/[\w-]+)*|adm(\/[\w-]+)*|\(tabs\)(\/\w+)?)?$/;
 export function rotaSegura(rota: unknown): string | null {
   return typeof rota === 'string' && ROTA_OK.test(rota) ? rota : null;
 }

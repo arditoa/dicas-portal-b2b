@@ -1,6 +1,6 @@
 // dez/2026 (B5) — "Benefícios em 1 toque" (desenho "1 · Benefícios em 1 toque").
 // Abre UMA vez logo depois do cadastro e também por Conta › Meus dados compartilhados.
-// "Quero os benefícios" liga, numa ação explícita, os 4 consentimentos de lib/beneficios.ts e grava data/hora
+// "Ligar todos" (antes "Quero os benefícios") liga, numa ação explícita, os 4 consentimentos de lib/beneficios.ts e grava data/hora
 // e a versão do texto. NADA vem marcado antes do toque (LGPD). Orientação e gênero não entram aqui.
 import { ativarTodosAvisos } from '../lib/push';
 import { Feather } from '@expo/vector-icons';
@@ -10,6 +10,7 @@ import { ActivityIndicator, Alert, Image, Pressable, ScrollView, StyleSheet, Tex
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COR, RAIO } from '../components/publico/tema';
 import { useAuth } from '../lib/authContext';
+import { useI18n } from '../lib/i18n';
 import { BENEFICIOS_VAZIO, contarLigados, EstadoBeneficios, ITENS_BENEFICIOS, ligarTodosBeneficios, lerBeneficios, marcarBeneficiosVistos } from '../lib/beneficios';
 
 // 02/12/2026 — ícone e cor por benefício (lista no estilo "Novidades" do iPhone, no lugar dos ✓ repetidos).
@@ -31,6 +32,7 @@ export default function Beneficios() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
+  const { t } = useI18n();
   const [estado, setEstado] = useState<EstadoBeneficios>(BENEFICIOS_VAZIO);
   const [enviando, setEnviando] = useState(false);
 
@@ -106,13 +108,13 @@ export default function Beneficios() {
         ) : (
           // 03/12/2026 (Andrea) — mesmo modelo do botão "Fazer check-in" (BotaoFixoRodape): fundo escuro com toque de rosa,
           // contorno rosa, ícone numa bolinha rosa, título e uma linha do que acontece.
-          <Pressable style={({ pressed }) => [s.botao, pressed && { opacity: 0.85 }]} onPress={() => void aceitar()} disabled={enviando} accessibilityRole="button" accessibilityState={{ busy: enviando }} accessibilityLabel="Quero os benefícios: brindes, cupons e mimo no aniversário">
+          <Pressable style={({ pressed }) => [s.botao, pressed && { opacity: 0.85 }]} onPress={() => void aceitar()} disabled={enviando} accessibilityRole="button" accessibilityState={{ busy: enviando }} accessibilityLabel={`${t('benef.ligarTodos')}. ${t('benef.ligarSub')}`}>
             {enviando ? <ActivityIndicator color="#FFFFFF" /> : (
               <>
                 <View style={s.botaoBola}><Feather name="gift" size={17} color="#FFFFFF" /></View>
                 <View style={{ flexShrink: 1 }}>
-                  <Text style={s.botaoTxt} numberOfLines={1}>Quero os benefícios</Text>
-                  <Text style={s.botaoSub} numberOfLines={1}>Liga tudo, inclusive os avisos · desliga na Conta</Text>
+                  <Text style={s.botaoTxt} numberOfLines={1}>{t('benef.ligarTodos')}</Text>
+                  <Text style={s.botaoSub} numberOfLines={1}>{t('benef.ligarSub')}</Text>
                 </View>
               </>
             )}
@@ -120,11 +122,11 @@ export default function Beneficios() {
         )}
         <View style={s.links}>
           <Pressable onPress={() => router.push('/meus-dados' as any)} style={s.link} accessibilityRole="button">
-            <Text style={s.linkTxtRosa}>Escolher um por um</Text>
+            <Text style={s.linkTxtRosa}>{t('benef.escolher')}</Text>
           </Pressable>
           <Text style={s.linkPonto}>·</Text>
           <Pressable onPress={voltarHome} style={s.link} accessibilityRole="button">
-            <Text style={s.linkTxt}>{todos ? 'Ir para o início' : 'Agora não'}</Text>
+            <Text style={s.linkTxt}>{todos ? t('benef.irInicio') : t('benef.agoraNao')}</Text>
           </Pressable>
         </View>
       </View>

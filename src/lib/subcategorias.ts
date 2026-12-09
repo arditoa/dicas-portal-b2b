@@ -86,6 +86,8 @@ export const SUBCATEGORIAS: Record<string, SubDef[]> = {
     def('Seguros e Finanças', 'Seguros e Finanças', 'shield', ['seguro', 'seguros', 'corretor', 'corretora', 'corretor de seguros', 'financas', 'financeiro', 'financeira', 'credito', 'investimento', 'investimentos', 'consorcio', 'previdencia', 'planejamento financeiro']),
     def('Comunicação e Marketing', 'Comunicação e Marketing', 'message-circle', ['comunicacao', 'marketing', 'comunicacao e marketing', 'publicidade', 'propaganda', 'social media', 'branding', 'midia', 'imprensa', 'assessoria', 'design', 'designer', 'ti', 'tecnologia', 'software', 'desenvolvimento', 'site', 'sites']),
     def('Eventos', 'Eventos', 'gift', ['eventos', 'evento', 'eventos e festas', 'buffet', 'cerimonial', 'locacao', 'decoracao', 'casamento', 'organizacao', 'festa', 'festas']),
+    // 09/12/2026 (Andrea): Massagem em Serviços (massagista que atende em domicílio ou em espaço próprio).
+    def('Massagem', 'Massagem', 'feather', ['massagem', 'massagens', 'massagista', 'massoterapia', 'massoterapeuta', 'massagem relaxante', 'massagem terapeutica', 'quick massage', 'shiatsu', 'reflexologia', 'pedras quentes']),
   ],
   // Educação
   educacao: [

@@ -4,6 +4,7 @@
 // 01/12/2026 — redesenho estilo Apple (desenho "Aprovações" do Modo parceiro): mesmas ações, layout novo.
 //   Ordem: título · Ler QR · Código · Lista VIP esperando · Reservas · Check-ins a confirmar · Entraram hoje · Em análise.
 //   Versão anterior: _to_delete/antes-dez-2026/src__app__parceiro__(abas)__aprovacoes.tsx
+import { pedidoFeitoEm } from '../../../lib/pedidoFeitoEm';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -299,7 +300,7 @@ export default function Aprovacoes() {
               key={rv.id}
               c={c}
               nome={`${rv.nome} · ${rv.pessoas}p`}
-              apoio={`${rv.area} · ${diaReserva(rv.data)} às ${rv.horario}${rv.ocasiao ? ` · ${OCASIAO[rv.ocasiao] || rv.ocasiao}` : ''}${rv.observacao ? ' · com recado' : ''}`}
+              apoio={`${rv.area} · ${diaReserva(rv.data)} às ${rv.horario}${rv.ocasiao ? ` · ${OCASIAO[rv.ocasiao] || rv.ocasiao}` : ''}${rv.observacao ? ' · com recado' : ''}${rv.pedidoEm ? ` · pedido ${pedidoFeitoEm(rv.pedidoEm)}` : ''}`}
               ultimo={i === P.reservas.length - 1}
               ocupado={ocupado === rv.id}
               aoAbrir={() => abrirDetalheReserva(rv)}

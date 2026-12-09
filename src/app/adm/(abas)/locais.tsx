@@ -6,6 +6,7 @@ import { ActivityIndicator, Image, ScrollView, StyleSheet, Text, TextInput, Touc
 import TelaAdm, { CA, sa } from '../../../components/adm/TelaAdm';
 import { PLANOS } from '../../../lib/admin';
 import { CAMPOS_FALTAS, faltasDaCasa } from '../../../lib/adm/faltas';
+import { itensEntrega, lerSinaisEntrega, pendentes } from '../../../lib/adm/entregaPlano';
 import { PLANOS_PAGOS, situacaoVencimento, textoVencimento } from '../../../lib/adm/vencimento';
 import { ROTULO_FALTA } from '../../../components/adm/MensagemCasa';
 import { CATEGORIA_REAL_LABEL } from '../../../lib/categorias';
@@ -16,8 +17,8 @@ type Casa = { id: string; nome: string; categoria: string; bairro: string | null
 const FILTROS = [{ valor: '', rotulo: 'Todas' }, { valor: 'pagos', rotulo: 'Plano pago' }, ...PLANOS, { valor: 'interesse', rotulo: 'Querem plano pago' }, { valor: 'aguardando', rotulo: 'Esperando pagamento' }, { valor: 'pendente', rotulo: 'Em análise' },
   // Dez/2026 — filtros de decisão que o Resumo abre ("Precisa de você").
   { valor: 'vencendo', rotulo: 'Vencem em 7 dias' }, { valor: 'vencidos', rotulo: 'Plano vencido' }, { valor: 'semdata', rotulo: 'Pago sem vencimento' },
-  { valor: 'falta', rotulo: 'Falta algo' }, { valor: 'semagenda', rotulo: 'Bares sem agenda' }, { valor: 'parada', rotulo: 'Paradas há 60 dias' }];
-const FILTROS_AMPLOS = ['falta', 'semagenda', 'vencendo', 'vencidos', 'semdata'];
+  { valor: 'entrega', rotulo: 'Falta pôr no app' }, { valor: 'falta', rotulo: 'Falta algo' }, { valor: 'semagenda', rotulo: 'Bares sem agenda' }, { valor: 'parada', rotulo: 'Paradas há 60 dias' }];
+const FILTROS_AMPLOS = ['falta', 'semagenda', 'vencendo', 'vencidos', 'semdata', 'entrega'];
 const NOME_PLANO: Record<string, string> = Object.fromEntries(PLANOS.map((p) => [p.valor, p.rotulo]));
 
 export default function LocaisAdm() {
@@ -42,7 +43,7 @@ export default function LocaisAdm() {
       if (filtro === 'interesse') q = q.eq('plano_comercial_status', 'interesse');
       else if (filtro === 'aguardando') q = q.eq('plano_comercial_status', 'aguardando_pagamento');
       else if (filtro === 'falta') q = q.eq('status', 'aprovado');
-      else if (['vencendo', 'vencidos', 'semdata'].includes(filtro)) q = q.in('plano_comercial', PLANOS_PAGOS).eq('plano_comercial_status', 'ativo');
+      else if (['vencendo', 'vencidos', 'semdata', 'entrega'].includes(filtro)) q = q.in('plano_comercial', PLANOS_PAGOS).eq('plano_comercial_status', 'ativo');
       else if (filtro === 'semagenda') q = q.eq('status', 'aprovado').eq('categoria', 'lugares');
       else if (filtro === 'parada') q = q.eq('status', 'aprovado').lt('updated_at', new Date(Date.now() - 60 * 864e5).toISOString());
       else if (filtro === 'pendente') q = q.eq('status', 'pendente');
@@ -54,6 +55,8 @@ export default function LocaisAdm() {
       if (filtro === 'vencendo') res = res.filter((c) => situacaoVencimento(c) === 'vencendo');
       if (filtro === 'vencidos') res = res.filter((c) => situacaoVencimento(c) === 'vencido');
       if (filtro === 'semdata') res = res.filter((c) => situacaoVencimento(c) === 'semdata');
+      // Dez/2026 — pagou e ainda falta pôr no app (frase do banner, cupom, foto ou vencimento).
+      if (filtro === 'entrega') { const sx = await lerSinaisEntrega(res.map((c) => c.id)); res = res.filter((c) => pendentes(itensEntrega(c as any, sx)).length > 0); }
       if (filtro === 'semagenda') {
         const ag = await supabase.from('agenda_semanal').select('local_id').eq('ativo', true).in('local_id', res.map((c) => c.id));
         const com = new Set(((ag.data as { local_id: string }[]) || []).map((x) => x.local_id));

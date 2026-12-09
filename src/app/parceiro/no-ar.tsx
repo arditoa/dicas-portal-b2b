@@ -8,6 +8,7 @@ import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Image, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { CP, ESP, RAIO, TelaParceiro, TituloSecao } from '../../components/parceiro/TelaParceiro';
+import ReciboEntrega from '../../components/parceiro/ReciboEntrega';
 import { obterBanners } from '../../lib/parceiro/banner';
 import { recursosDaCategoria, useModoParceiro } from '../../lib/modoParceiro';
 import { nivelDoPlano } from '../../lib/parceiroMenu';
@@ -95,6 +96,8 @@ export default function NoArAgora() {
       <TouchableOpacity style={a.verPagina} onPress={() => router.push(`/business/${localId}` as any)} accessibilityRole="button">
         <Feather name="eye" size={16} color="#FFF" /><Text style={a.verPaginaTxt}>Ver minha página como o cliente vê</Text>
       </TouchableOpacity>
+      {/* Dez/2026 — recibo de entrega: quanto a casa apareceu nos espaços pagos (migração 181). */}
+      {nivelDoPlano(localAtivo.plano_comercial) !== 'gratuito' && <ReciboEntrega localId={localId} />}
       {!dados ? <ActivityIndicator color={CP.rosa} style={{ marginTop: ESP.xl }} /> : (
         <>
           <TituloSecao texto="Na sua página" />
@@ -112,7 +115,7 @@ export default function NoArAgora() {
 const a = StyleSheet.create({
   voltar: { flexDirection: 'row', alignItems: 'center', gap: 2, marginTop: ESP.s, minHeight: 44, alignSelf: 'flex-start' },
   voltarTxt: { color: CP.dim, fontSize: 12, fontWeight: '700' },
-  verPagina: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: '#E5E5EA', borderRadius: RAIO.s, minHeight: 46 },
+  verPagina: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: CP.rosa, borderRadius: RAIO.s, minHeight: 46 },
   verPaginaTxt: { color: '#FFF', fontSize: 14, fontWeight: '800' },
   lista: { backgroundColor: CP.card, borderColor: CP.borda, borderWidth: 1, borderRadius: RAIO.m, overflow: 'hidden' },
   linha: { flexDirection: 'row', alignItems: 'center', gap: ESP.m, padding: ESP.m, minHeight: 60 },

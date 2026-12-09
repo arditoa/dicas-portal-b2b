@@ -359,6 +359,17 @@ export default function VitrineAdm() {
       aoAtualizar={async () => { setAtualizando(true); await carregar(); setAtualizando(false); }}>
       {banners === null ? <ActivityIndicator color={CA.rosa} /> : (
         <>
+          {/* Dez/2026 — antes de colocar alguém num lugar: quantas vagas sobram e se cada casa paga recebeu o combinado. */}
+          {lugar === null && (
+            <View style={{ flexDirection: 'row', gap: 8, marginBottom: 14 }}>
+              <TouchableOpacity style={[sa.card, { flex: 1, marginBottom: 0, gap: 4 }]} onPress={() => router.push('/adm/vagas' as any)} accessibilityRole="button">
+                <Feather name="grid" size={16} color={CA.rosa} /><Text style={[sa.tit, { fontSize: 13.5 }]}>Mapa de vagas</Text><Text style={sa.sub}>Quem está onde, quanto sobra, reservas e lista de espera</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={[sa.card, { flex: 1, marginBottom: 0, gap: 4 }]} onPress={() => router.push('/adm/entrega' as any)} accessibilityRole="button">
+                <Feather name="bar-chart-2" size={16} color={CA.rosa} /><Text style={[sa.tit, { fontSize: 13.5 }]}>Recibo de entrega</Text><Text style={sa.sub}>Cada casa paga apareceu a parte justa?</Text>
+              </TouchableOpacity>
+            </View>
+          )}
           {lugar === null && (
             <View style={[e.blocoTopo, { marginTop: 0 }]}>
               <Text style={e.blocoTit}>Categorias na ordem da Home</Text>
@@ -421,7 +432,7 @@ export default function VitrineAdm() {
                   <View style={sa.linha}>
                     <TouchableOpacity style={{ flex: 1 }} onPress={() => setAberta(abertaAqui ? null : `caixa:${c.chave}`)} accessibilityRole="button">
                       <Text style={[sa.tit, !c.ativo && { color: CA.fraco }]}>{c.titulo}</Text>
-                      <Text style={sa.sub}>{c.tipo === 'padrao' ? 'Lista automática' : c.tipo === 'link' ? 'Abre uma página' : 'Escolha da equipe'}{lista.length ? ` · ${lista.length} ${lista.length === 1 ? 'casa marcada' : 'casas marcadas'}` : ''}</Text>
+                      <Text style={sa.sub}>{c.chave === 'hoje' || c.chave === 'em-alta' ? 'Fileira de cartazes na Home' : c.chave === 'experiencia' ? 'Banner com pílulas na Home' : c.tipo === 'padrao' ? 'Lista automática' : c.tipo === 'link' ? 'Abre uma página' : 'Escolha da equipe'}{lista.length ? ` · ${lista.length} ${lista.length === 1 ? 'casa marcada' : 'casas marcadas'}` : ''}</Text>
                     </TouchableOpacity>
                     <TouchableOpacity onPress={() => router.push(`/adm/caixa-editar?chave=${encodeURIComponent(c.chave)}` as any)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }} accessibilityRole="button" accessibilityLabel={`Editar ${c.titulo}`}><Feather name="edit-2" size={15} color={CA.dim} /></TouchableOpacity>
                     <Switch value={c.ativo} onValueChange={(v) => void ligarCaixa(c, v)} trackColor={{ true: CA.verde, false: '#3A3950' }} thumbColor="#FFF" />

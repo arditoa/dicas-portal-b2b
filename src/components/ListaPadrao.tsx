@@ -3,7 +3,7 @@
 // a escolha de experiências usam o MESMO layout da página de categoria:
 // voltar + logo, título grande, busca, chips (Em Alta / Todas) e cartões.
 import FotoRedonda from './publico/FotoRedonda';
-import { Feather } from '@expo/vector-icons';
+import { Feather, Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { ReactNode, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, Image, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
@@ -39,7 +39,7 @@ import { ComSeloFundador } from './SeloFundador';
 import { buscarIdsFundadores } from '../lib/vitrine';
 // Campos de `locais` que as listas precisam (inclui o que deveIncluirEm/abertoAgora leem).
 export const CAMPOS_LOCAL =
-  'id, nome, categoria, subcategoria, descricao, bairro, bairro_exibicao, cidade, foto_capa_url, galeria_fotos, logo_url, rating_media, rating_total, plano_destaque, destaque_secao_fixada, destaque_secoes, destaque_ate, plano_comercial, plano_comercial_status, horario_funcionamento, lat, lng, publico_tags';
+  'id, nome, categoria, subcategoria, descricao, bairro, bairro_exibicao, cidade, atendimento_tipo, foto_capa_url, galeria_fotos, logo_url, rating_media, rating_total, plano_destaque, destaque_secao_fixada, destaque_secoes, destaque_ate, plano_comercial, plano_comercial_status, horario_funcionamento, lat, lng, publico_tags';
 
 export interface ItemLista {
   chave: string;
@@ -67,7 +67,12 @@ export interface ItemLista {
   lat?: number | null;
   lng?: number | null;
   publicoTags?: string[];
+  /** 07/12/2026 — cidade do local (filtro "só a cidade da pessoa"); online = atende de qualquer lugar */
+  cidade?: string | null;
+  online?: boolean;
 }
+
+const normCidadeLista = (c?: string | null) => (c || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
 
 export function fotoDoLocal(l: any): string | null {
   return l.foto_capa_url || l.galeria_fotos?.[0] || null;
@@ -109,6 +114,8 @@ export function localParaItem(l: any, extra: Partial<ItemLista> = {}): ItemLista
     lat: l.lat ?? null,
     lng: l.lng ?? null,
     publicoTags: Array.isArray(l.publico_tags) ? l.publico_tags : [],
+    cidade: l.cidade ?? null,
+    online: l.atendimento_tipo === 'online',
     ...extra,
   };
 }
@@ -164,6 +171,8 @@ interface Props {
   onFiltroExtra?: (id: string, valor?: string) => void;
   onLimparExtras?: () => void;
   iconesSempre?: boolean; // mostra todos os ícones, mesmo os sem locais ainda
+  /** 07/12/2026 — Dicas Trip: mostra locais de todas as cidades */
+  todasAsCidades?: boolean;
   semPublico?: boolean; // a tela já traz o seu próprio filtro "Público"
   // Título com setinha ∨ (seletor de período, ex.: Hoje / Amanhã / Fim de semana).
   opcoesTitulo?: OpcaoTitulo[];
@@ -172,13 +181,16 @@ interface Props {
   tituloSeletor?: string;
 }
 
-export default function ListaPadrao({ titulo, subtitulo, itens, carregando, vazioTexto, vazioIcone = 'map-pin', chipInicial = 'Todas', rodape, patrocinado, patrocinadoRotulo = 'PATROCINADO', filtros, topo, opcoesTitulo, valorTitulo, onTrocarTitulo, tituloSeletor, modoHome, bannerMaster, iconesFiltro, filtrosExtras, onFiltroExtra, onLimparExtras, semPublico, iconesSempre }: Props) {
+export default function ListaPadrao({ titulo, subtitulo, itens, carregando, vazioTexto, vazioIcone = 'map-pin', chipInicial = 'Todas', rodape, patrocinado, patrocinadoRotulo = 'PATROCINADO', filtros, topo, opcoesTitulo, valorTitulo, onTrocarTitulo, tituloSeletor, modoHome, bannerMaster, iconesFiltro, filtrosExtras, onFiltroExtra, onLimparExtras, semPublico, iconesSempre, todasAsCidades }: Props) {
   const router = useRouter();
   const [idsFundadorLista, setIdsFundadorLista] = useState<Set<string>>(new Set());
   useEffect(() => { buscarIdsFundadores().then((ids) => setIdsFundadorLista(new Set(ids))).catch(() => {}); }, []);
   const insets = useSafeAreaInsets();
   const [busca, setBusca] = useState('');
   const cidadeLista = useCidadeAtual().cidade;
+  // 07/12/2026 — só os locais da cidade da pessoa (menos Dicas Trip e quem atende on-line). Itens sem cidade ficam.
+  const alvoCidade = todasAsCidades ? '' : normCidadeLista(cidadeLista);
+  itens = alvoCidade ? itens.filter((i) => i.cidade == null || i.online || normCidadeLista(i.cidade) === alvoCidade) : itens;
   const [chip, setChip] = useState<string | null>(null);
   // Modo Home: filtros Perto/Público e categoria escolhida nos ícones.
   const [perto, setPerto] = useState<string | undefined>();
@@ -415,7 +427,7 @@ export default function ListaPadrao({ titulo, subtitulo, itens, carregando, vazi
                       )}
                       {item.nota !== undefined && (
                         <View style={styles.ratingBadge}>
-                          <Feather name="star" size={12} color={COLORS.gold} />
+                          <Ionicons name="star" size={12} color={COLORS.gold} />
                           <Text style={styles.ratingText}>{item.nota != null ? item.nota.toFixed(1) : '—'}</Text>
                         </View>
                       )}

@@ -2,6 +2,7 @@
 // Mostra as reservas da pessoa (RLS: user_id = eu), com a situação: aguardando, confirmada, recusada, cancelada,
 // compareceu, não veio. Dá para cancelar as que ainda vão acontecer (responder_reserva 'cancelada', migração 102)
 // e abrir a página da casa ou fazer outra reserva.
+import { pedidoFeitoEm } from '../lib/pedidoFeitoEm';
 import TopoApp from '../components/TopoApp';
 import { TituloTela } from '../components/CabecalhoTela';
 import { Feather } from '@expo/vector-icons';
@@ -23,7 +24,7 @@ const SITUACAO: Record<string, { txt: string; cor: string; icone: keyof typeof F
   nao_veio: { txt: 'Marcada como não compareceu', cor: '#A0A0B2', icone: 'user-x' },
 };
 const OCASIAO: Record<string, string> = { date: 'Date', aniversario: 'Aniversário', amigos: 'Amigos', trabalho: 'Trabalho', outro: 'Outro' };
-type Reserva = { id: string; local_id: string; area_nome: string; data: string; horario: string; pessoas: number; ocasiao: string | null; status: string; resposta: string | null; locais: { nome: string } | null };
+type Reserva = { id: string; local_id: string; area_nome: string; data: string; horario: string; pessoas: number; ocasiao: string | null; status: string; resposta: string | null; created_at?: string | null; locais: { nome: string } | null };
 
 const hoje = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const quando = (r: Reserva) => {
@@ -44,7 +45,7 @@ export default function MinhasReservas() {
     if (!logado || !user) { setCarregando(false); return; }
     const { data } = await supabase
       .from('reservas')
-      .select('id, local_id, area_nome, data, horario, pessoas, ocasiao, status, resposta, locais(nome)')
+      .select('id, local_id, area_nome, data, horario, pessoas, ocasiao, status, resposta, created_at, locais(nome)')
       .eq('user_id', user.id)
       .order('data', { ascending: false })
       .order('horario', { ascending: false })
@@ -80,6 +81,7 @@ export default function MinhasReservas() {
         <TouchableOpacity onPress={() => router.push(`/business/${r.local_id}` as any)} accessibilityRole="button">
           <Text style={s.casa}>{r.locais?.nome || 'Casa'}</Text>
           <Text style={s.linha}>{quando(r)} · {r.pessoas} pessoa{r.pessoas === 1 ? '' : 's'} · {r.area_nome}{r.ocasiao ? ` · ${OCASIAO[r.ocasiao] || r.ocasiao}` : ''}</Text>
+          {!!r.created_at && <Text style={s.linha}>Pedido feito {pedidoFeitoEm(r.created_at)}</Text>}
         </TouchableOpacity>
         <View style={s.status}>
           <Feather name={st.icone} size={14} color={st.cor} />

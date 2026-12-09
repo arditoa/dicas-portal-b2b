@@ -8,6 +8,7 @@ import * as Location from 'expo-location';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCallback, useEffect, useState } from 'react';
 import { Platform } from 'react-native';
+import { cidadeMaisProxima } from '../lib/cidadeMaisProxima';
 
 // 02/12/2026 — cidade escolhida à mão ("vou para SP e quero ver o que vai rolar").
 // Guardada só no aparelho. Enquanto houver uma, o app inteiro (Home, categorias,
@@ -38,16 +39,19 @@ export interface CidadeAtual {
 async function lerCidade(): Promise<CidadeAtual> {
   const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
   const coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-  if (Platform.OS === 'web') return { cidade: null, bairro: null, coords };
+  // 07/12/2026 — na web (e quando o celular não devolve o nome) a cidade vem do local cadastrado mais perto.
+  // Antes ficava sem cidade e o app mostrava tudo (São Paulo para quem está em outra cidade).
+  const porPerto = async () => { try { return await cidadeMaisProxima(coords.lat, coords.lng); } catch { return null; } };
+  if (Platform.OS === 'web') return { cidade: await porPerto(), bairro: null, coords };
   try {
     const [end] = await Location.reverseGeocodeAsync({ latitude: coords.lat, longitude: coords.lng });
     return {
-      cidade: end?.city || end?.subregion || null,
+      cidade: end?.city || end?.subregion || (await porPerto()),
       bairro: end?.district || null,
       coords,
     };
   } catch {
-    return { cidade: null, bairro: null, coords };
+    return { cidade: await porPerto(), bairro: null, coords };
   }
 }
 

@@ -2,6 +2,7 @@
 // Quem fica na porta (permissão 'porta', inclusive o aparelho da porta por PIN) ou quem cuida das reservas
 // ('lista_vip') vê as reservas de hoje e marca se a pessoa veio ou não (responder_reserva, migração 110).
 // Confirmar e recusar continuam em Aprovações (só 'lista_vip').
+import { pedidoFeitoEm } from '../../lib/pedidoFeitoEm';
 import { Feather } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
@@ -11,7 +12,7 @@ import { CP, ESP, RAIO, TelaParceiro } from '../../components/parceiro/TelaParce
 import { recursosDaCategoria, useModoParceiro } from '../../lib/modoParceiro';
 import { supabase } from '../../lib/supabase';
 
-type Reserva = { id: string; nome: string; area_nome: string; horario: string; pessoas: number; ocasiao: string | null; observacao: string | null; status: string };
+type Reserva = { id: string; nome: string; area_nome: string; horario: string; pessoas: number; ocasiao: string | null; observacao: string | null; status: string; created_at?: string | null };
 type Filtro = 'faltam' | 'chegaram' | 'todas';
 const OCASIAO: Record<string, string> = { date: 'Date', aniversario: 'Aniversário', amigos: 'Amigos', trabalho: 'Trabalho', outro: 'Outro' };
 // "Hoje" no fuso de Brasília, igual à regra do banco (migração 110).
@@ -30,7 +31,7 @@ export default function ReservasHoje() {
     if (!liberado || !localAtivo) return;
     const { data } = await supabase
       .from('reservas')
-      .select('id, nome, area_nome, horario, pessoas, ocasiao, observacao, status')
+      .select('id, nome, area_nome, horario, pessoas, ocasiao, observacao, status, created_at')
       .eq('local_id', localAtivo.local_id)
       .eq('data', hoje())
       .in('status', ['aguardando', 'confirmada', 'compareceu', 'nao_veio'])
@@ -90,7 +91,7 @@ export default function ReservasHoje() {
                   <Text style={a.hora}>{r.horario.slice(0, 5)}</Text>
                   <View style={{ flex: 1 }}>
                     <Text style={a.titulo}>{r.nome}</Text>
-                    <Text style={a.sub}>{r.pessoas} pessoa{r.pessoas === 1 ? '' : 's'} · {r.area_nome}{r.ocasiao ? ` · ${OCASIAO[r.ocasiao] || r.ocasiao}` : ''}</Text>
+                    <Text style={a.sub}>{r.pessoas} pessoa{r.pessoas === 1 ? '' : 's'} · {r.area_nome}{r.ocasiao ? ` · ${OCASIAO[r.ocasiao] || r.ocasiao}` : ''}{r.created_at ? ` · pedido ${pedidoFeitoEm(r.created_at)}` : ''}</Text>
                     {!!r.observacao && <Text style={a.obs}>“{r.observacao}”</Text>}
                   </View>
                 </View>

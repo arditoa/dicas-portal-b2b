@@ -4,9 +4,10 @@
 // ou está em período de destaque tem mais chance de abrir na frente); no máximo 4.
 // Se a tabela ainda não existir ou a consulta falhar, devolve `null` e a tela usa a lista antiga do código.
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Linking } from 'react-native';
 
+import CartaoCarnaval from '../components/CartaoCarnaval';
 import type { Anuncio } from '../components/CarrosselAnuncios';
 import { useAuth } from './authContext';
 import { registrarAviso } from './avisos';
@@ -33,6 +34,13 @@ export type BannerDB = {
 };
 
 const MAX_BANNERS = 4;
+
+// Campanhas de "Quero ser avisada(o)" que o banner pode registrar (destino 'aviso:<chave>').
+export const CAMPANHAS_AVISO: { chave: string; rotulo: string }[] = [
+  { chave: 'carnaval2027', rotulo: 'Carnaval LGBT+ 2027' },
+  { chave: 'brasil2027', rotulo: 'Brasil 2027' },
+];
+const ROTULO_AVISO: Record<string, string> = Object.fromEntries(CAMPANHAS_AVISO.map((c) => [c.chave, c.rotulo]));
 
 function pesoEfetivo(b: BannerDB, hoje: string): number {
   const dentro = !!b.peso_periodo && !!b.periodo_inicio && !!b.periodo_fim && hoje >= b.periodo_inicio && hoje <= b.periodo_fim;
@@ -110,11 +118,13 @@ export function useAnunciosApp(
   const abrir = useCallback(
     (b: BannerDB) => {
       const d = (b.destino || '').trim();
-      if (d === 'aviso:brasil2027') {
+      if (d.startsWith('aviso:')) {
+        // 09/12/2026 — "Quero ser avisada(o)" vale para qualquer campanha (aviso:brasil2027, aviso:carnaval2027…).
+        const alvo = d.slice(6);
         registrarAviso({
           userId: user?.id,
-          alvo: 'brasil2027',
-          alvoLabel: 'Brasil 2027',
+          alvo,
+          alvoLabel: ROTULO_AVISO[alvo] || b.tag || alvo,
           t,
           irParaLogin: () => router.push('/(tabs)/profile'),
         });
@@ -148,7 +158,10 @@ export function useAnunciosApp(
         fotoUrl: (b as any).estilo === 'foto' && (b as any).foto_url ? (b as any).foto_url : undefined,
         fotoModo: (b as any).estilo === 'foto' && (b as any).foto_url ? ('fundo' as const) : undefined,
         rotulo,
-        custom: b.chave ? extras?.custom?.[b.chave] : undefined,
+        // 09/12/2026 — o banner do Carnaval usa cartão próprio: contagem regressiva + "Avise-me" que grava + janela "O que vem por aí".
+        custom: b.chave === 'carnaval2027'
+          ? createElement(CartaoCarnaval, { onToque: () => registrar(b.id, 'clique') })
+          : b.chave ? extras?.custom?.[b.chave] : undefined,
         onPress: () => {
           registrar(b.id, 'clique');
           abrir(b);

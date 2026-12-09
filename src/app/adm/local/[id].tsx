@@ -16,10 +16,13 @@ import MensagemCasa, { ROTULO_FALTA } from '../../../components/adm/MensagemCasa
 import { faltasDaCasa, SECAO_DA_FALTA } from '../../../lib/adm/faltas';
 import { situacaoVencimento, textoVencimento } from '../../../lib/adm/vencimento';
 import { carregarConfigExperiencias, ConfigExperiencias, limiteDoPlano } from '../../../lib/experiencias';
+import { ItemEntrega, itensEntrega, lerSinaisEntrega } from '../../../lib/adm/entregaPlano';
+import { outroFundadorNoBairro } from '../../../lib/adm/vagas';
+import { COR_SINAL, LinhaEntrega, TXT_SINAL, buscarMinhaEntrega, compensar, espacoDividido, nomeEspaco, pctJusto, sinalDe } from '../../../lib/entrega';
 
 type Casa = { id: string; nome: string; categoria: string; subcategoria: string | null; bairro: string | null; cidade: string | null; status: string; plano_comercial: string | null;
   plano_comercial_status: string | null; destaque_secoes: string[] | null; foto_capa_url: string | null; instagram: string | null; experiencias?: string[] | null;
-  galeria_fotos?: string[] | null; lat?: number | null; lng?: number | null; contato_telefone?: string | null; contato_nome?: string | null; plano_vence_em?: string | null };
+  galeria_fotos?: string[] | null; lat?: number | null; lng?: number | null; contato_telefone?: string | null; contato_nome?: string | null; plano_vence_em?: string | null; logo_url?: string | null };
 type Onde = { plano: string; plano_status: string; status: string; mp_conectado: boolean; lugares: { lugar: string; motivo: string; ok: boolean; banner_id?: string }[] };
 type Caixa = { chave: string; titulo: string; tipo: string };
 
@@ -32,6 +35,8 @@ export default function FichaLocalAdm() {
   const [onde, setOnde] = useState<Onde | null>(null);
   const [caixas, setCaixas] = useState<Caixa[]>([]);
   const [erroOnde, setErroOnde] = useState('');
+  const [checklist, setChecklist] = useState<ItemEntrega[]>([]);
+  const [recibo, setRecibo] = useState<LinhaEntrega[] | null>(null);
   // Categorias da casa: principal (locais.categoria/subcategoria) + extras (local_categorias_extra).
   type Extra = { categoria: string; subcategoria: string | null };
   const [extras, setExtras] = useState<Extra[]>([]);
@@ -45,11 +50,16 @@ export default function FichaLocalAdm() {
 
   const carregar = useCallback(async () => {
     const [l, o, cx] = await Promise.all([
-      supabase.from('locais').select('id, nome, categoria, subcategoria, bairro, cidade, status, plano_comercial, plano_comercial_status, destaque_secoes, foto_capa_url, instagram, experiencias, galeria_fotos, lat, lng, contato_telefone, contato_nome, plano_vence_em').eq('id', id).maybeSingle(),
+      supabase.from('locais').select('id, nome, categoria, subcategoria, bairro, cidade, status, plano_comercial, plano_comercial_status, destaque_secoes, foto_capa_url, instagram, experiencias, galeria_fotos, lat, lng, contato_telefone, contato_nome, plano_vence_em, logo_url').eq('id', id).maybeSingle(),
       supabase.rpc('admin_onde_aparece', { p_local: id }),
       supabase.from('home_caixas').select('chave, titulo, tipo').eq('tipo', 'curadoria').order('ordem'),
     ]);
     setC((l.data as Casa) || null);
+    // Dez/2026 — entrega do plano: o que o plano dá e se já está no ar + quanto apareceu (migração 181).
+    if (l.data) {
+      void lerSinaisEntrega([id]).then((sx) => setChecklist(itensEntrega(l.data as any, sx)));
+      void buscarMinhaEntrega(id, 30).then((r) => setRecibo(r.erro ? null : r.linhas));
+    }
     if (o.error) setErroOnde(o.error.message.includes('admin_onde_aparece') ? 'Rode a migração 133 para ver onde a casa aparece.' : o.error.message);
     else setOnde(o.data as Onde);
     setCaixas((cx.data as Caixa[]) || []);
@@ -91,8 +101,16 @@ export default function FichaLocalAdm() {
     if (aviso) Alert.alert('Pronto', aviso);
   }
 
-  function trocarPlano(p: string) {
+  async function trocarPlano(p: string) {
     if (!c || p === (c.plano_comercial || 'freemium')) return;
+    // Dez/2026 — regra de exclusividade: 1 Fundador por categoria em cada bairro.
+    const outro = p === 'fundador' ? await outroFundadorNoBairro(c) : null;
+    if (outro) {
+      const seguir = await new Promise<boolean>((ok) => Alert.alert('Já tem Fundador neste bairro',
+        `${outro} já é Fundador em ${CATEGORIA_REAL_LABEL[c.categoria] || c.categoria} no bairro ${c.bairro}. A regra é 1 por categoria em cada bairro. Seguir mesmo assim?`,
+        [{ text: 'Voltar', style: 'cancel', onPress: () => ok(false) }, { text: 'Seguir', style: 'destructive', onPress: () => ok(true) }]));
+      if (!seguir) return;
+    }
     Alert.alert('Mudar plano?', `${c.nome} passa para o plano ${PLANOS.find((x) => x.valor === p)?.rotulo}. Muda na hora o que a casa pode usar e onde aparece.`, [
       { text: 'Cancelar', style: 'cancel' },
       { text: 'Mudar', onPress: () => void mudar({ plano_comercial: p, plano_comercial_status: 'ativo' }) },
@@ -252,7 +270,7 @@ export default function FichaLocalAdm() {
 
       <Text style={sa.secao}>PLANO</Text>
       <View style={[sa.card, { gap: 12 }]}>
-        <Chips rotulo="Plano" opcoes={PLANOS as any} valor={c.plano_comercial || 'freemium'} aoMudar={(v) => trocarPlano(String(v))} />
+        <Chips rotulo="Plano" opcoes={PLANOS as any} valor={c.plano_comercial || 'freemium'} aoMudar={(v) => void trocarPlano(String(v))} />
         <Chips rotulo="Situação do pagamento" opcoes={STATUS_PLANO as any} valor={c.plano_comercial_status || 'ativo'} aoMudar={(v) => void mudar({ plano_comercial_status: String(v) })} />
         {/* Dez/2026: vencimento do plano pago. Ao ativar, o banco põe 30 dias; aqui a equipe renova. */}
         {situacaoVencimento(c) && (
@@ -278,6 +296,49 @@ export default function FichaLocalAdm() {
           </View>
         )}
       </View>
+
+      {/* Dez/2026 — Entrega do plano: checklist "Colocar no app" e quanto a casa apareceu nos espaços pagos. */}
+      {checklist.length > 0 && (
+        <>
+          <Text style={sa.secao}>ENTREGA DO PLANO</Text>
+          <View style={sa.lista}>
+            {checklist.map((x, i) => (
+              <TouchableOpacity key={x.chave} style={[sa.linha, i < checklist.length - 1 && sa.borda]} disabled={!x.ir} onPress={() => x.ir && router.push(x.ir as any)} accessibilityRole={x.ir ? 'button' : undefined}>
+                <Feather name={x.ok ? 'check-circle' : 'circle'} size={16} color={x.ok ? CA.verde : CA.amarelo} />
+                <View style={{ flex: 1 }}><Text style={sa.tit}>{x.txt}</Text><Text style={sa.sub}>{x.ok ? 'Entregue' : `Pendente · ${x.detalhe}`}</Text></View>
+                {!!x.ir && <Feather name="chevron-right" size={16} color={CA.fraco} />}
+              </TouchableOpacity>
+            ))}
+          </View>
+          {recibo && recibo.length > 0 && (
+            <View style={sa.card}>
+              <Text style={[sa.tit, { marginBottom: 4 }]}>Quanto apareceu em 30 dias</Text>
+              {recibo.map((l) => {
+                const s = espacoDividido(l.secao) ? sinalDe(l) : 'poucos';
+                const p = pctJusto(l);
+                return (
+                  <View key={l.secao} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6, borderTopWidth: 1, borderTopColor: CA.borda }}>
+                    <View style={{ flex: 1 }}><Text style={sa.tit}>{nomeEspaco(l.secao)}</Text><Text style={sa.sub}>{l.exibicoes} na tela · {l.cliques} toques{espacoDividido(l.secao) ? ` · ${TXT_SINAL[s]}` : ' · espaço fixo'}</Text></View>
+                    {espacoDividido(l.secao) && p !== null && <Text style={{ color: COR_SINAL[s], fontSize: 14, fontWeight: '800' }}>{p}%</Text>}
+                  </View>
+                );
+              })}
+              {recibo.some((l) => espacoDividido(l.secao) && ['vermelho', 'amarelo'].includes(sinalDe(l))) && (
+                <TouchableOpacity style={[sa.botaoSec, { marginTop: 8, borderColor: CA.rosa, alignSelf: 'flex-start' }]} accessibilityRole="button" onPress={() => {
+                  const pior = recibo.filter((l) => espacoDividido(l.secao)).sort((a, b) => (pctJusto(a) ?? 999) - (pctJusto(b) ?? 999))[0];
+                  Alert.alert('Compensar por 7 dias?', `${c.nome} ganha um cartão extra, sempre na frente, em ${nomeEspaco(pior.secao)}. Ninguém perde a vez.`, [
+                    { text: 'Voltar', style: 'cancel' },
+                    { text: 'Compensar', onPress: async () => { const er = await compensar(c.id, pior.secao, 7, `Entrega ${pctJusto(pior) ?? 0}% do justo`); Alert.alert(er ? 'Compensar' : 'Pronto', er || 'Compensação ligada por 7 dias.'); } },
+                  ]);
+                }}>
+                  <Feather name="trending-up" size={13} color={CA.rosa} /><Text style={[sa.botaoSecTxt, { color: CA.rosa }]}>Compensar</Text>
+                </TouchableOpacity>
+              )}
+              <TouchableOpacity style={sa.mais} onPress={() => router.push('/adm/entrega' as any)} accessibilityRole="button"><Text style={sa.maisTxt}>Recibo de todas as casas</Text><Feather name="chevron-right" size={14} color={CA.rosa} /></TouchableOpacity>
+            </View>
+          )}
+        </>
+      )}
 
       <Text style={sa.secao}>CAIXAS DA HOME (ESCOLHA DA EQUIPE)</Text>
       <View style={sa.lista}>

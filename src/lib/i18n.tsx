@@ -19,11 +19,17 @@ const CHAVE = 'dicas_idioma';
 type Dic = Record<string, string>;
 
 const pt: Dic = {
+  // 03/12/2026 — Benefícios ("Ganhe mais saindo com o Dicas")
+  'benef.ligarTodos': 'Quero os benefícios',
+  'benef.ligarSub': 'E receber os avisos no celular',
+  'benef.escolher': 'Escolher quais',
+  'benef.agoraNao': 'Agora não',
+  'benef.irInicio': 'Ir para o início',
   // 03/12/2026 — Termômetro da noite
   'termo.titulo': 'Termômetro da noite',
-  'termo.sub': 'Veja quais lugares estão bombando agora, segundo quem já chegou.',
-  'termo.vazioTit': 'A noite ainda não começou',
-  'termo.vazioTxt': 'Quando a galera chegar nos bares e festas e fizer check-in, os lugares mais cheios aparecem aqui.',
+  'termo.sub': 'Os lugares mais cheios agora, segundo quem já está lá.',
+  'termo.vazioTit': 'A noite ainda está começando',
+  'termo.vazioTxt': 'Ninguém fez check-in ainda. Quando a galera chegar nos bares e festas, você vê aqui onde está mais cheio.',
   'termo.verHoje': 'Ver o que tem hoje',
   'trip.tagDestino': 'DESTINO',
   'trip.verGuia': 'Ver guia completo',
@@ -199,11 +205,17 @@ const pt: Dic = {
 };
 
 const en: Dic = {
+  // 03/12/2026 — Benefícios ("Ganhe mais saindo com o Dicas")
+  'benef.ligarTodos': 'I want the perks',
+  'benef.ligarSub': 'And get alerts on my phone',
+  'benef.escolher': 'Choose which ones',
+  'benef.agoraNao': 'Not now',
+  'benef.irInicio': 'Go to home',
   // 03/12/2026 — Termômetro da noite
   'termo.titulo': 'Nightlife thermometer',
-  'termo.sub': 'See which places are buzzing right now, according to people who are already there.',
-  'termo.vazioTit': "The night hasn't started yet",
-  'termo.vazioTxt': 'When people arrive at bars and parties and check in, the busiest places show up here.',
+  'termo.sub': 'The busiest places right now, according to people who are already there.',
+  'termo.vazioTit': 'The night is just getting started',
+  'termo.vazioTxt': 'No one has checked in yet. Once people arrive at bars and parties, you will see here where it is busiest.',
   'termo.verHoje': "See what's on today",
   'trip.tagDestino': 'DESTINATION',
   'trip.verGuia': 'See full guide',
@@ -396,11 +408,17 @@ const en: Dic = {
 };
 
 const es: Dic = {
+  // 03/12/2026 — Benefícios ("Ganhe mais saindo com o Dicas")
+  'benef.ligarTodos': 'Quiero los beneficios',
+  'benef.ligarSub': 'Y recibir los avisos en el celular',
+  'benef.escolher': 'Elegir cuáles',
+  'benef.agoraNao': 'Ahora no',
+  'benef.irInicio': 'Ir al inicio',
   // 03/12/2026 — Termômetro da noite
   'termo.titulo': 'Termómetro de la noche',
-  'termo.sub': 'Mira qué lugares están a tope ahora, según quienes ya llegaron.',
-  'termo.vazioTit': 'La noche todavía no empezó',
-  'termo.vazioTxt': 'Cuando la gente llegue a los bares y fiestas y haga check-in, los lugares más llenos aparecen aquí.',
+  'termo.sub': 'Los lugares más llenos ahora, según quienes ya están allí.',
+  'termo.vazioTit': 'La noche apenas está empezando',
+  'termo.vazioTxt': 'Nadie hizo check-in todavía. Cuando la gente llegue a los bares y fiestas, verás aquí dónde hay más movimiento.',
   'termo.verHoje': 'Ver qué hay hoy',
   'trip.tagDestino': 'DESTINO',
   'trip.verGuia': 'Ver guía completa',

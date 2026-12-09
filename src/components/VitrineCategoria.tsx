@@ -13,6 +13,7 @@ import { ReactNode, useEffect, useMemo, useState } from 'react';
 import { Image, Linking, ScrollView, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 
 import { useSlotHora } from '../hooks/useSlotHora';
+import { aplicarOrdemJusta, useOrdemJusta } from '../lib/rodizioJusto';
 import { deveExibirGlow, pagaPlanoComDireitoADestaque } from '../lib/destaque';
 import { formatarNome } from '../lib/texto';
 import {
@@ -230,7 +231,13 @@ export default function VitrineCategoria({ slug, titulo, categoriaReal, locais, 
     const ini = ((((fundadores ? slot : slotPremium) * 4) % totalVagas) + totalVagas) % totalVagas;
     return Array.from({ length: Math.min(4, totalVagas) }, (_, k) => (ini + k) % totalVagas);
   }, [totalVagas, slot, slotPremium, fundadores]);
-  const destaques = useMemo(() => posicoes.map((i) => pool[i]).filter((l): l is NonNullable<typeof l> => !!l), [posicoes, pool]);
+  // Dez/2026 — rodízio que se compensa (migração 181): nas mesmas horas no ar, quem apareceu menos vai primeiro,
+  // e a casa em compensação ganha um cartão a mais na frente.
+  const ordemJusta = useOrdemJusta(`destaques:${slug}`);
+  const destaques = useMemo(() => {
+    const janelaHora = posicoes.map((i) => pool[i]).filter((l): l is NonNullable<typeof l> => !!l);
+    return aplicarOrdemJusta(janelaHora, (pool as (LocalVitrine | undefined)[]).filter((l): l is LocalVitrine => !!l), (l) => l.id, ordemJusta);
+  }, [posicoes, pool, ordemJusta]);
 
   const idsPool = useMemo(() => destaques.map((l) => l.id).join(','), [destaques]);
   useEffect(() => {

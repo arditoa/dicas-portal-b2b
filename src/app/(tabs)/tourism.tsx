@@ -19,6 +19,7 @@ import CartaoDestino from '../../components/CartaoDestino';
 import AgenciasParceiras from '../../components/trip/AgenciasParceiras';
 import DestinosTrip from '../../components/trip/DestinosTrip';
 import CarrosselAnuncios from '../../components/CarrosselAnuncios';
+import CartaoBrasil2027 from '../../components/CartaoBrasil2027';
 import { TituloSecao as TituloSecaoPublico } from '../../components/publico/TituloSecao';
 import { useAnunciosApp } from '../../lib/banners';
 import SubcategoriaBanners from '../../components/SubcategoriaBanners';
@@ -297,6 +298,9 @@ export default function TripScreen() {
             />
           </View>
         )}
+
+        {/* 09/12/2026 — Brasil 2027 como "destino especial", primeiro item da Trip. Por enquanto só a equipe vê. */}
+        <View style={{ paddingHorizontal: 16, marginTop: 14 }}><CartaoBrasil2027 /></View>
 
         {/* Patrocínio Master da Trip */}
         <View style={{ marginTop: 14 }}>
