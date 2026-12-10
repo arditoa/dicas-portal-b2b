@@ -110,6 +110,9 @@ export default function ProfileScreen() {
   const [erroLogin, setErroLogin] = useState<string | null>(null);
   // Cadastro em passos (como a abertura): 1 dados básicos · 2 sobre você · 3 gostos. Os passos 2 e 3 podem ser pulados.
   const [passo, setPasso] = useState<1 | 2 | 3>(1);
+  // 10/12/2026 — no Criar conta, o formulário de e-mail só abre ao tocar em "Continuar com e-mail" (tela limpa, 4 opções).
+  const [comEmail, setComEmail] = useState(false);
+  const formAberto = !isModoCadastro || passo > 1 || comEmail;
   const [extras, setExtras] = useState<ExtrasCadastro>(EXTRAS_VAZIO);
 
   const [perfil, setPerfil] = useState<{
@@ -481,7 +484,7 @@ export default function ProfileScreen() {
                     const ativo = (k === 'criar') === isModoCadastro;
                     return (
                       <TouchableOpacity key={k} style={[styles.segAuthBtn, ativo && styles.segAuthAtivo]} disabled={submitting}
-                        onPress={() => { setIsModoCadastro(k === 'criar'); setPasso(1); }} accessibilityRole="tab" accessibilityState={{ selected: ativo }}>
+                        onPress={() => { setIsModoCadastro(k === 'criar'); setPasso(1); setComEmail(false); }} accessibilityRole="tab" accessibilityState={{ selected: ativo }}>
                         <Text style={[styles.segAuthTxt, ativo && styles.segAuthTxtAtivo]}>{rot}</Text>
                       </TouchableOpacity>
                     );
@@ -493,14 +496,36 @@ export default function ProfileScreen() {
               </Text>
               <Text style={styles.authSub}>
                 {isModoCadastro
-                  ? 'Cadastre-se para salvar locais, resgatar cupons e receber indicações.'
-                  : 'Informe seus dados para acessar sua conta.'}
+                  ? (comEmail && passo === 1 ? 'Leva menos de 1 minuto. Os passos 2 e 3 são opcionais.' : 'Salve lugares, resgate cupons e receba indicações da comunidade.')
+                  : 'Que bom te ver de novo.'}
               </Text>
 
               {/* 10/12/2026 — Apple, Google e Facebook (nome, e-mail e foto vêm da conta; o resto em /completar-perfil) */}
-              {(!isModoCadastro || passo === 1) && <View style={{ marginTop: 14, marginBottom: 4 }}><BotoesSociais /></View>}
+              {/* 10/12/2026 (tarde) — Criar conta: 4 opções limpas; o formulário de e-mail só abre ao tocar no 4º botão */}
+              {isModoCadastro && passo === 1 && !comEmail && (
+                <View style={{ marginTop: 4 }}>
+                  <BotoesSociais aoEscolherEmail={() => setComEmail(true)} />
+                  <Text style={styles.aceiteSocial}>
+                    Ao continuar, você concorda com os{' '}
+                    <Text style={styles.link} onPress={() => void abrirNoApp(`${URL_SITE}/termos-de-uso`)}>Termos de Uso</Text>
+                    {' '}e a{' '}
+                    <Text style={styles.link} onPress={() => void abrirNoApp(`${URL_SITE}/privacidade`)}>Política de Privacidade</Text>.
+                  </Text>
+                  <TouchableOpacity style={styles.jaTenhoConta} onPress={() => { setIsModoCadastro(false); setPasso(1); }} accessibilityRole="button">
+                    <Text style={styles.jaTenhoContaTxt}>Já tem conta? <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>Entrar</Text></Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+              {!isModoCadastro && <View style={{ marginTop: 4, marginBottom: 4 }}><BotoesSociais /></View>}
 
-              {isModoCadastro && (
+              {isModoCadastro && passo === 1 && comEmail && (
+                <TouchableOpacity style={styles.voltarOpcoes} onPress={() => setComEmail(false)} accessibilityRole="button" accessibilityLabel="Voltar para Apple, Google e Facebook">
+                  <Feather name="chevron-left" size={16} color={COLORS.textSecondary} />
+                  <Text style={styles.voltarOpcoesTxt}>Outras formas de cadastro</Text>
+                </TouchableOpacity>
+              )}
+
+              {isModoCadastro && formAberto && (
                 <View style={styles.passosBarra}>
                   {[1, 2, 3].map((n) => (
                     <View key={n} style={[styles.passoTraco, n <= passo && styles.passoTracoAtivo]} />
@@ -512,7 +537,7 @@ export default function ProfileScreen() {
               {isModoCadastro && passo === 2 && <PassoSobreVoce valor={extras} onMudar={setExtras} />}
               {isModoCadastro && passo === 3 && <PassoGostos valor={extras} onMudar={setExtras} />}
 
-              {(!isModoCadastro || passo === 1) && (
+              {(!isModoCadastro || (passo === 1 && comEmail)) && (
                 <>
               {isModoCadastro && (
                 <View style={styles.inputGroup}>
@@ -633,7 +658,7 @@ export default function ProfileScreen() {
               )}
 
               {/* 03/12/2026 — mesmo modelo do botão "Fazer check-in" (BotaoPrincipal) */}
-              <BotaoPrincipal
+              {formAberto && <BotaoPrincipal
                 style={{ marginTop: 8 }}
                 carregando={submitting}
                 icone={!isModoCadastro ? 'log-in' : passo === 3 ? 'user-check' : 'arrow-right'}
@@ -645,7 +670,7 @@ export default function ProfileScreen() {
                   if (passo === 2) return setPasso(3);
                   return handleCadastrar();
                 }}
-              />
+              />}
 
               {isModoCadastro && passo > 1 && (
                 <View style={styles.passosLinks}>
@@ -861,7 +886,7 @@ const styles = StyleSheet.create({
   logo: { width: 140, height: 34 },
   appSub: { fontSize: 11, fontWeight: '500', color: COLORS.textSecondary, marginTop: 2 },
   headerTitle: { fontSize: 26, fontWeight: '800', letterSpacing: -0.5, lineHeight: 32, color: COLORS.textPrimary, paddingHorizontal: 16, marginTop: 4, marginBottom: 16 },
-  scrollContent: { paddingHorizontal: 16, paddingBottom: 120 }, // 08/12/2026: o botão Continuar não fica atrás das abas
+  scrollContent: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 120 }, // 08/12/2026: o botão Continuar não fica atrás das abas
 
   statsRow: { flexDirection: 'row', gap: 8, marginTop: 0, marginBottom: 14 },
   // Rodada 146 — mais compacto e no mesmo padrão dos grupos da Conta: cartão escuro, ícone em quadradinho arredondado.
@@ -884,7 +909,7 @@ const styles = StyleSheet.create({
   authBox: {
     backgroundColor: COLORS.card,
     borderRadius: 20,
-    padding: 16,
+    padding: 20,
     borderWidth: 1,
     borderColor: COLORS.border,
     marginBottom: 0, // 02/12/2026 — o espaço até "Privacidade e segurança" vem do título (28), igual entre todos os grupos
@@ -894,8 +919,13 @@ const styles = StyleSheet.create({
   passoTracoAtivo: { backgroundColor: COLORS.pink },
   passoTxt: { fontSize: 11, color: COLORS.textMuted, marginLeft: 4 },
   passosLinks: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 4, marginTop: 4 },
-  authTitle: { fontSize: 16, fontWeight: '800', color: COLORS.textPrimary, marginBottom: 4 },
-  authSub: { fontSize: 12, color: COLORS.textSecondary, marginBottom: 16 },
+  authTitle: { fontSize: 24, fontWeight: '800', color: COLORS.textPrimary, marginBottom: 6, letterSpacing: -0.3 },
+  authSub: { fontSize: 14, lineHeight: 20, color: COLORS.textSecondary, marginBottom: 20 },
+  aceiteSocial: { fontSize: 12, lineHeight: 18, color: COLORS.textMuted, textAlign: 'center', marginTop: 16, paddingHorizontal: 8 },
+  jaTenhoConta: { alignItems: 'center', paddingVertical: 14, marginTop: 4 },
+  jaTenhoContaTxt: { fontSize: 14, color: COLORS.textSecondary },
+  voltarOpcoes: { flexDirection: 'row', alignItems: 'center', gap: 2, alignSelf: 'flex-start', paddingVertical: 6, marginBottom: 10, marginLeft: -4 },
+  voltarOpcoesTxt: { fontSize: 13, fontWeight: '600', color: COLORS.textSecondary },
 
   inputGroup: { marginBottom: 12 },
   label: { fontSize: 11, fontWeight: '600', color: COLORS.textSecondary, marginBottom: 4 },
@@ -934,10 +964,10 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   checkboxActive: { backgroundColor: COLORS.purple },
-  segAuth: { flexDirection: 'row', backgroundColor: COLORS.background, borderRadius: 12, padding: 3, marginBottom: 16, borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
-  segAuthBtn: { flex: 1, minHeight: 38, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
-  segAuthAtivo: { backgroundColor: '#2A2142' },
-  segAuthTxt: { color: COLORS.textMuted, fontSize: 14, fontWeight: '600' },
+  segAuth: { flexDirection: 'row', backgroundColor: COLORS.background, borderRadius: 12, padding: 3, marginBottom: 22, borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
+  segAuthBtn: { flex: 1, minHeight: 40, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  segAuthAtivo: { backgroundColor: '#2A2142', borderWidth: 1, borderColor: 'rgba(225,48,108,0.45)' },
+  segAuthTxt: { color: COLORS.textSecondary, fontSize: 14, fontWeight: '600' },
   segAuthTxtAtivo: { color: '#FFFFFF', fontWeight: '800' },
   lgpdNota: { flexDirection: 'row', gap: 8, paddingHorizontal: 6, marginTop: 10 },
   lgpdNotaTxt: { flex: 1, color: COLORS.textMuted, fontSize: 12, lineHeight: 17 },
