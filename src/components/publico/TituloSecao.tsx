@@ -22,8 +22,7 @@ export function TituloSecao({ texto, link, aoTocarLink, direita }: Props) {
           {({ pressed }) => (
             <View style={[s.linkPilula, pressed && { opacity: 0.6 }]}>
               <Text style={s.linkTxt}>{link}</Text>
-              <Feather name="chevron-right" size={15} color={COR.rosa} />
-            </View>
+                          </View>
           )}
         </Pressable>
       )}
@@ -36,7 +35,8 @@ const s = StyleSheet.create({
   // 02/12/2026: mesmo título discreto da Home e das categorias (antes 20 negrito).
   texto: { ...TITULO_SECAO, color: COR.texto, flexShrink: 1 },
   link: { minHeight: 44, justifyContent: 'center' },
-  linkTxt: { color: COR.rosa, fontSize: 13.5, fontWeight: '600' },
+  linkTxt: { color: COR.rosa, fontSize: 15, fontWeight: '500' },
   // 02/12/2026: "Ver tudo" numa pílula discreta com seta (mesmo da Home)
-  linkPilula: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingVertical: 4, paddingLeft: 10, paddingRight: 6, borderRadius: 999, backgroundColor: 'rgba(225,48,108,0.12)' },
+  // 09/12/2026: link só em texto rosa, sem pílula (estilo iFood).
+  linkPilula: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingVertical: 4 },
 });

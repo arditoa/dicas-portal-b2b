@@ -27,6 +27,8 @@ import { supabase } from '../lib/supabase';
 const ALVO = 'carnaval2027';
 const AMBAR = '#F59E0B';
 const INICIO_CARNAVAL = new Date('2027-02-06T00:00:00-03:00').getTime();
+// 09/12/2026 (Andrea): a contagem vai até o pré-Carnaval (30/01), quando os primeiros blocos saem.
+const INICIO_PRE = new Date('2027-01-30T00:00:00-03:00').getTime();
 const FIM_POS = new Date('2027-02-14T23:59:59-03:00').getTime();
 
 const BLOCOS_FAIXA = ['MINHOQUEENS', 'AGRADA GREGOS'];
@@ -81,9 +83,9 @@ const TX: Record<Idioma, Record<string, string>> = {
   },
 };
 
-// Dias inteiros até o sábado de Carnaval (no horário de Brasília).
+// Dias inteiros até o pré-Carnaval (30/01, no horário de Brasília): é quando a folia começa.
 function diasAteCarnaval(agora = Date.now()): number {
-  return Math.ceil((INICIO_CARNAVAL - agora) / 86400000);
+  return Math.ceil((INICIO_PRE - agora) / 86400000);
 }
 
 // Qual etapa da linha do tempo está valendo agora (0 = Agora … 4 = Pós).
@@ -97,7 +99,7 @@ function etapaAtual(agora = Date.now()): number {
 }
 
 // Confete caindo pelo cartão inteiro (em loop, cada pedaço com sua coluna, atraso, velocidade e giro).
-const N_CONFETE = 26;
+const N_CONFETE = 18; // 09/12: só do lado direito, para não passar por cima do título
 function Confete({ largura, altura, parado }: { largura: number; altura: number; parado: boolean }) {
   const pecas = useMemo(() => Array.from({ length: N_CONFETE }, (_, i) => ({
     cor: CORES_CONFETE[i % CORES_CONFETE.length],
@@ -126,7 +128,7 @@ function Confete({ largura, altura, parado }: { largura: number; altura: number;
         <Animated.View
           key={i}
           style={{
-            position: 'absolute', left: p.x * (largura - 8), top: parado ? ((i * 37) % Math.max(1, altura - 12)) : -14,
+            position: 'absolute', left: (0.58 + p.x * 0.4) * (largura - 8), top: parado ? ((i * 37) % Math.max(1, altura - 12)) : -14,
             width: p.w, height: p.h, borderRadius: p.redondo ? 4 : 1.5, backgroundColor: p.cor, opacity: 0.95,
             transform: parado ? [{ rotate: `${(i * 47) % 180}deg` }] : [
               { translateY: p.v.interpolate({ inputRange: [0, 1], outputRange: [0, altura + 28] }) },
@@ -153,10 +155,11 @@ function Serpentinas({ parado }: { parado: boolean }) {
     return () => l.stop();
   }, [parado, v]);
   const fitas = [
-    { right: 150, cor: '#F59E0B', h: 70, ang: 6 },
-    { right: 104, cor: '#3FA772', h: 54, ang: -5 },
-    { right: 62, cor: '#2F6BFF', h: 78, ang: 4 },
-    { right: 18, cor: '#FFFFFF', h: 46, ang: -7 },
+    // 09/12: cartão baixo (128, igual aos banners dos fundadores) — fitas menores e fora da área do texto.
+    { right: 122, cor: '#F59E0B', h: 50, ang: 6 },
+    { right: 90, cor: '#3FA772', h: 40, ang: -5 },
+    { right: 56, cor: '#2F6BFF', h: 56, ang: 4 },
+    { right: 18, cor: '#FFFFFF', h: 34, ang: -7 },
   ];
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="none">
@@ -200,14 +203,14 @@ function Mascara({ parado }: { parado: boolean }) {
     <Animated.View
       pointerEvents="none"
       style={{
-        position: 'absolute', right: 10, bottom: 8,
+        position: 'absolute', right: 10, bottom: 6,
         transform: parado ? [{ rotate: '-8deg' }] : [
           { translateY: v.interpolate({ inputRange: [0, 1], outputRange: [0, -6] }) },
           { rotate: v.interpolate({ inputRange: [0, 1], outputRange: ['-10deg', '-4deg'] }) },
         ],
       }}
     >
-      <Svg width={112} height={86} viewBox="0 0 120 92">
+      <Svg width={92} height={70} viewBox="0 0 120 92">
         {/* plumas */}
         <Path d="M28 40 C 6 30, 2 8, 14 2 C 22 14, 30 26, 34 38 Z" fill="#E0197D" />
         <Path d="M36 36 C 22 20, 24 2, 36 0 C 40 12, 42 24, 42 36 Z" fill="#8B2FE0" />
@@ -292,7 +295,8 @@ function FaixaBlocos({ itens, parado }: { itens: string[]; parado: boolean }) {
   );
 }
 
-export default function CartaoCarnaval({ onToque }: { onToque?: () => void }) {
+// 09/12/2026 — compacto (aba Trip): mesma altura dos outros banners — título em 2 linhas e sem o botão (o toque no cartão abre a janela, que tem o "Avise-me").
+export default function CartaoCarnaval({ onToque, compacto }: { onToque?: () => void; compacto?: boolean }) {
   const router = useRouter();
   const { user } = useAuth();
   const { t, idioma } = useI18n();
@@ -344,7 +348,7 @@ export default function CartaoCarnaval({ onToque }: { onToque?: () => void }) {
 
   const dias = diasAteCarnaval();
   const agora = Date.now();
-  const contagem = agora > FIM_POS ? null : dias > 1 ? { n: String(dias), u: tx.dias } : dias === 1 ? { n: '1', u: tx.dia } : agora < INICIO_CARNAVAL + 4 * 86400000 ? { n: '', u: tx.hoje } : { n: '', u: tx.folia };
+  const contagem = agora > FIM_POS ? null : dias > 1 ? { n: String(dias), u: tx.dias } : dias === 1 ? { n: '1', u: tx.dia } : agora < INICIO_PRE + 86400000 ? { n: '', u: tx.hoje } : { n: '', u: tx.folia };
   const etapa = etapaAtual();
   const itensFaixa = [...BLOCOS_FAIXA, ...tx.faixa.split('|')];
   const passos = [
@@ -358,7 +362,7 @@ export default function CartaoCarnaval({ onToque }: { onToque?: () => void }) {
   return (
     <>
       <View style={s.card} onLayout={(e) => setTam({ w: Math.round(e.nativeEvent.layout.width), h: Math.round(e.nativeEvent.layout.height) })}>
-        <Pressable style={s.palco} onPress={() => { onToque?.(); setAberta(true); }} accessibilityRole="button" accessibilityLabel={`${tx.tag}. ${tx.titulo}`}>
+        <Pressable style={[s.palco, compacto && s.palcoCompacto]} onPress={() => { onToque?.(); setAberta(true); }} accessibilityRole="button" accessibilityLabel={`${tx.tag}. ${tx.titulo}`}>
           <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" preserveAspectRatio="none">
             <Defs>
               <LinearGradient id="fundoCarnaval" x1="0" y1="0" x2="1" y2="1">
@@ -376,15 +380,15 @@ export default function CartaoCarnaval({ onToque }: { onToque?: () => void }) {
 
           <View style={s.corpo}>
             <View style={s.linhaTag}>
-              <Text style={s.tag} numberOfLines={1}>{tx.tag}</Text>
+              {!contagem && <Text style={s.tag} numberOfLines={1}>{tx.tag}</Text>}
               {contagem && (
                 <Animated.View style={[s.selo, { transform: [{ scale: pulso }] }]}>
-                  <Text style={s.seloTxt}>{dias > 1 && tx.faltam ? `${tx.faltam} ` : ''}{contagem.n ? `${contagem.n} ` : ''}{contagem.u}</Text>
+                  <Text style={s.seloTxt} numberOfLines={1}>{`${tx.tag.split('·')[0].trim()} · `}{dias > 1 && tx.faltam ? `${tx.faltam} ` : ''}{contagem.n ? `${contagem.n} ` : ''}{contagem.u}</Text>
                 </Animated.View>
               )}
             </View>
-            <Text style={s.titulo} numberOfLines={3}>{tx.titulo}</Text>
-            <TouchableOpacity
+            <Text style={[s.titulo, compacto && s.tituloCompacto]} numberOfLines={2}>{tx.titulo}</Text>
+            {!compacto && <TouchableOpacity
               style={[s.btn, avisado && s.btnOk]}
               activeOpacity={0.85}
               disabled={salvando}
@@ -405,7 +409,7 @@ export default function CartaoCarnaval({ onToque }: { onToque?: () => void }) {
                   <Feather name="bell" size={13} color="#2F6BFF" />
                 </>
               )}
-            </TouchableOpacity>
+            </TouchableOpacity>}
           </View>
         </Pressable>
         <FaixaBlocos itens={itensFaixa} parado={parado} />
@@ -472,16 +476,19 @@ export default function CartaoCarnaval({ onToque }: { onToque?: () => void }) {
 
 const s = StyleSheet.create({
   // Cartão de festa: degradê roxo→pink com os enfeites de Carnaval à direita e os dizeres à esquerda.
-  card: { borderRadius: 14, overflow: 'hidden', backgroundColor: '#2A0B4F' },
-  palco: { minHeight: 140, justifyContent: 'center' },
-  corpo: { paddingVertical: 14, paddingLeft: 14, paddingRight: 120, gap: 6 },
+  // 09/12/2026 (Andrea): mesma altura dos banners dos fundadores (128), já contando a faixa amarela (28).
+  card: { height: 128, borderRadius: 14, overflow: 'hidden', backgroundColor: '#2A0B4F' },
+  palco: { flex: 1, justifyContent: 'center' },
+  palcoCompacto: {},
+  tituloCompacto: { fontSize: 14, lineHeight: 18 },
+  corpo: { paddingVertical: 6, paddingLeft: 14, paddingRight: 112, gap: 5 },
   linhaTag: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
   tag: { fontSize: 11, fontWeight: '900', color: '#FCD34D', letterSpacing: 0.8 },
-  selo: { backgroundColor: '#F59E0B', borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 },
+  selo: { backgroundColor: '#F59E0B', borderRadius: 999, paddingHorizontal: 8, paddingVertical: 1 },
   seloTxt: { fontSize: 10, fontWeight: '900', color: '#1A1020', letterSpacing: 0.4, textTransform: 'uppercase' },
-  titulo: { fontSize: 15, fontWeight: '900', color: '#FFFFFF', lineHeight: 19, textShadowColor: 'rgba(0,0,0,0.35)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 3 },
+  titulo: { fontSize: 14, fontWeight: '900', color: '#FFFFFF', lineHeight: 17, textShadowColor: 'rgba(0,0,0,0.35)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 3 },
   // Botão no padrão dos banners em degradê (BotaoCta): fundo branco, texto no degradê da marca.
-  btn: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4, backgroundColor: '#FFFFFF', borderRadius: 18, paddingHorizontal: 14, minHeight: 32 },
+  btn: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 1, backgroundColor: '#FFFFFF', borderRadius: 16, paddingHorizontal: 12, minHeight: 28 },
   btnOk: { backgroundColor: '#DDF5E8' },
   btnTextoOk: { fontSize: 12, fontWeight: '900', color: '#1A7F4E', letterSpacing: 0.6 },
   ticker: { height: 28, backgroundColor: '#F59E0B', overflow: 'hidden', justifyContent: 'center' },

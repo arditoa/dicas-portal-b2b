@@ -56,7 +56,7 @@ export default function FileiraCartazes({ id, titulo, itens, onVerTudo, minimo =
         <Text style={s.titulo} numberOfLines={1}>{titulo}</Text>
         {!!onVerTudo && (
           <TouchableOpacity onPress={onVerTudo} accessibilityRole="button" accessibilityLabel={`Ver tudo: ${titulo}`} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-            <View style={s.verTudo}><Text style={s.verTudoTxt}>Ver tudo</Text><Feather name="chevron-right" size={15} color="#FF4FA3" /></View>
+            <View style={s.verTudo}><Text style={s.verTudoTxt}>Ver tudo</Text></View>
           </TouchableOpacity>
         )}
       </View>
@@ -100,8 +100,8 @@ const s = StyleSheet.create({
   bloco: { marginTop: 22, marginBottom: 4 },
   cab: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginHorizontal: 16, marginBottom: 12, gap: 10 },
   titulo: { ...TITULO_SECAO, flex: 1 },
-  verTudo: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingVertical: 4, paddingLeft: 10, paddingRight: 6, borderRadius: 999, backgroundColor: 'rgba(225,48,108,0.12)' },
-  verTudoTxt: { color: '#FF4FA3', fontSize: 13.5, fontWeight: '600' },
+  verTudo: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingVertical: 4 }, // 09/12/2026: só texto rosa (estilo iFood)
+  verTudoTxt: { color: '#FF4FA3', fontSize: 15, fontWeight: '500' },
   cartaz: { borderRadius: 12, overflow: 'hidden', backgroundColor: '#2A2142', justifyContent: 'flex-end' },
   iconeVazio: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', paddingBottom: 40 },
   emenda: { position: 'absolute', left: 0, right: 0, bottom: 58, height: 36 },

@@ -297,7 +297,7 @@ export default function BuscaScreen() {
           {recentes.length > 0 && (
             <>
               <View style={styles.blocoTopo}>
-                <Text style={styles.secao}>BUSCAS RECENTES</Text>
+                <Text style={styles.secao}>Buscas recentes</Text>
                 <TouchableOpacity onPress={() => salvarRecentes([])} style={styles.verTodos} accessibilityRole="button">
                   <Text style={styles.link}>Limpar tudo</Text>
                 </TouchableOpacity>
@@ -316,7 +316,7 @@ export default function BuscaScreen() {
             </>
           )}
 
-          <Text style={[styles.secao, { marginTop: 18, marginBottom: 8 }]}>SUGESTÕES PARA VOCÊ</Text>
+          <Text style={[styles.secao, { marginTop: 18, marginBottom: 8 }]}>Sugestões para você</Text>
           <View style={styles.grupo}>
             {[
               { txt: 'O que fazer hoje', icone: 'calendar', cor: COR.rosa, ir: () => router.push('/secao/hoje' as any) },
@@ -332,7 +332,7 @@ export default function BuscaScreen() {
             ))}
           </View>
 
-          <Text style={[styles.secao, { marginTop: 18 }]}>BUSCAS POPULARES</Text>
+          <Text style={[styles.secao, { marginTop: 18 }]}>Buscas populares</Text>
           <View style={styles.chips}>
             {POPULARES.map((p) => (
               <TouchableOpacity key={p.texto} style={styles.chipPop} onPress={() => buscar(p.texto)} accessibilityRole="button">

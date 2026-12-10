@@ -122,7 +122,7 @@ export default function MeuPerfil() {
 
       {!perfil?.birth_date && perfil !== null && (
         <>
-          <Text style={estiloSecao.titulo}>USE O APP TAMBÉM COMO CLIENTE</Text>
+          <Text style={estiloSecao.titulo}>Use o app também como cliente</Text>
           <View style={[estiloSecao.bloco, { padding: 14, gap: 10 }]}>
             <Text style={s.texto}>Com seu nome e data de nascimento você guarda cupons, faz check-in, entra em listas e usa o Eu vou. O nascimento não aparece para ninguém.</Text>
             <TextInput style={s.input} placeholder="Seu nome ou nome social" placeholderTextColor={COR.fraco} value={nome} onChangeText={setNome} autoCapitalize="words" keyboardAppearance="dark" />
@@ -134,7 +134,7 @@ export default function MeuPerfil() {
         </>
       )}
 
-      <Text style={estiloSecao.titulo}>MEUS DADOS</Text>
+      <Text style={estiloSecao.titulo}>Meus dados</Text>
       <View style={estiloSecao.bloco}>
         <View style={[s.linha, s.separador]}>
           <Feather name="phone" size={16} color={COR.detalhe} />
@@ -149,12 +149,12 @@ export default function MeuPerfil() {
       </View>
       <Text style={s.rodape}>O nascimento não aparece para ninguém. O dia e o mês só vão para as casas se você ligar "Mimo no seu aniversário".</Text>
 
-      <Text style={estiloSecao.titulo}>STATUS</Text>
+      <Text style={estiloSecao.titulo}>Status</Text>
       <View style={[estiloSecao.bloco, { padding: 14 }]}>
         <StatusRelacionamento userId={user.id} />
       </View>
 
-      <Text style={estiloSecao.titulo}>MEUS GOSTOS</Text>
+      <Text style={estiloSecao.titulo}>Meus gostos</Text>
       {/* 03/12/2026 (Andrea: "vale expandir e reduzir?") — fechado mostra só o que foi escolhido; "Editar" abre os chips. */}
       {(() => {
         const escolhidos = [...gostos.gostos.musica, ...gostos.gostos.experiencia, ...gostos.gostos.publico];
@@ -180,7 +180,7 @@ export default function MeuPerfil() {
         );
       })()}
 
-      <Text style={estiloSecao.titulo}>ONDE VOCÊ MORA</Text>
+      <Text style={estiloSecao.titulo}>Onde você mora</Text>
       <View style={estiloSecao.bloco}>
         <Pressable style={({ pressed }) => [s.linha, pressed && { backgroundColor: '#2A2142' }]} onPress={() => router.push('/meu-bairro' as any)} accessibilityRole="button">
           <Feather name="home" size={16} color={COR.detalhe} />

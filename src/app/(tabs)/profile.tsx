@@ -20,6 +20,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Defs, LinearGradient as SvgGrad, Rect, Stop } from 'react-native-svg';
 import { useAuth } from '../../lib/authContext';
 import ContaAtividade from '../../components/ContaAtividade';
 import MeusProximos from '../../components/MeusProximos';
@@ -37,6 +38,7 @@ import { traduzErroAuth } from '../../lib/erroAuth';
 import { ehContaWhatsApp, emailDeLogin, pareceWhatsApp } from '../../lib/parceiroAuth';
 import { useModoParceiro } from '../../lib/modoParceiro';
 import CartaoEquipeDicas from '../../components/CartaoEquipeDicas';
+import BotoesSociais from '../../components/publico/BotoesSociais';
 import { useContaAdmin } from '../../lib/admin';
 import EntradaEquipe from '../../components/EntradaEquipe';
 import { beneficiosJaVistos, contarLigados, lerBeneficios } from '../../lib/beneficios';
@@ -140,7 +142,11 @@ export default function ProfileScreen() {
   useEffect(() => {
     if (!user?.id || session?.user?.is_anonymous || !user.created_at) return;
     if (Date.now() - new Date(user.created_at).getTime() > 7 * 864e5) return;
-    void beneficiosJaVistos(user.id).then((visto) => { if (!visto) router.push('/beneficios' as any); });
+    // 10/12/2026 — login com Apple/Google/Facebook não traz data de nascimento: completa antes dos benefícios.
+    void supabase.from('profiles').select('birth_date').eq('id', user.id).maybeSingle().then(({ data }) => {
+      if (data && !(data as any).birth_date) { router.push('/completar-perfil' as any); return; }
+      void beneficiosJaVistos(user.id).then((visto) => { if (!visto) router.push('/beneficios' as any); });
+    });
   }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Formata enquanto digita: o teclado é numérico (nunca deveria ter barra
@@ -443,6 +449,17 @@ export default function ProfileScreen() {
 
   return (
     <View style={styles.container}>
+      {/* 09/12/2026 (Andrea, ref. iFood): brilho roxo/rosa no topo da Conta, que some no fundo escuro. */}
+      <Svg pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: insets.top + 300 }} width="100%" height="100%" preserveAspectRatio="none">
+        <Defs>
+          <SvgGrad id="contaTopo" x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor="#A855F7" stopOpacity="0.55" />
+            <Stop offset="0.45" stopColor="#FF4FA3" stopOpacity="0.18" />
+            <Stop offset="1" stopColor="#FF4FA3" stopOpacity="0" />
+          </SvgGrad>
+        </Defs>
+        <Rect x="0" y="0" width="100%" height="100%" fill="url(#contaTopo)" />
+      </Svg>
       <SafeAreaView style={[styles.safeArea, { paddingTop: insets.top }]}>
         
         {/* dez/2026 (B5) — Conta enxuta: só o título. */}
@@ -479,6 +496,9 @@ export default function ProfileScreen() {
                   ? 'Cadastre-se para salvar locais, resgatar cupons e receber indicações.'
                   : 'Informe seus dados para acessar sua conta.'}
               </Text>
+
+              {/* 10/12/2026 — Apple, Google e Facebook (nome, e-mail e foto vêm da conta; o resto em /completar-perfil) */}
+              {(!isModoCadastro || passo === 1) && <View style={{ marginTop: 14, marginBottom: 4 }}><BotoesSociais /></View>}
 
               {isModoCadastro && (
                 <View style={styles.passosBarra}>
@@ -668,7 +688,7 @@ export default function ProfileScreen() {
               {/* dez/2026 (B5) — Conta enxuta. Cartão do perfil: o resto (status, nascimento, gostos, bairro) fica lá dentro. */}
               <Pressable
                 style={({ pressed }) => [styles.perfilCartao, pressed && { opacity: 0.85 }]}
-                onPress={() => router.push('/meu-perfil' as any)}
+                onPress={() => router.push((perfil !== null && !perfil?.birth_date ? '/completar-perfil' : '/meu-perfil') as any)}
                 accessibilityRole="button"
                 accessibilityLabel={`${nomeConta}. Ver e editar meu perfil`}
               >
@@ -678,11 +698,10 @@ export default function ProfileScreen() {
                 </View>
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={styles.perfilNome} numberOfLines={1}>{nomeConta}</Text>
-                  <Text style={[styles.perfilSub, perfil !== null && !perfil?.birth_date && { color: '#FF4FA3' }]} numberOfLines={1}>
-                    {perfil !== null && !perfil?.birth_date ? 'Complete para usar como cliente' : 'Ver e editar meu perfil'}
+                  <Text style={styles.perfilSub} numberOfLines={1}>
+                    {perfil !== null && !perfil?.birth_date ? 'Complete para usar como cliente ›' : 'Ver meu perfil ›'}
                   </Text>
                 </View>
-                <Feather name="chevron-right" size={18} color="#8E86A3" />
               </Pressable>
 
               {/* 02/12/2026: o cartão "<casa> · Abrir Modo Parceiro" desceu para o fim da Conta */}
@@ -712,7 +731,7 @@ export default function ProfileScreen() {
           {!!session?.user?.is_anonymous && <EntradaEquipe />}
 
           {/* Privacidade e segurança */}
-          <Text style={styles.grupoTituloNovo}>PRIVACIDADE E SEGURANÇA</Text>
+          <Text style={styles.grupoTituloNovo}>Privacidade e segurança</Text>
           <View style={styles.grupoNovo}>
             {[
               ...(isLogado ? [{ rota: '/beneficios', icone: 'shield', cor: '#3B82F6', txt: 'Meus dados compartilhados', det: `${qtdBeneficios} de 4` }] : []),
@@ -740,7 +759,7 @@ export default function ProfileScreen() {
           {/* 08/12/2026 — TRABALHO: só para quem é de casa parceira ou da equipe Dicas (estilo Ajustes do iPhone) */}
           {isLogado && ((ehParceiro && localParceiro) || ehEquipeDicas) && (
             <>
-              <Text style={styles.grupoTituloNovo}>TRABALHO</Text>
+              <Text style={styles.grupoTituloNovo}>Trabalho</Text>
               <View style={styles.grupoNovo}>
                 {ehParceiro && localParceiro && (
                   <Pressable style={({ pressed }) => [styles.linhaNova, ehEquipeDicas && styles.linhaNovaBorda, pressed && { backgroundColor: '#2A2142' }]} onPress={() => { definirModo('parceiro'); router.push('/parceiro' as any); }} accessibilityRole="button" accessibilityLabel={`Modo Parceiro, ${localParceiro.nome}`}>
@@ -756,7 +775,7 @@ export default function ProfileScreen() {
           )}
 
           {/* App */}
-          <Text style={styles.grupoTituloNovo}>APP</Text>
+          <Text style={styles.grupoTituloNovo}>App</Text>
           <View style={styles.grupoNovo}>
             {[
               // 02/12/2026 — Modo Parceiro como linha do grupo App (antes era um cartão branco grande)
@@ -812,11 +831,12 @@ export default function ProfileScreen() {
 const styles = StyleSheet.create({
   // dez/2026 (B5) — Conta enxuta (cores do app do público)
   contaTitulo: { color: '#FFFFFF', fontSize: 32, lineHeight: 38, fontWeight: '800', paddingHorizontal: 18, paddingTop: 8, paddingBottom: 10 },
-  perfilCartao: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 18, backgroundColor: '#1C1530' },
-  perfilAvatar: { width: 50, height: 50, borderRadius: 25, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
-  perfilIniciais: { color: '#FFFFFF', fontSize: 17, fontWeight: '800' },
-  perfilNome: { color: '#FFFFFF', fontSize: 18, fontWeight: '700' },
-  perfilSub: { color: '#B8B0C8', fontSize: 13, marginTop: 1 },
+  // 09/12/2026 (ref. iFood): perfil solto sobre o brilho do topo, avatar maior com aro e link rosa embaixo do nome.
+  perfilCartao: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 2, paddingTop: 8, paddingBottom: 14 },
+  perfilAvatar: { width: 56, height: 56, borderRadius: 28, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderColor: 'rgba(255,255,255,0.9)' },
+  perfilIniciais: { color: '#FFFFFF', fontSize: 19, fontWeight: '700' },
+  perfilNome: { color: '#FFFFFF', fontSize: 20, fontWeight: '700' },
+  perfilSub: { color: '#FF4FA3', fontSize: 14, fontWeight: '500', marginTop: 2 },
   atalhos: { flexDirection: 'row', gap: 8, marginTop: 12 },
   atalho: { flex: 1, height: 74, borderRadius: 18, backgroundColor: '#1C1530', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 4 },
   atalhoTxt: { color: '#DCD5E8', fontSize: 12, fontWeight: '600' },

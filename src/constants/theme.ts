@@ -44,11 +44,12 @@ export const BADGES = {
 
 // Título de seção padrão do app (nov/2026): MAIÚSCULAS, branco, 15/700 com letras um pouco afastadas.
 // Usado em "Festas em destaque", "Agenda de hoje", "Roteiros e experiências" e "Dicas úteis sobre o Brasil".
+// 09/12/2026 (Andrea): agora no estilo "Últimas lojas" do iFood — frase normal (sem maiúsculas), 20/600, sem espaçamento.
 export const TITULO_SECAO = {
-  fontSize: 15,
+  fontSize: 16, // 09/12 (Andrea): 20 ficou grande demais; 16 = um pouco acima do texto das linhas (15)
   fontWeight: '700' as const,
-  letterSpacing: 1,
-  textTransform: 'uppercase' as const,
+  letterSpacing: -0.1,
+  textTransform: 'none' as const,
   // Branco (teste nov/2026). Alternativa testada antes: lilás claro '#D9C9FF'.
   color: '#FFFFFF',
 };

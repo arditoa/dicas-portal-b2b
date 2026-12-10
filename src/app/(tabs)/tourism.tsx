@@ -19,7 +19,6 @@ import CartaoDestino from '../../components/CartaoDestino';
 import AgenciasParceiras from '../../components/trip/AgenciasParceiras';
 import DestinosTrip from '../../components/trip/DestinosTrip';
 import CarrosselAnuncios from '../../components/CarrosselAnuncios';
-import CartaoBrasil2027 from '../../components/CartaoBrasil2027';
 import { TituloSecao as TituloSecaoPublico } from '../../components/publico/TituloSecao';
 import { useAnunciosApp } from '../../lib/banners';
 import SubcategoriaBanners from '../../components/SubcategoriaBanners';
@@ -285,22 +284,8 @@ export default function TripScreen() {
           </View>
         </View>
 
-        {/* 02/12/2026 — mesma ordem das categorias: bolinhas → banners → conteúdo */}
-        {/* 02/12/2026 — Roteiros, Agências… como bolinhas (mesmo padrão das categorias); "em breve" não aparece */}
-        {tripPronto && abertos.length > 0 && (
-          <View style={{ marginTop: 8, marginBottom: 4 }}>
-            <SubcategoriaBanners
-              grupos={abertos.map((sv) => ({ chave: sv.chave, rotulo: nomeServico(sv), qtd: 1, foto: null }))}
-              defs={abertos.map((sv) => ({ chave: sv.chave, rotulo: nomeServico(sv), curto: nomeServico(sv), icone: sv.icone, palavras: [] })) as any}
-              selecionada={null}
-              cor={CATEGORIAS.turismo.color}
-              onAbrir={(chave) => { const sv = abertos.find((x) => x.chave === chave); if (sv) abrirServico(sv); }}
-            />
-          </View>
-        )}
-
         {/* 09/12/2026 — Brasil 2027 como "destino especial", primeiro item da Trip. Por enquanto só a equipe vê. */}
-        <View style={{ paddingHorizontal: 16, marginTop: 14 }}><CartaoBrasil2027 /></View>
+        {/* 09/12/2026 — cartão Brasil 2027 tirado da Trip (prints da proposta já feitos). Volta no lançamento: <CartaoBrasil2027 /> */}
 
         {/* Patrocínio Master da Trip */}
         <View style={{ marginTop: 14 }}>
@@ -315,6 +300,21 @@ export default function TripScreen() {
         <View style={{ paddingHorizontal: 16 }}>
           <VitrineCategoria slug="trip" titulo="Dicas Trip" locais={casasViagem} telaBanners="trip:casas" semPatrocinio semOfertas tituloLista={null} />
         </View>
+
+        {/* 09/12/2026 (Andrea): bolinhas abaixo dos banners, igual à Home */}
+        {/* 02/12/2026 — Roteiros, Agências… como bolinhas (mesmo padrão das categorias); "em breve" não aparece */}
+        {/* 09/12/2026 — com uma bolinha só (ex.: só Agências) a linha parecia faltando coisa; Agências já tem seção própria abaixo. */}
+        {tripPronto && abertos.length > 1 && (
+          <View style={{ marginTop: 14, marginBottom: 4 }}>
+            <SubcategoriaBanners
+              grupos={abertos.map((sv) => ({ chave: sv.chave, rotulo: nomeServico(sv), qtd: 1, foto: null }))}
+              defs={abertos.map((sv) => ({ chave: sv.chave, rotulo: nomeServico(sv), curto: nomeServico(sv), icone: sv.icone, palavras: [] })) as any}
+              selecionada={null}
+              cor={CATEGORIAS.turismo.color}
+              onAbrir={(chave) => { const sv = abertos.find((x) => x.chave === chave); if (sv) abrirServico(sv); }}
+            />
+          </View>
+        )}
 
         {/* Destinos em cartões verticais (cidade + N lugares parceiros) */}
         <DestinosTrip destinos={destinos} emBreveTxt={t('home.emBreve')} />

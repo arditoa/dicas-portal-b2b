@@ -160,7 +160,7 @@ export function useAnunciosApp(
         rotulo,
         // 09/12/2026 — o banner do Carnaval usa cartão próprio: contagem regressiva + "Avise-me" que grava + janela "O que vem por aí".
         custom: b.chave === 'carnaval2027'
-          ? createElement(CartaoCarnaval, { onToque: () => registrar(b.id, 'clique') })
+          ? createElement(CartaoCarnaval, { onToque: () => registrar(b.id, 'clique'), compacto: tela === 'trip' })
           : b.chave ? extras?.custom?.[b.chave] : undefined,
         onPress: () => {
           registrar(b.id, 'clique');
@@ -169,7 +169,7 @@ export function useAnunciosApp(
       };
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [banners, idioma, registrar, abrir]);
+  }, [banners, idioma, registrar, abrir, tela]);
 
   const aoExibir = useCallback(
     (id: string) => {

@@ -110,7 +110,7 @@ export default function MeusProximos({ userId }: { userId: string | null }) {
 
   return (
     <View style={s.bloco}>
-      <Text style={s.secao}>MEUS PRÓXIMOS PROGRAMAS</Text>
+      <Text style={s.secao}>Meus próximos programas</Text>
       {itens.length === 0 ? (
         <TouchableOpacity style={s.vazio} onPress={() => router.push('/(tabs)/events' as any)} accessibilityRole="button">
           <Feather name="calendar" size={16} color="#8E8BA3" />

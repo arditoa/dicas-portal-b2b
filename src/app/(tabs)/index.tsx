@@ -25,7 +25,6 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import CarrosselAnuncios, { Anuncio } from '../../components/CarrosselAnuncios';
-import CartaoBrasil2027 from '../../components/CartaoBrasil2027';
 import { MODO_DEMONSTRACAO } from '../../lib/demo';
 import FundadoresMini from '../../components/FundadoresMini';
 import SeloFundador from '../../components/SeloFundador';
@@ -804,17 +803,19 @@ export default function HomeScreen() {
   // Banners dos Fundadores na Home: 12 vagas, 4 por vez, a janela avança a cada hora. Vaga sem fundador aparece escrita
   // ("Banner Fundador 5 Home") só em demonstração (lib/demo.ts).
   const bannersFundadorHora = useMemo<Anuncio[]>(() => {
-    const total = MODO_DEMONSTRACAO ? 12 : fundadoresBanner.length;
+    // 09/12/2026 (Andrea): banner de Fundador só da cidade escolhida — em Palmas não aparece casa de SP.
+    const fundCidade = fundadoresBanner.filter((d) => !d.cidade || !local.cidade || normalizarCidade(d.cidade) === normalizarCidade(local.cidade));
+    const total = MODO_DEMONSTRACAO ? 12 : fundCidade.length;
     if (total === 0) return [];
     const ini = (((slotFundador * 4) % total) + total) % total;
     // Dez/2026 — rodízio que se compensa (migração 181): mesmas horas no ar; quem apareceu menos vai primeiro e a
     // casa em compensação ganha um cartão a mais na frente.
     const posHora = Array.from({ length: Math.min(4, total) }, (_, k) => (ini + k) % total);
-    const comFund = posHora.filter((pos) => !!fundadoresBanner[pos]);
-    const ordenadas = aplicarOrdemJusta(comFund, fundadoresBanner.map((_, i) => i), (pos) => fundadoresBanner[pos].id, ordemHome);
-    const posicoesF = [...ordenadas, ...posHora.filter((pos) => !fundadoresBanner[pos])];
+    const comFund = posHora.filter((pos) => !!fundCidade[pos]);
+    const ordenadas = aplicarOrdemJusta(comFund, fundCidade.map((_, i) => i), (pos) => fundCidade[pos].id, ordemHome);
+    const posicoesF = [...ordenadas, ...posHora.filter((pos) => !fundCidade[pos])];
     return posicoesF.map((pos) => {
-      const d = fundadoresBanner[pos];
+      const d = fundCidade[pos];
       if (!d) {
         return {
           id: `fund-demo-${pos}`, chave: `fund-demo-${pos}`, tag: 'BANNER FUNDADOR', titulo: `Banner Fundador ${pos + 1} Home`, cta: 'Conhecer',
@@ -826,7 +827,7 @@ export default function HomeScreen() {
       return {
         id: `fund-${d.id}`,
         chave: `fund-${d.id}`,
-        tag: (formatarNome(d.nome) + (d.cidade && normalizarCidade(d.cidade) !== normalizarCidade(local.cidade) ? ` · ${tituloBonito(d.cidade)}` : '')).toUpperCase(),
+        tag: (formatarNome(d.nome) + '').toUpperCase(),
         // Rodada 141 — banner próprio da Home quando o Fundador escolheu um diferente do da categoria.
         // Um banner só por Fundador: o mesmo da categoria (a casa troca a frase quando quiser).
         titulo: com?.headline || com?.oferta || `Conheça ${formatarNome(d.nome)}`,
@@ -1291,7 +1292,7 @@ export default function HomeScreen() {
         <CarrosselAnuncios anuncios={anunciosVitrine} onExibir={(id) => { if (id.startsWith('fund-') && !id.startsWith('fund-demo-')) registrarVitrine(id.slice(5), 'home:destaques', 'exibicao'); }} />
         </View>
         {/* 09/12/2026 — Brasil 2027 · futebol feminino: por enquanto só a equipe vê (prévia do módulo da proposta Embratur). */}
-        <View style={{ paddingHorizontal: 16, marginTop: 8, marginBottom: 6 }}><CartaoBrasil2027 /></View>
+        {/* 09/12/2026 — cartão Brasil 2027 tirado da Home (prints da proposta já feitos). Volta no lançamento: <CartaoBrasil2027 /> */}
         <View style={{ marginTop: 4, marginBottom: 6 }}>
         {/* 02/12/2026: desceu para logo abaixo das categorias. ANÚNCIOS — carrossel que passa sozinho (Copa 2027, Embratur, Câmara LGBT).
             Para trocar os anúncios (ex.: durante a Copa), mude só esta lista. */}
@@ -1886,7 +1887,7 @@ const styles = StyleSheet.create({
   cidadeNome: { color: '#FFF', fontSize: 15, fontWeight: '700' },
   cidadeSub: { color: '#B8B0C8', fontSize: 12, marginTop: 2 },
   hojeVerTudo: { color: '#FF4FA3', fontSize: 13.5, fontWeight: '600' },
-  verTudo: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingVertical: 4, paddingLeft: 10, paddingRight: 6, borderRadius: 999, backgroundColor: 'rgba(225,48,108,0.12)' },
+  verTudo: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingVertical: 4 }, // 09/12/2026: só texto rosa (estilo iFood)
   hojeCartao: { width: 108 },
   hojeFlyer: { width: 108, height: 135, borderRadius: 12, overflow: 'hidden', backgroundColor: '#3B1C6B', alignItems: 'center', justifyContent: 'center' },
   hojeHora: { color: '#FF4FA3', fontSize: 10.5, fontWeight: '800', marginTop: 6 },

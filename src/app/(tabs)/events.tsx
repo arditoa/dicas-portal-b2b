@@ -375,6 +375,10 @@ export default function EventsScreen() {
   const alvoCidadeEv = normCidadeEv(cidadeAtual.cidade);
   const daCidade = (c?: string | null) => !alvoCidadeEv || !c || normCidadeEv(c) === alvoCidadeEv;
   const agendaBares = useMemo(() => agendaBaresTodos.filter((a: any) => daCidade(a.locais?.cidade)), [agendaBaresTodos, alvoCidadeEv]);
+  // 09/12/2026 — banners e patrocínio da vitrine também seguem a cidade (Andrea, em Palmas, via festa de SP no banner).
+  // Sem casa paga na cidade, a vitrine fica sem banner — não puxa casa de outra cidade.
+  const locaisVitrineCidade = useMemo(() => locaisVitrine.filter((l: any) => daCidade(l.cidade)), [locaisVitrine, alvoCidadeEv]);
+  const locaisBaresCidade = useMemo(() => locaisBares.filter((l: any) => daCidade(l.cidade)), [locaisBares, alvoCidadeEv]);
   const [diasAbertos, setDiasAbertos] = useState<Set<string>>(new Set()); // 03/12/2026: dias da agenda com "Ver todos" aberto
   const [verTodaAgenda, setVerTodaAgenda] = useState(false); // 23/11: "Nos bares" mostra 6 por vez
   const [cartazAberto, setCartazAberto] = useState<AgendaBar | null>(null);
@@ -1356,9 +1360,9 @@ export default function EventsScreen() {
                 titulo={defsFestas.find((d) => d.chave === selectedSub)?.rotulo || 'Eventos'}
                 categoriaReal={['eventos']}
                 semOfertas
-                locais={locaisVitrine.filter((l) => events.some((ev) => ev.local_id === l.id && subsDoEvento(ev).includes(selectedSub)))}
+                locais={locaisVitrineCidade.filter((l) => events.some((ev) => ev.local_id === l.id && subsDoEvento(ev).includes(selectedSub)))}
                 slugPai={herdaFestas ? 'festas' : undefined}
-                locaisPai={herdaFestas ? locaisVitrine : undefined}
+                locaisPai={herdaFestas ? locaisVitrineCidade : undefined}
                 telaBanners={`cat:festas:${selectedSub}`}
                 telaPai={herdaFestas ? 'cat:festas' : undefined}
                 tituloLista={null}
@@ -1413,8 +1417,8 @@ export default function EventsScreen() {
               titulo="Agenda dos bares"
               categoriaReal={['lugares']}
               semOfertas
-              locais={locaisBares}
-              locaisPai={locaisBares}
+              locais={locaisBaresCidade}
+              locaisPai={locaisBaresCidade}
               telaBanners="cat:agenda-bares"
               telaPai="cat:bares"
               tituloLista={null}
@@ -1428,7 +1432,7 @@ export default function EventsScreen() {
               titulo="Eventos"
               categoriaReal={['eventos']}
               semOfertas
-              locais={locaisVitrine}
+              locais={locaisVitrineCidade}
               tituloLista={null}
               aposPatrocinio={
                 <View>

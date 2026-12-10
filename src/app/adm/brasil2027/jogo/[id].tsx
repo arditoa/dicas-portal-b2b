@@ -1,21 +1,54 @@
-// Brasil 2027 — detalhe de um jogo do Brasil (protótipo, só equipe).
+// Brasil 2027 — detalhe de um jogo do Brasil (prévia, só equipe).
+// 09/12/2026 (tarde) — Andrea: "parece monte de texto sem contexto". Agora: placar no topo, uma linha de resumo
+// (data · estádio · cidade) e as dicas em ABAS (Como chegar · Entrada · O que levar · Assistir). Cada dica vira um
+// cartão curto: ícone + frase-título em destaque + detalhe em cinza (a frase é dividida no ":" ou no primeiro ponto).
+// Botão do ingresso oficial fixo embaixo.
 import { Feather } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Linking, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useState } from 'react';
+import { Linking, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { BotaoVoltar } from '../../../../components/CabecalhoTela';
-import { C, SeloPrototipo } from '../../../../components/Brasil2027Ui';
+import TopoApp from '../../../../components/TopoApp';
+import BolinhaDegrade from '../../../../components/publico/BolinhaDegrade';
+import { C, MARGEM, SeloPrototipo } from '../../../../components/Brasil2027Ui';
 import { dataCurta, JOGO_COMUM, JOGOS_BRASIL, SEDES, T, tx, txv, URL_INGRESSOS_FIFA } from '../../../../lib/brasil2027';
 import { useI18n } from '../../../../lib/i18n';
 
-function Bloco({ icone, titulo, itens }: { icone: string; titulo: string; itens: string[] }) {
+// "Metrô Linha 2, estação Maracanã: uma passarela leva..." → título + detalhe.
+function dividir(t: string): { tit: string; det?: string } {
+  const dp = t.indexOf(': ');
+  if (dp > 0 && dp < 75) return { tit: t.slice(0, dp), det: t.charAt(dp + 2).toUpperCase() + t.slice(dp + 3) };
+  const pt = t.indexOf('. ');
+  if (pt > 0 && pt < 110) return { tit: t.slice(0, pt), det: t.slice(pt + 2) };
+  return { tit: t };
+}
+
+type Aba = 'chegar' | 'entrada' | 'levar' | 'assistir';
+const ICONES: Record<Exclude<Aba, 'assistir'>, string[]> = {
+  chegar: ['navigation', 'map', 'alert-circle'],
+  entrada: ['clock', 'smartphone', 'users'],
+  levar: ['check-circle', 'x-circle', 'info'],
+};
+
+function Dica({ icone, texto, alerta }: { icone: string; texto: string; alerta?: boolean }) {
+  const { tit, det } = dividir(texto);
   return (
-    <View style={s.bloco}>
-      <View style={s.blocoTopo}><Feather name={icone as any} size={16} color={C.rosa} /><Text style={s.blocoTit}>{titulo}</Text></View>
-      {itens.map((t, i) => (
-        <View key={i} style={s.item}><View style={s.ponto} /><Text style={s.itemTxt}>{t}</Text></View>
-      ))}
+    <View style={s.dica}>
+      <View style={[s.dicaIcone, alerta && { backgroundColor: C.amarelo + '22' }]}><Feather name={icone as any} size={17} color={alerta ? C.amarelo : C.rosa} /></View>
+      <View style={{ flex: 1 }}>
+        <Text style={s.dicaTit}>{tit}</Text>
+        {!!det && <Text style={s.dicaDet}>{det}</Text>}
+      </View>
+    </View>
+  );
+}
+
+function Time({ nome, bandeira }: { nome: string; bandeira?: string }) {
+  return (
+    <View style={s.time}>
+      {bandeira ? <Text style={s.bandeira}>{bandeira}</Text> : <View style={s.escudo}><Feather name="shield" size={24} color={C.fraco} /></View>}
+      <Text style={[s.timeNome, !bandeira && { color: C.dim }]} numberOfLines={1}>{nome}</Text>
     </View>
   );
 }
@@ -25,89 +58,157 @@ export default function JogoBrasil2027() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { idioma } = useI18n();
+  const [aba, setAba] = useState<Aba>('chegar');
   const jogo = JOGOS_BRASIL.find((j) => j.id === id);
 
-  if (!jogo) {
-    return <View style={[s.tela, { paddingTop: insets.top + 8, paddingHorizontal: 16 }]}><BotaoVoltar /></View>;
-  }
+  if (!jogo) return <View style={s.tela}><TopoApp /></View>;
   const sede = SEDES.find((x) => x.slug === jogo.sede)!;
 
+  const abas: { id: Aba; rotulo: string }[] = [
+    { id: 'chegar', rotulo: tx(T.abaChegar, idioma) },
+    { id: 'entrada', rotulo: tx(T.abaEntrada, idioma) },
+    { id: 'levar', rotulo: tx(T.abaLevar, idioma) },
+    { id: 'assistir', rotulo: tx(T.abaAssistir, idioma) },
+  ];
+  const itens = aba === 'chegar' ? jogo.chegar[idioma] : aba === 'entrada' ? JOGO_COMUM.portoes[idioma] : aba === 'levar' ? JOGO_COMUM.levar[idioma] : [];
+
   return (
-    <ScrollView style={s.tela} contentContainerStyle={{ paddingTop: insets.top + 8, paddingBottom: insets.bottom + 40, paddingHorizontal: 16 }}>
-      <View style={s.linhaTopo}><BotaoVoltar /><SeloPrototipo /></View>
+    <View style={s.tela}>
+      <TopoApp />
+      <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 110 }} showsVerticalScrollIndicator={false}>
+        <View style={{ paddingHorizontal: MARGEM }}>
+          <SeloPrototipo />
 
-      <View style={s.hero}>
-        <Text style={s.rotulo}>{tx(jogo.rotulo, idioma).toUpperCase()}</Text>
-        <View style={s.placar}>
-          <View style={s.time}><Text style={s.bandeira}>🇧🇷</Text><Text style={s.timeNome}>Brasil</Text></View>
-          <Text style={s.x}>×</Text>
-          <View style={s.time}><Text style={s.bandeira}>{jogo.adversaria ? '🏳️' : '❔'}</Text><Text style={s.timeNome}>{jogo.adversaria || '?'}</Text></View>
+          {/* Placar */}
+          <View style={s.hero}>
+            <Text style={s.rotulo}>{tx(jogo.rotulo, idioma).toUpperCase()}</Text>
+            <View style={s.placar}>
+              <Time nome="Brasil" bandeira="🇧🇷" />
+              <Text style={s.x}>×</Text>
+              <Time nome={jogo.adversaria || tx(T.aDefinir, idioma)} bandeira={jogo.adversaria ? '🏳️' : undefined} />
+            </View>
+            {!jogo.adversaria && <Text style={s.definir}>{tx(T.adversariaDefinir, idioma)}</Text>}
+          </View>
+
+          {/* Resumo em 3 blocos */}
+          <View style={s.resumo}>
+            <View style={s.resumoItem}>
+              <Feather name="calendar" size={15} color={C.rosa} />
+              <Text style={s.resumoValor} numberOfLines={1}>{dataCurta(jogo.data, idioma)}</Text>
+              <Text style={s.resumoRot} numberOfLines={1}>{jogo.horario || tx(T.horarioDefinir, idioma)}</Text>
+            </View>
+            <View style={[s.resumoItem, s.resumoBorda]}>
+              <Feather name="flag" size={15} color={C.rosa} />
+              <Text style={s.resumoValor} numberOfLines={1}>{jogo.estadio.replace('Estádio ', '')}</Text>
+              <Text style={s.resumoRot} numberOfLines={1}>{tx(T.estadio, idioma)}</Text>
+            </View>
+            <View style={[s.resumoItem, s.resumoBorda]}>
+              <Feather name="map-pin" size={15} color={C.rosa} />
+              <Text style={s.resumoValor} numberOfLines={1}>{sede.cidade}</Text>
+              <Text style={s.resumoRot} numberOfLines={1}>{jogo.bairro}</Text>
+            </View>
+          </View>
         </View>
-        {!jogo.adversaria && <Text style={s.definir}>{tx(T.adversariaDefinir, idioma)}</Text>}
-        <View style={s.infos}>
-          <View style={s.info}><Feather name="calendar" size={14} color={C.dim} /><Text style={s.infoTxt}>{dataCurta(jogo.data, idioma)} · {jogo.horario || tx(T.horarioDefinir, idioma)}</Text></View>
-          <View style={s.info}><Feather name="map-pin" size={14} color={C.dim} /><Text style={s.infoTxt}>{jogo.estadio} · {jogo.bairro} · {sede.cidade}</Text></View>
+
+        {/* Abas */}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.abas}>
+          {abas.map((a) => {
+            const on = a.id === aba;
+            return (
+              <Pressable key={a.id} onPress={() => setAba(a.id)} style={[s.aba, on && s.abaOn]} accessibilityRole="tab" accessibilityState={{ selected: on }}>
+                <Text style={[s.abaTxt, on && s.abaTxtOn]}>{a.rotulo}</Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+
+        <View style={{ paddingHorizontal: MARGEM }}>
+          {aba !== 'assistir' ? (
+            <View style={s.lista}>
+              {itens.map((t, i) => (
+                <View key={i}>
+                  {i > 0 && <View style={s.sep} />}
+                  <Dica icone={ICONES[aba][i] || 'info'} texto={t} alerta={(aba === 'chegar' && i === itens.length - 1) || (aba === 'levar' && i === 1)} />
+                </View>
+              ))}
+            </View>
+          ) : (
+            <View style={s.lista}>
+              <View style={s.dica}>
+                <BolinhaDegrade cor="#007AFF" tamanho={40}><Feather name="tv" size={18} color="#FFFFFF" /></BolinhaDegrade>
+                <View style={{ flex: 1 }}>
+                  <Text style={s.dicaTit}>{tx(T.semIngresso, idioma)}</Text>
+                  <Text style={s.dicaDet}>{tx(T.semIngressoTxt, idioma)}</Text>
+                </View>
+              </View>
+              {jogo.bares ? (
+                <TouchableOpacity style={s.botao} onPress={() => router.push(jogo.bares as any)} accessibilityRole="button">
+                  <Text style={s.botaoTxt}>{tx(T.verBares, idioma)}</Text><Feather name="chevron-right" size={16} color={C.rosa} />
+                </TouchableOpacity>
+              ) : (
+                <Text style={[s.dicaDet, { marginTop: 12 }]}>{tx(T.aConfirmar, idioma)}</Text>
+              )}
+            </View>
+          )}
+
+          {!!sede.guia && (
+            <TouchableOpacity style={s.guia} onPress={() => router.push(sede.guia as any)} accessibilityRole="button">
+              <BolinhaDegrade cor="#8A2BE2" tamanho={36}><Feather name="book-open" size={16} color="#FFFFFF" /></BolinhaDegrade>
+              <Text style={[s.guiaTxt, { flex: 1 }]}>{txv(T.guiaDaCidade, idioma, { c: sede.cidade })}</Text>
+              <Feather name="chevron-right" size={18} color={C.dim} />
+            </TouchableOpacity>
+          )}
+
+          <View style={s.aviso}>
+            <Feather name="alert-triangle" size={15} color={C.amarelo} />
+            <Text style={s.avisoTxt}><Text style={{ color: C.texto, fontWeight: '700' }}>{tx(T.ingressoTit, idioma)}. </Text>{tx(T.ingressoTxt, idioma)}</Text>
+          </View>
         </View>
-      </View>
+      </ScrollView>
 
-      <Bloco icone="navigation" titulo={tx(T.comoChegar, idioma)} itens={jogo.chegar[idioma]} />
-      <Bloco icone="log-in" titulo={tx(T.portoes, idioma)} itens={JOGO_COMUM.portoes[idioma]} />
-      <Bloco icone="briefcase" titulo={tx(T.oQueLevar, idioma)} itens={JOGO_COMUM.levar[idioma]} />
-
-      <View style={s.bloco}>
-        <View style={s.blocoTopo}><Feather name="tv" size={16} color={C.rosa} /><Text style={s.blocoTit}>{tx(T.ondeAssistir, idioma)}</Text></View>
-        {jogo.bares ? (
-          <TouchableOpacity style={s.botao} onPress={() => router.push(jogo.bares as any)} accessibilityRole="button">
-            <Text style={s.botaoTxt}>{tx(T.verBares, idioma)}</Text><Feather name="chevron-right" size={16} color={C.texto} />
-          </TouchableOpacity>
-        ) : (
-          <Text style={s.itemTxt}>{tx(T.emBreve, idioma)}</Text>
-        )}
-      </View>
-
-      {!!sede.guia && (
-        <TouchableOpacity style={[s.botao, s.botaoGuia]} onPress={() => router.push(sede.guia as any)} accessibilityRole="button">
-          <Feather name="book-open" size={16} color="#fff" />
-          <Text style={[s.botaoTxt, { flex: 1 }]}>{txv(T.guiaDaCidade, idioma, { c: sede.cidade })}</Text>
-          <Feather name="arrow-right" size={16} color="#fff" />
+      <View style={[s.barra, { paddingBottom: insets.bottom + 10 }]}>
+        <TouchableOpacity style={s.cta} onPress={() => Linking.openURL(URL_INGRESSOS_FIFA)} accessibilityRole="link">
+          <Feather name="external-link" size={17} color={C.bg} /><Text style={s.ctaTxt}>{tx(T.ingressosFifa, idioma)}</Text>
         </TouchableOpacity>
-      )}
-
-      <View style={s.ingresso}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <Feather name="alert-triangle" size={17} color={C.amarelo} /><Text style={s.blocoTit}>{tx(T.ingressoTit, idioma)}</Text>
-        </View>
-        <Text style={[s.itemTxt, { marginTop: 8 }]}>{tx(T.ingressoTxt, idioma)}</Text>
-        <TouchableOpacity style={[s.botao, { marginTop: 12 }]} onPress={() => Linking.openURL(URL_INGRESSOS_FIFA)} accessibilityRole="link">
-          <Feather name="external-link" size={15} color={C.texto} /><Text style={[s.botaoTxt, { flex: 1 }]}>{tx(T.abrirFifa, idioma)}</Text>
-        </TouchableOpacity>
       </View>
-    </ScrollView>
+    </View>
   );
 }
 
 const s = StyleSheet.create({
   tela: { flex: 1, backgroundColor: C.bg },
-  linhaTopo: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 18 },
-  hero: { backgroundColor: C.card, borderRadius: 20, borderWidth: 1, borderColor: C.borda, padding: 18, marginBottom: 16 },
+  hero: { backgroundColor: C.card, borderRadius: 18, borderWidth: 1, borderColor: C.borda, paddingVertical: 18, paddingHorizontal: 14, marginTop: 12 },
   rotulo: { color: C.amarelo, fontSize: 11, fontWeight: '800', letterSpacing: 1, textAlign: 'center' },
-  placar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 22, marginTop: 14 },
-  time: { alignItems: 'center', width: 96 },
-  bandeira: { fontSize: 40 },
+  placar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 16, marginTop: 12 },
+  time: { alignItems: 'center', width: 112 },
+  bandeira: { fontSize: 40, lineHeight: 50 },
+  escudo: { width: 50, height: 50, borderRadius: 25, backgroundColor: C.borda, alignItems: 'center', justifyContent: 'center' },
   timeNome: { color: C.texto, fontWeight: '800', fontSize: 16, marginTop: 6 },
   x: { color: C.fraco, fontSize: 22, fontWeight: '800' },
-  definir: { color: C.dim, fontSize: 12.5, textAlign: 'center', marginTop: 10 },
-  infos: { marginTop: 16, paddingTop: 14, borderTopWidth: 1, borderTopColor: C.borda, gap: 8 },
-  info: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  infoTxt: { color: C.dim, fontSize: 13.5, flex: 1 },
-  bloco: { backgroundColor: C.card, borderRadius: 16, borderWidth: 1, borderColor: C.borda, padding: 16, marginBottom: 12 },
-  blocoTopo: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 },
-  blocoTit: { color: C.texto, fontSize: 15.5, fontWeight: '700' },
-  item: { flexDirection: 'row', gap: 10, marginBottom: 8 },
-  ponto: { width: 5, height: 5, borderRadius: 3, backgroundColor: C.rosa, marginTop: 8 },
-  itemTxt: { color: C.dim, fontSize: 13.5, lineHeight: 20, flex: 1 },
-  botao: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderColor: C.borda, borderRadius: 12, paddingVertical: 12, paddingHorizontal: 14 },
-  botaoTxt: { color: C.texto, fontWeight: '700', fontSize: 14 },
-  botaoGuia: { backgroundColor: C.rosa, borderColor: C.rosa, marginBottom: 12 },
-  ingresso: { backgroundColor: C.card, borderRadius: 16, borderWidth: 1, borderColor: C.amarelo + '55', padding: 16 },
+  definir: { color: C.dim, fontSize: 12.5, textAlign: 'center', marginTop: 8 },
+  resumo: { flexDirection: 'row', backgroundColor: C.card, borderRadius: 16, borderWidth: 1, borderColor: C.borda, marginTop: 10, paddingVertical: 12 },
+  resumoItem: { flex: 1, alignItems: 'center', gap: 3, paddingHorizontal: 6 },
+  resumoBorda: { borderLeftWidth: 1, borderLeftColor: C.borda },
+  resumoValor: { color: C.texto, fontSize: 13.5, fontWeight: '800' },
+  resumoRot: { color: C.fraco, fontSize: 11.5 },
+  abas: { gap: 8, paddingHorizontal: MARGEM, paddingTop: 20, paddingBottom: 12 },
+  aba: { paddingHorizontal: 15, minHeight: 36, borderRadius: 18, justifyContent: 'center', backgroundColor: C.card, borderWidth: 1, borderColor: C.borda },
+  abaOn: { backgroundColor: C.rosa, borderColor: C.rosa },
+  abaTxt: { color: C.dim, fontSize: 13.5, fontWeight: '700' },
+  abaTxtOn: { color: C.bg },
+  lista: { backgroundColor: C.card, borderRadius: 16, borderWidth: 1, borderColor: C.borda, padding: 14 },
+  sep: { height: 1, backgroundColor: C.borda, marginVertical: 12, marginLeft: 52 },
+  dica: { flexDirection: 'row', gap: 12, alignItems: 'flex-start' },
+  dicaIcone: { width: 40, height: 40, borderRadius: 12, backgroundColor: C.rosa + '1F', alignItems: 'center', justifyContent: 'center' },
+  dicaTit: { color: C.texto, fontSize: 14.5, fontWeight: '700', lineHeight: 20 },
+  dicaDet: { color: C.dim, fontSize: 13, lineHeight: 18, marginTop: 3 },
+  botao: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderWidth: 1, borderColor: C.rosa + '66', borderRadius: 12, minHeight: 46, paddingHorizontal: 14, marginTop: 14 },
+  botaoTxt: { color: C.rosa, fontWeight: '700', fontSize: 14 },
+  guia: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: C.card, borderWidth: 1, borderColor: C.borda, borderRadius: 16, padding: 12, marginTop: 10 },
+  guiaTxt: { color: C.texto, fontWeight: '700', fontSize: 14.5 },
+  aviso: { flexDirection: 'row', gap: 10, alignItems: 'flex-start', backgroundColor: C.amarelo + '14', borderRadius: 12, padding: 12, marginTop: 10 },
+  avisoTxt: { color: C.dim, fontSize: 12.5, lineHeight: 18, flex: 1 },
+  barra: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: MARGEM, paddingTop: 10, backgroundColor: C.bg, borderTopWidth: 1, borderTopColor: C.borda },
+  cta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: C.rosa, borderRadius: 16, minHeight: 52 },
+  ctaTxt: { color: C.bg, fontWeight: '800', fontSize: 15.5 },
 });
