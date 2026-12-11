@@ -18,6 +18,7 @@ import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
   Image,
   Modal,
@@ -79,6 +80,7 @@ const PUBLICO_FILTERS: { slug: 'gay' | 'lesbica' | 'trans' | 'bi' | 'ursos'; lab
   { slug: 'bi', label: 'Bi' },
   { slug: 'ursos', label: 'Bears & Ursos' },
 ];
+let idadeConfirmadaMapa = false;
 const SAFE_SPACE_FILTER_SLUG = 'safe_space';
 
 type Rapido = 'aberto' | 'festa' | 'seguro' | 'cupom' | 'prove';
@@ -160,19 +162,60 @@ export default function ExploreScreen() {
   // "Perto de mim" pede a localização (como antes); sem ele, usa só a posição que o celular já liberou.
   const { coords } = useLocation(pertoDeMim);
   const [posSilenciosa, setPosSilenciosa] = useState<{ latitude: number; longitude: number } | null>(null);
+  // 12/12/2026 — o mapa não mostrava a localização real: só lia a "última posição conhecida" (podia vir velha ou vazia)
+  // e a câmera nunca se movia até ela. Agora: com permissão já dada, pega a posição atual (cai na última conhecida se demorar)
+  // e leva o mapa até lá; sem permissão, aparece o botão "Ativar minha localização" (o pedido do sistema só vem no toque).
+  const [semPermissao, setSemPermissao] = useState(false);
+  const [buscandoPos, setBuscandoPos] = useState(false);
+  const jaCentralizou = useRef(false);
+  const irParaMim = useCallback((p: { latitude: number; longitude: number }) => {
+    mapa.current?.animateToRegion?.({ latitude: p.latitude, longitude: p.longitude, latitudeDelta: 0.04, longitudeDelta: 0.04 }, 700);
+  }, []);
+  const lerPosicao = useCallback(async () => {
+    const ultima = await Location.getLastKnownPositionAsync().catch(() => null);
+    if (ultima) setPosSilenciosa({ latitude: ultima.coords.latitude, longitude: ultima.coords.longitude });
+    const atual = await Promise.race([
+      Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }).catch(() => null),
+      new Promise<null>((r) => setTimeout(() => r(null), 8000)),
+    ]);
+    const u = atual || ultima;
+    if (u) setPosSilenciosa({ latitude: u.coords.latitude, longitude: u.coords.longitude });
+    return u ? { latitude: u.coords.latitude, longitude: u.coords.longitude } : null;
+  }, []);
   useEffect(() => {
     let vivo = true;
     (async () => {
       try {
         const p = await Location.getForegroundPermissionsAsync();
-        if (p.status !== 'granted') return;
-        const u = await Location.getLastKnownPositionAsync();
-        if (vivo && u) setPosSilenciosa({ latitude: u.coords.latitude, longitude: u.coords.longitude });
+        if (p.status !== 'granted') { if (vivo) setSemPermissao(true); return; }
+        await lerPosicao();
       } catch {}
     })();
     return () => { vivo = false; };
-  }, []);
+  }, [lerPosicao]);
+  // Botão "Ativar minha localização" / "Minha localização": pede a permissão só quando a pessoa toca.
+  const ativarLocalizacao = async () => {
+    if (buscandoPos) return;
+    setBuscandoPos(true);
+    try {
+      const p = await Location.requestForegroundPermissionsAsync();
+      if (p.status !== 'granted') {
+        Alert.alert('Localização desligada', 'Para ver onde você está no mapa, ative a localização do Dicas LGBT+ nos Ajustes do celular.');
+        return;
+      }
+      setSemPermissao(false);
+      const u = await lerPosicao();
+      if (u) irParaMim(u);
+    } catch {} finally { setBuscandoPos(false); }
+  };
   const posicao = coords || posSilenciosa;
+  // Primeira posição real que chega: leva a câmera até ela (o mapa já estava aberto numa região de partida).
+  useEffect(() => {
+    if (!posicao || jaCentralizou.current || loading) return;
+    jaCentralizou.current = true;
+    const t = setTimeout(() => irParaMim(posicao), 400);
+    return () => clearTimeout(t);
+  }, [posicao, loading, irParaMim]);
 
   const carregarLocais = useCallback(async () => {
     setLoading(true);
@@ -287,6 +330,18 @@ export default function ExploreScreen() {
   const handleToggleCategoria = (slug: CategoriaSlugUI) => {
     if (CATEGORIAS[slug].emBreve) return;
     setCategoriasAtivas((prev) => (prev.includes(slug) ? prev.filter((f) => f !== slug) : [...prev, slug]));
+  };
+
+  // 18+: mesma confirmação de idade da Home (vale até fechar o app).
+  const aoTocarCategoria = (slug: CategoriaSlugUI) => {
+    if (slug === 'mais18' && !categoriasAtivas.includes(slug) && !idadeConfirmadaMapa) {
+      Alert.alert('Conteúdo para maiores de 18 anos', 'Esta categoria reúne espaços adultos. Você confirma que tem 18 anos ou mais?', [
+        { text: 'Voltar', style: 'cancel' },
+        { text: 'Tenho 18 anos ou mais', onPress: () => { idadeConfirmadaMapa = true; handleToggleCategoria(slug); } },
+      ]);
+      return;
+    }
+    handleToggleCategoria(slug);
   };
 
   const handleTogglePublico = (slug: string) => {
@@ -429,7 +484,37 @@ export default function ExploreScreen() {
         </View>
         </View>
 
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rapidosLinha} style={{ marginTop: 10 }}>
+        {/* 12/12/2026 — categorias numa fileira que rola para o lado (antes só dava para escolher dentro dos Filtros). */}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rapidosLinha} style={{ marginTop: 8 }}>
+          <TouchableOpacity
+            style={[styles.rapido, categoriasAtivas.length === 0 && styles.rapidoOn]}
+            onPress={() => setCategoriasAtivas([])}
+            activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityState={{ selected: categoriasAtivas.length === 0 }}
+          >
+            <Text style={[styles.rapidoTxt, categoriasAtivas.length === 0 && { color: COR.textoSobreRosa }]}>Todas</Text>
+          </TouchableOpacity>
+          {CATEGORIAS_LEGENDA.map((slug) => {
+            const on = categoriasAtivas.includes(slug);
+            const cor = CATEGORIAS[slug].color;
+            return (
+              <TouchableOpacity
+                key={slug}
+                style={[styles.rapido, styles.catChip, on && { backgroundColor: `${cor}33`, borderColor: cor }]}
+                onPress={() => aoTocarCategoria(slug)}
+                activeOpacity={0.85}
+                accessibilityRole="button"
+                accessibilityState={{ selected: on }}
+              >
+                <View style={[styles.coresBolinha, { backgroundColor: cor }]} />
+                <Text style={[styles.rapidoTxt, on && { color: '#FFF' }]}>{CATEGORIAS[slug].label}</Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rapidosLinha} style={{ marginTop: 6 }}>
           {RAPIDOS.map((r) => {
             const on = rapidos.includes(r.k);
             return (
@@ -449,12 +534,23 @@ export default function ExploreScreen() {
 
         {/* Legenda: botão pequeno "Cores" */}
         <View style={styles.coresLinha} pointerEvents="box-none">
+          <View style={styles.coresTopo} pointerEvents="box-none">
+            <TouchableOpacity
+              style={[styles.btnCores, semPermissao && styles.btnLocAtivar]}
+              onPress={() => (semPermissao || !posicao ? ativarLocalizacao() : irParaMim(posicao))}
+              accessibilityRole="button"
+              accessibilityLabel={semPermissao ? 'Ativar minha localização' : 'Ir para minha localização'}
+            >
+              {buscandoPos ? <ActivityIndicator size="small" color={COLORS.textPrimary} /> : <Feather name="navigation" size={13} color={semPermissao ? COR.textoSobreRosa : COLORS.pink} />}
+              <Text style={[styles.btnCoresTxt, semPermissao && { color: COR.textoSobreRosa }]}>{semPermissao ? 'Ativar minha localização' : 'Minha localização'}</Text>
+            </TouchableOpacity>
           <TouchableOpacity style={styles.btnCores} onPress={() => setVerCores((v) => !v)} accessibilityRole="button" accessibilityState={{ expanded: verCores }} accessibilityLabel="Cores das categorias no mapa">
             <View style={styles.coresBolinhas}>
               {CATEGORIAS_LEGENDA.slice(0, 3).map((slug) => <View key={slug} style={[styles.coresBolinha, { backgroundColor: CATEGORIAS[slug].color }]} />)}
             </View>
             <Text style={styles.btnCoresTxt}>Cores</Text>
           </TouchableOpacity>
+          </View>
           {verCores && (
             <View style={styles.legenda}>
               {CATEGORIAS_LEGENDA.map((slug) => (
@@ -700,12 +796,15 @@ const styles = StyleSheet.create({
   badgeFiltro: { position: 'absolute', top: -2, right: -2, backgroundColor: COLORS.pink, borderRadius: 9, minWidth: 18, height: 18, paddingHorizontal: 4, justifyContent: 'center', alignItems: 'center' },
   badgeFiltroText: { color: COR.textoSobreRosa, fontSize: 10, fontWeight: '800' },
 
-  rapidosLinha: { gap: 8, paddingHorizontal: 16 },
+  rapidosLinha: { gap: 6, paddingHorizontal: 16 },
   rapido: { height: 34, paddingHorizontal: 13, borderRadius: 999, backgroundColor: '#161520', borderWidth: 1, borderColor: '#232230', justifyContent: 'center', boxShadow: '0px 4px 12px rgba(0,0,0,0.35)' },
   rapidoOn: { backgroundColor: COLORS.pink, borderColor: COLORS.pink },
   rapidoTxt: { color: COLORS.textPrimary, fontSize: 12.5, fontWeight: '700' },
 
-  coresLinha: { alignItems: 'flex-end', marginTop: 10, marginHorizontal: 16 },
+  coresLinha: { alignItems: 'flex-end', marginTop: 8, marginHorizontal: 16 },
+  coresTopo: { flexDirection: 'row', justifyContent: 'space-between', alignSelf: 'stretch', alignItems: 'center' },
+  btnLocAtivar: { backgroundColor: COLORS.pink },
+  catChip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 11 },
   btnCores: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 30, paddingHorizontal: 11, borderRadius: 15, backgroundColor: COLORS.card, boxShadow: '0px 4px 12px rgba(0,0,0,0.35)' },
   coresBolinhas: { flexDirection: 'row', gap: 2 },
   coresBolinha: { width: 7, height: 7, borderRadius: 4 },
@@ -754,12 +853,12 @@ const styles = StyleSheet.create({
   pertoTit: { color: COLORS.textPrimary, fontSize: 15, fontWeight: '700' },
   pertoSub: { color: COLORS.textSecondary, fontSize: 12, marginTop: 1 },
 
-  modalGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  modalGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'space-between' },
   modalChip: {
     flexDirection: 'row', alignItems: 'center', gap: 8,
     backgroundColor: COLORS.background, borderWidth: 1, borderColor: COLORS.border,
-    paddingHorizontal: 14, minHeight: 46, borderRadius: 12,
-    width: '48%', position: 'relative',
+    paddingHorizontal: 12, minHeight: 42, borderRadius: 12,
+    width: '48.5%', position: 'relative',
   },
   modalBolinha: { width: 10, height: 10, borderRadius: 5 },
   modalChipText: { fontSize: 13, color: COLORS.textSecondary, fontWeight: '600' },

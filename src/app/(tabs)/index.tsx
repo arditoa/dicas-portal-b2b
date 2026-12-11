@@ -36,6 +36,7 @@ import FundoCaixaDegrade from '../../components/FundoCaixaDegrade';
 import CabecalhoAba from '../../components/CabecalhoAba';
 import DestaqueHora, { ParceiroHora } from '../../components/DestaqueHora';
 import FundoDegrade from '../../components/FundoDegrade';
+import FundoCidadeHome from '../../components/FundoCidadeHome';
 import FundoFaixaPremium from '../../components/FundoFaixaPremium';
 import { useCidadeAtual } from '../../hooks/useCidadeAtual';
 import EscolherCidade from '../../components/EscolherCidade';
@@ -417,6 +418,7 @@ export default function HomeScreen() {
   // 01/12/2026 — grade de 4 por linha: largura útil (tela - 16 de cada lado) dividida por 4.
   const larguraGrade = Math.floor((larguraTela - 32) / 4);
   const local = useCidadeAtual();
+  const scrollYHome = useRef(new Animated.Value(0)).current; // 12/12/2026: o fundo da cidade rola junto com a tela
   // 02/12/2026 — cidade pequena (poucos lugares, ex.: Goiânia com 1): a Home lista "Em <cidade>" todos os lugares,
   // porque eles podem estar em categorias que não aparecem nos ícones (ex.: Cultura) ou sem foto (fora do Em Alta).
   // Cidade grande (mais de LIMITE_LISTA_CIDADE lugares) não mostra a lista: as categorias e caixas dão conta.
@@ -1239,11 +1241,17 @@ export default function HomeScreen() {
   return (
     <View style={styles.container}>
       <FundoDegrade />
+      <FundoCidadeHome cidade={local.cidade} scrollY={scrollYHome} />
       <TourInicial key={`tour-${tourVez}`} forcar={tourVez > 0} />
       {/* 01/12/2026 — cabeçalho único das abas (logo à esquerda; Segurança e idioma à direita). */}
       <CabecalhoAba />
 
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+      <Animated.ScrollView
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+        scrollEventThrottle={16}
+        onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollYHome } } }], { useNativeDriver: true })}
+      >
         {/* 02/12/2026 (modelo iFood) — saudação + cidade. Tocar na cidade troca/ativa a localização (só no toque — App Store 5.1.1). */}
         <TouchableOpacity
           style={styles.saudacao}
@@ -1556,7 +1564,7 @@ export default function HomeScreen() {
             Só aparece com 3 ou mais fundadores com imagem. */}
         {/* 02/12/2026: a faixa de logos rodando dos fundadores saiu (os fundadores já aparecem nos banners e no selo). */}
         <Text style={styles.rodapeAssinatura}>Dicas LGBT+</Text>
-      </ScrollView>
+      </Animated.ScrollView>
     </View>
   );
 }

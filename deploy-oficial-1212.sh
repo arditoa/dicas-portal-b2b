@@ -14,7 +14,7 @@ echo "Código ok."
 
 echo "=== 2/4 Guardando no histórico ==="
 git add src app.json scripts supabase-migration *.sh gerar-segredo-apple.py 2>/dev/null
-git commit -q -m "App 12/12: login Apple/Google, Conta com grupos recolhíveis, busca com hoje na cidade, Carnaval mais fofo, Casas parceiras padronizadas, cartões Viaje/Museu desligáveis" && echo "Guardado." || echo "Nada novo para guardar."
+git commit -q -m "App 12/12: login Apple/Google, Conta com grupos recolhíveis, busca com hoje na cidade, Carnaval mais fofo, Casas parceiras padronizadas, cartões Viaje/Museu desligáveis, mapa com localização real e categorias, fundo da cidade na Home" && echo "Guardado." || echo "Nada novo para guardar."
 
 echo "=== 3/4 Enviando para o GitHub (main) ==="
 git push origin HEAD:main || echo "Aviso: o envio ao GitHub falhou (o app sobe mesmo assim no passo 4)."
