@@ -37,7 +37,9 @@ export async function entrarCom(provedor: ProvedorSocial): Promise<boolean> {
   });
   if (error || !data?.url) throw new Error(textoErro(provedor, error?.message));
 
-  const r = await WebBrowser.openAuthSessionAsync(data.url, volta);
+  // Sessão efêmera (iOS): não mostra o aviso do sistema "Deseja usar … para iniciar sessão".
+  // Contrapartida: a pessoa digita a senha do Google/Facebook (não reaproveita o login do Safari).
+  const r = await WebBrowser.openAuthSessionAsync(data.url, volta, { preferEphemeralSession: true });
   if (r.type !== 'success' || !r.url) return false;
 
   const p = lerParametros(r.url);
@@ -53,6 +55,28 @@ export async function entrarCom(provedor: ProvedorSocial): Promise<boolean> {
     return true;
   }
   throw new Error(textoErro(provedor));
+}
+
+// 10/12/2026 — mostra só os botões dos logins ligados no Supabase (Authentication › Providers).
+// Assim um login ainda não configurado (ex.: Apple) não abre a página de erro "provider is not enabled".
+// 12/12/2026 — Facebook escondido do público até a Meta aprovar a verificação da empresa e o app ficar "Ativo"
+// (antes disso só quem tem função no app consegue entrar). Para voltar: tire 'facebook' desta lista.
+const PROVEDORES_ESCONDIDOS: ProvedorSocial[] = ['facebook'];
+let cacheLigados: { em: number; v: ProvedorSocial[] } | null = null;
+export async function provedoresLigados(): Promise<ProvedorSocial[]> {
+  if (cacheLigados && Date.now() - cacheLigados.em < 10 * 60 * 1000) return cacheLigados.v;
+  const url = process.env.EXPO_PUBLIC_SUPABASE_URL || '';
+  const chave = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || '';
+  try {
+    const r = await fetch(`${url}/auth/v1/settings`, { headers: { apikey: chave } });
+    const j = await r.json();
+    const ext = (j?.external || {}) as Record<string, boolean>;
+    const v = (['apple', 'google', 'facebook'] as ProvedorSocial[]).filter((p) => ext[p] === true && !PROVEDORES_ESCONDIDOS.includes(p));
+    cacheLigados = { em: Date.now(), v };
+    return v;
+  } catch {
+    return [];
+  }
 }
 
 const NOME: Record<ProvedorSocial, string> = { apple: 'Apple', google: 'Google', facebook: 'Facebook' };

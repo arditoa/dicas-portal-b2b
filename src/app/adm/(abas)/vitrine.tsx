@@ -11,6 +11,7 @@ import { carregarSubcategorias, salvarOrdemSubcategorias, SubDef } from '../../.
 import { buscarConvitesVaga, buscarPaginasSub, buscarSubcategoriasDesligadas, conviteLigado } from '../../../lib/vitrine';
 import { buscarExtrasTurismo, Destino, DESTINOS_PADRAO, ehCasaDeViagem, estaAberto } from '../../../lib/destinos';
 import TelaAdm, { CA, sa } from '../../../components/adm/TelaAdm';
+import FaixasBeneficiosAdm from '../../../components/adm/FaixasBeneficiosAdm';
 import { BannerAdm, situacaoBanner } from '../../../lib/admin';
 import { aplicarOrdemHome, CATEGORIAS, CHAVE_ESTADO_CATEGORIAS, CHAVE_ORDEM_HOME, EstadoCategoria, lerEstadosCategorias, ORDEM_HOME, podeAbrirCategoria, ROTULO_CURTO_HOME } from '../../../lib/categorias';
 import { supabase } from '../../../lib/supabase';
@@ -443,6 +444,8 @@ export default function VitrineAdm() {
             })}
             {!caixas.length && <Text style={[sa.vazio, { padding: 12 }]}>Sem caixas configuradas (migração 097).</Text>}
           </View>
+
+          <FaixasBeneficiosAdm />
 
           <View style={e.blocoTopo}><Text style={e.blocoTit}>4. Ações da semana</Text><TouchableOpacity onPress={() => router.push('/adm/acoes' as any)} accessibilityRole="button"><Text style={e.add}>Ações de marca ›</Text></TouchableOpacity></View>
           {acoes.length ? (

@@ -5,8 +5,9 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, ClipPath, Defs, G, LinearGradient, Path, Polygon, Rect, Stop } from 'react-native-svg';
 import { diasAte, T, tx, txv } from '../lib/brasil2027';
 import { useI18n } from '../lib/i18n';
+import { BANNER } from '../constants/banner';
 
-const ALT = 128;
+const ALT = BANNER.altura;
 const L = 343;
 
 // Pentágono centrado em (cx, cy) com raio r, rotação em graus
@@ -114,7 +115,7 @@ export default function BannerTorcida2027({ onPress }: { onPress?: () => void })
 }
 
 const s = StyleSheet.create({
-  card: { height: ALT, borderRadius: 14, overflow: 'hidden', backgroundColor: '#9333EA' },
+  card: { height: ALT, borderRadius: BANNER.raio, overflow: 'hidden', backgroundColor: '#9333EA' },
   texto: { position: 'absolute', left: 14, top: 28, width: '54%' },
   tag: { alignSelf: 'flex-start', backgroundColor: 'rgba(255,255,255,0.22)', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3 },
   tagTxt: { color: '#FFFFFF', fontSize: 10, fontWeight: '800', letterSpacing: 0.8 },

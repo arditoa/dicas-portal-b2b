@@ -1,4 +1,5 @@
 import { Feather, Ionicons } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import BotaoPrincipal from '../../components/publico/BotaoPrincipal';
 import { CampoSenha } from '../../components/CampoSenha';
 import { abrirNoApp } from '../../lib/abrirNoApp';
@@ -8,6 +9,7 @@ import {
   ActivityIndicator,
   Alert,
   Image,
+  LayoutAnimation,
   Linking,
   Pressable,
   SafeAreaView,
@@ -39,6 +41,7 @@ import { ehContaWhatsApp, emailDeLogin, pareceWhatsApp } from '../../lib/parceir
 import { useModoParceiro } from '../../lib/modoParceiro';
 import CartaoEquipeDicas from '../../components/CartaoEquipeDicas';
 import BotoesSociais from '../../components/publico/BotoesSociais';
+import Botao, { BOTAO } from '../../components/ui/Botao';
 import { useContaAdmin } from '../../lib/admin';
 import EntradaEquipe from '../../components/EntradaEquipe';
 import { beneficiosJaVistos, contarLigados, lerBeneficios } from '../../lib/beneficios';
@@ -75,6 +78,42 @@ function formatarDataConta(d?: string | null): string {
   if (!d) return 'Nascimento não informado';
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d);
   return m ? `${m[3]}/${m[2]}/${m[1]}` : d;
+}
+
+// 12/12/2026 (Andrea): grupos da Conta que abrem e fecham, para a tela ficar limpa. O título vira um botão com seta;
+// fechado, mostra um resumo curto à direita. A escolha fica guardada no aparelho.
+function GrupoRecolhivel({ chave, titulo, resumo, icone, cor, abertoInicial = true, children }: { chave: string; titulo: string; resumo?: string; icone: string; cor: string; abertoInicial?: boolean; children: React.ReactNode }) {
+  const [aberto, setAberto] = useState(abertoInicial);
+  useEffect(() => {
+    AsyncStorage.getItem(`conta:grupo:${chave}`).then((v) => { if (v === '1') setAberto(true); else if (v === '0') setAberto(false); }).catch(() => {});
+  }, [chave]);
+  const alternar = () => {
+    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    setAberto((v) => {
+      AsyncStorage.setItem(`conta:grupo:${chave}`, v ? '0' : '1').catch(() => {});
+      return !v;
+    });
+  };
+  // 12/12/2026 — cabeçalho em cartão com a cor do grupo (fofo): ícone, título e, fechado, uma linha de resumo.
+  return (
+    <>
+      <Pressable
+        onPress={alternar}
+        style={({ pressed }) => [styles.grupoCabeca, { backgroundColor: `${cor}24`, borderColor: `${cor}55` }, aberto && { marginBottom: 8 }, pressed && { opacity: 0.8 }]}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: aberto }}
+        accessibilityLabel={`${titulo}, ${aberto ? 'recolher' : 'expandir'}`}
+      >
+        <View style={[styles.iconeNovo, { backgroundColor: cor }]}><Feather name={icone as any} size={15} color="#FFF" /></View>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.grupoCabecaTxt} numberOfLines={1}>{titulo}</Text>
+          {!aberto && !!resumo && <Text style={styles.grupoResumo} numberOfLines={1}>{resumo}</Text>}
+        </View>
+        <Feather name={aberto ? 'chevron-up' : 'chevron-down'} size={18} color="#CFC6E4" />
+      </Pressable>
+      {aberto && children}
+    </>
+  );
 }
 
 export default function ProfileScreen() {
@@ -658,35 +697,39 @@ export default function ProfileScreen() {
               )}
 
               {/* 03/12/2026 — mesmo modelo do botão "Fazer check-in" (BotaoPrincipal) */}
-              {formAberto && <BotaoPrincipal
-                style={{ marginTop: 8 }}
-                carregando={submitting}
-                icone={!isModoCadastro ? 'log-in' : passo === 3 ? 'user-check' : 'arrow-right'}
-                titulo={!isModoCadastro ? 'Entrar na conta' : passo === 3 ? 'Criar minha conta' : 'Continuar'}
-                subtitulo={!isModoCadastro ? undefined : passo === 1 ? 'Próximo: como você se identifica (opcional)' : passo === 2 ? 'Próximo: seus gostos (opcional)' : 'Pronto! Já pode salvar lugares e usar cupons'}
-                onPress={() => {
-                  if (!isModoCadastro) return handleEntrar();
-                  if (passo === 1) { if (validarBasico()) setPasso(2); return; }
-                  if (passo === 2) return setPasso(3);
-                  return handleCadastrar();
-                }}
-              />}
+              {/* 10/12/2026 — botão no mesmo desenho dos botões Apple/Google/Facebook (52 de altura, raio 14, texto 16/600) */}
+              {formAberto && (
+                <>
+                  <View style={{ marginTop: 12 }}>
+                    <Botao
+                      titulo={!isModoCadastro ? 'Entrar' : passo === 3 ? 'Criar minha conta' : 'Continuar'}
+                      carregando={submitting}
+                      onPress={() => {
+                        if (!isModoCadastro) return handleEntrar();
+                        if (passo === 1) { if (validarBasico()) setPasso(2); return; }
+                        if (passo === 2) return setPasso(3);
+                        return handleCadastrar();
+                      }}
+                    />
+                  </View>
+                  {isModoCadastro && passo < 3 && (
+                    <Text style={styles.botaoFormDica}>{passo === 1 ? 'Próximo: como você se identifica (opcional)' : 'Próximo: seus gostos (opcional)'}</Text>
+                  )}
+                </>
+              )}
 
               {isModoCadastro && passo > 1 && (
                 <View style={styles.passosLinks}>
-                  <TouchableOpacity onPress={() => setPasso((passo - 1) as 1 | 2)} disabled={submitting} accessibilityRole="button">
-                    <Text style={styles.switchAuthText}>Voltar</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
+                  <Botao variante="terciario" tamanho="medio" larguraTotal={false} titulo="Voltar" desabilitado={submitting} onPress={() => setPasso((passo - 1) as 1 | 2)} />
+                  <Botao
+                    variante="terciario" tamanho="medio" larguraTotal={false}
+                    titulo={passo === 2 ? 'Pular' : 'Pular e criar conta'}
+                    desabilitado={submitting}
                     onPress={() => {
                       if (passo === 2) { setExtras({ ...extras, orientacao: undefined, identidade: undefined, pronomes: undefined, status: undefined, consentimento: false }); setPasso(3); }
                       else { setExtras({ ...extras, gostos: { musica: [], experiencia: [], publico: [] } }); handleCadastrar(); }
                     }}
-                    disabled={submitting}
-                    accessibilityRole="button"
-                  >
-                    <Text style={styles.switchAuthText}>{passo === 2 ? 'Pular' : 'Pular e criar conta'}</Text>
-                  </TouchableOpacity>
+                  />
                 </View>
               )}
 
@@ -697,14 +740,9 @@ export default function ProfileScreen() {
               )}
 
               {!isModoCadastro && (
-                <TouchableOpacity
-                  style={styles.switchAuthBtn}
-                  onPress={handleEsqueciSenha}
-                  disabled={submitting}
-                  accessibilityRole="button"
-                >
-                  <Text style={styles.switchAuthText}>Esqueci minha senha</Text>
-                </TouchableOpacity>
+                <View style={{ marginTop: 4, alignItems: 'center' }}>
+                  <Botao variante="terciario" tamanho="medio" larguraTotal={false} titulo="Esqueci minha senha" desabilitado={submitting} onPress={handleEsqueciSenha} />
+                </View>
               )}
 
             </View>
@@ -756,7 +794,7 @@ export default function ProfileScreen() {
           {!!session?.user?.is_anonymous && <EntradaEquipe />}
 
           {/* Privacidade e segurança */}
-          <Text style={styles.grupoTituloNovo}>Privacidade e segurança</Text>
+          <GrupoRecolhivel chave="privacidade" titulo="Privacidade e segurança" icone="shield" cor="#3B82F6" resumo={isLogado ? 'Seus dados, memórias, avaliações…' : 'Cheguei bem e contatos'} abertoInicial={false}>
           <View style={styles.grupoNovo}>
             {[
               ...(isLogado ? [{ rota: '/beneficios', icone: 'shield', cor: '#3B82F6', txt: 'Meus dados compartilhados', det: `${qtdBeneficios} de 4` }] : []),
@@ -780,11 +818,12 @@ export default function ProfileScreen() {
               </Pressable>
             ))}
           </View>
+          </GrupoRecolhivel>
 
           {/* 08/12/2026 — TRABALHO: só para quem é de casa parceira ou da equipe Dicas (estilo Ajustes do iPhone) */}
           {isLogado && ((ehParceiro && localParceiro) || ehEquipeDicas) && (
             <>
-              <Text style={styles.grupoTituloNovo}>Trabalho</Text>
+              <GrupoRecolhivel chave="trabalho" titulo="Trabalho" icone="briefcase" cor="#14B8A6" resumo="Modo equipe e parceiro">
               <View style={styles.grupoNovo}>
                 {ehParceiro && localParceiro && (
                   <Pressable style={({ pressed }) => [styles.linhaNova, ehEquipeDicas && styles.linhaNovaBorda, pressed && { backgroundColor: '#2A2142' }]} onPress={() => { definirModo('parceiro'); router.push('/parceiro' as any); }} accessibilityRole="button" accessibilityLabel={`Modo Parceiro, ${localParceiro.nome}`}>
@@ -796,11 +835,12 @@ export default function ProfileScreen() {
                 )}
                 {ehEquipeDicas && <CartaoEquipeDicas naLista />}
               </View>
+              </GrupoRecolhivel>
             </>
           )}
 
           {/* App */}
-          <Text style={styles.grupoTituloNovo}>App</Text>
+          <GrupoRecolhivel chave="app" titulo="App" icone="smartphone" cor="#8B5CF6" resumo="Notificações, idioma e ajuda">
           <View style={styles.grupoNovo}>
             {[
               // 02/12/2026 — Modo Parceiro como linha do grupo App (antes era um cartão branco grande)
@@ -818,6 +858,7 @@ export default function ProfileScreen() {
               </Pressable>
             ))}
           </View>
+          </GrupoRecolhivel>
 
           {/* Caixa de entrada (comunicados) e últimas ações — o atalho de avisos da Home pode abrir aqui (?aba=inbox) */}
           {isLogado && <View style={{ marginTop: 24 }}><ContaAtividade userId={user?.id ?? null} abaInicial={aba === 'inbox' ? 'inbox' : undefined} /></View>}
@@ -825,27 +866,36 @@ export default function ProfileScreen() {
           {/* 03/12/2026: a seção "Trabalha em uma casa parceira?" saiu da Conta (confundia clientes).
               Quem é de equipe entra pelo link discreto do rodapé, que abre /acesso-equipe. */}
 
-          {/* Rodapé: Privacidade · Termos · Sair */}
-          <View style={styles.rodapeConta}>
-            <Pressable onPress={() => void abrirNoApp(`${URL_SITE}/privacidade`)} accessibilityRole="link" style={styles.rodapeLink}>
-              <Text style={styles.rodapeTxt}>{t('conta.privacidade')}</Text>
-            </Pressable>
-            <Pressable onPress={() => void abrirNoApp(`${URL_SITE}/termos-de-uso`)} accessibilityRole="link" style={styles.rodapeLink}>
-              <Text style={styles.rodapeTxt}>{t('conta.termos')}</Text>
-            </Pressable>
-            {isLogado && (
-              <Pressable onPress={handleLogout} accessibilityRole="button" style={styles.rodapeLink}>
-                <Text style={[styles.rodapeTxt, { color: '#FF6B81', fontWeight: '600' }]}>Sair</Text>
-              </Pressable>
-            )}
-          </View>
-          {/* 04/12/2026: acesso da equipe logo abaixo de Privacidade · Termos (antes ficava acima) */}
+          {/* 11/12/2026 — ordem do rodapé: negócio (cartão igual aos outros grupos) → Sair → links legais, pequenos e no fim */}
           {!session?.user?.is_anonymous && (
-            <Pressable onPress={() => router.push('/acesso-equipe' as any)} accessibilityRole="link" accessibilityLabel="Tem um bar, festa ou lugar LGBT+? Cadastre ou entre" style={styles.rodapeEquipe}>
-              <Ionicons name="id-card-outline" size={14} color="#8E86A3" />
-              <Text style={styles.rodapeEquipeTxt}>Tem um bar, festa ou lugar LGBT+? Cadastre ou entre</Text>
+            <>
+              <Text style={styles.grupoTituloNovo}>Para o seu negócio</Text>
+              <View style={styles.grupoNovo}>
+                <Pressable style={({ pressed }) => [styles.linhaNova, { minHeight: 64 }, pressed && { backgroundColor: '#2A2142' }]} onPress={() => router.push('/acesso-equipe' as any)} accessibilityRole="link" accessibilityLabel="Tem um bar, festa ou lugar LGBT+? Cadastre ou entre">
+                  <View style={[styles.iconeNovo, { backgroundColor: '#D0206F' }]}><Feather name="briefcase" size={15} color="#FFF" /></View>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text style={[styles.linhaNovaTxt, { flex: 0 }]}>Tem um bar, festa ou lugar LGBT+?</Text>
+                    <Text style={{ color: '#B8B0C8', fontSize: 12 }}>Cadastre ou entre no Modo parceiro</Text>
+                  </View>
+                  <Feather name="chevron-right" size={16} color="#8E86A3" />
+                </Pressable>
+              </View>
+            </>
+          )}
+          {isLogado && (
+            <Pressable onPress={handleLogout} accessibilityRole="button" style={{ minHeight: 48, alignItems: 'center', justifyContent: 'center', marginTop: 20 }}>
+              <Text style={{ color: '#FF6B81', fontSize: 15, fontWeight: '600' }}>Sair</Text>
             </Pressable>
           )}
+          <View style={styles.rodapeLegal}>
+            <Pressable onPress={() => void abrirNoApp(`${URL_SITE}/privacidade`)} accessibilityRole="link" hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}>
+              <Text style={styles.rodapeLegalTxt}>{t('conta.privacidade')}</Text>
+            </Pressable>
+            <Text style={styles.rodapeLegalTxt}>·</Text>
+            <Pressable onPress={() => void abrirNoApp(`${URL_SITE}/termos-de-uso`)} accessibilityRole="link" hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}>
+              <Text style={styles.rodapeLegalTxt}>{t('conta.termos')}</Text>
+            </Pressable>
+          </View>
 
         </ScrollView>
       </SafeAreaView>
@@ -867,12 +917,17 @@ const styles = StyleSheet.create({
   atalhoTxt: { color: '#DCD5E8', fontSize: 12, fontWeight: '600' },
   // 02/12/2026: mesmo título de seção do app todo e espaçamento igual entre os grupos (28 antes, 10 depois)
   grupoTituloNovo: { ...TITULO_SECAO, marginTop: 28, marginBottom: 10, marginHorizontal: 4 },
+  grupoCabeca: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, marginTop: 14, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 18, borderWidth: 1 },
+  grupoCabecaTxt: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
+  grupoResumo: { color: '#CFC6E4', fontSize: 12, marginTop: 2 },
   grupoNovo: { backgroundColor: '#1C1530', borderRadius: 18, overflow: 'hidden' },
   linhaNova: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, minHeight: 52 },
   linhaNovaBorda: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: '#2E2545' },
   iconeNovo: { width: 28, height: 28, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   linhaNovaTxt: { flex: 1, color: '#FFFFFF', fontSize: 15 },
   linhaNovaDet: { color: '#B8B0C8', fontSize: 14 },
+  rodapeLegal: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 12, marginTop: 28, paddingBottom: 24 },
+  rodapeLegalTxt: { color: '#8E86A3', fontSize: 12 },
   rodapeConta: { flexDirection: 'row', justifyContent: 'center', gap: 18, marginTop: 20 },
   rodapeEquipe: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 44, alignSelf: 'center', paddingHorizontal: 8, marginTop: -6, marginBottom: 8 }, // 04/12: logo abaixo de Privacidade · Termos
   rodapeEquipeTxt: { color: '#8E86A3', fontSize: 12 },
@@ -921,24 +976,27 @@ const styles = StyleSheet.create({
   passosLinks: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 4, marginTop: 4 },
   authTitle: { fontSize: 24, fontWeight: '800', color: COLORS.textPrimary, marginBottom: 6, letterSpacing: -0.3 },
   authSub: { fontSize: 14, lineHeight: 20, color: COLORS.textSecondary, marginBottom: 20 },
-  aceiteSocial: { fontSize: 12, lineHeight: 18, color: COLORS.textMuted, textAlign: 'center', marginTop: 16, paddingHorizontal: 8 },
-  jaTenhoConta: { alignItems: 'center', paddingVertical: 14, marginTop: 4 },
+  aceiteSocial: { fontSize: 12, lineHeight: 18, color: COLORS.textMuted, textAlign: 'center', marginTop: 14, paddingHorizontal: 12 },
+  jaTenhoConta: { alignItems: 'center', paddingTop: 16, paddingBottom: 4, marginTop: 18, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.10)' },
   jaTenhoContaTxt: { fontSize: 14, color: COLORS.textSecondary },
   voltarOpcoes: { flexDirection: 'row', alignItems: 'center', gap: 2, alignSelf: 'flex-start', paddingVertical: 6, marginBottom: 10, marginLeft: -4 },
   voltarOpcoesTxt: { fontSize: 13, fontWeight: '600', color: COLORS.textSecondary },
 
   inputGroup: { marginBottom: 12 },
-  label: { fontSize: 11, fontWeight: '600', color: COLORS.textSecondary, marginBottom: 4 },
+  botaoForm: { height: 52, borderRadius: 14, backgroundColor: '#FF4FA3', alignItems: 'center', justifyContent: 'center', marginTop: 12 },
+  botaoFormTxt: { color: '#FFFFFF', fontSize: 16, fontWeight: '600', letterSpacing: 0.1 },
+  botaoFormDica: { color: COLORS.textMuted, fontSize: 12, textAlign: 'center', marginTop: 8 },
+  label: { fontSize: 13, fontWeight: '600', color: COLORS.textSecondary, marginBottom: 6 }, // 10/12: 11 era miúdo perto dos botões
   inputContainer: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
     backgroundColor: COLORS.background,
-    borderRadius: 10,
+    borderRadius: 14,
     borderWidth: 1,
     borderColor: COLORS.border,
-    paddingHorizontal: 12,
-    height: 42,
+    paddingHorizontal: 14,
+    height: 52, // 10/12/2026: mesma altura e raio dos botões
   },
   input: { flex: 1, color: COLORS.textPrimary, fontSize: 16 }, // 08/12/2026: 16 como no iPhone (12 ficava miúdo e espaçava a dica)
 
@@ -973,7 +1031,7 @@ const styles = StyleSheet.create({
   lgpdNotaTxt: { flex: 1, color: COLORS.textMuted, fontSize: 12, lineHeight: 17 },
   lgpdText: { flex: 1, fontSize: 14, color: COLORS.textSecondary, lineHeight: 20 },
   bold: { fontWeight: '700', color: COLORS.textPrimary },
-  link: { fontWeight: '700', color: COLORS.pink, textDecorationLine: 'underline' },
+  link: { fontWeight: '600', color: COLORS.pink, textDecorationLine: 'underline', textDecorationColor: 'rgba(225,48,108,0.55)' },
 
   actionBtn: {
     height: 44,
@@ -986,7 +1044,7 @@ const styles = StyleSheet.create({
   actionBtnText: { color: '#FFF', fontWeight: '700', fontSize: 12 },
 
   switchAuthBtn: { marginTop: 12, alignItems: 'center' },
-  switchAuthText: { fontSize: 12, fontWeight: '700', color: COLORS.purple },
+  switchAuthText: { fontSize: 14, fontWeight: '600', color: COLORS.purple },
 
   profileCard: {
     backgroundColor: COLORS.card,
@@ -1003,8 +1061,8 @@ const styles = StyleSheet.create({
   completarTitulo: { fontSize: 14, fontWeight: '800', color: COLORS.textPrimary },
   completarSub: { fontSize: 12, color: COLORS.textMuted, marginTop: 4, marginBottom: 10, lineHeight: 17 },
   completarInput: { height: 44, borderRadius: 12, borderWidth: 1, borderColor: COLORS.border, backgroundColor: '#14141B', paddingHorizontal: 12, color: COLORS.textPrimary, fontSize: 14, marginBottom: 8 },
-  completarBtn: { height: 44, borderRadius: 22, backgroundColor: COLORS.pink, alignItems: 'center', justifyContent: 'center', marginTop: 2 },
-  completarBtnTxt: { color: '#FFF', fontSize: 14, fontWeight: '800' },
+  completarBtn: { height: 44, borderRadius: BOTAO.raio, backgroundColor: BOTAO.fundo, borderWidth: 1, borderColor: BOTAO.borda, alignItems: 'center', justifyContent: 'center', marginTop: 2 },
+  completarBtnTxt: { color: '#FFF', fontSize: 14, fontWeight: '600' },
   dadosResumo: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, height: 44 },
   dadosResumoTxt: { fontSize: 13, fontWeight: '700', color: COLORS.textPrimary },
   dadosResumoSub: { flex: 1, fontSize: 12, color: COLORS.textMuted },

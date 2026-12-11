@@ -12,6 +12,7 @@ import { abrirNoApp } from '../lib/abrirNoApp';
 import { useAuth } from '../lib/authContext';
 import { beneficiosJaVistos } from '../lib/beneficios';
 import { supabase } from '../lib/supabase';
+import { BOTAO } from '../components/ui/Botao';
 
 const URL_SITE = 'https://dicaslgbt.com.br';
 
@@ -137,6 +138,6 @@ const s = StyleSheet.create({
   link: { color: COR.rosa, fontWeight: '700', textDecorationLine: 'underline' },
   nota: { flexDirection: 'row', gap: 8, paddingHorizontal: 6, marginTop: 10 },
   notaTxt: { flex: 1, color: COR.fraco, fontSize: 12, lineHeight: 17 },
-  botao: { backgroundColor: COR.rosa, borderRadius: 16, minHeight: 54, alignItems: 'center', justifyContent: 'center', marginTop: 24 },
-  botaoTxt: { color: '#FFF', fontSize: 17, fontWeight: '800' },
+  botao: { backgroundColor: BOTAO.fundo, borderWidth: 1, borderColor: BOTAO.borda, borderRadius: BOTAO.raio, minHeight: 48, alignItems: 'center', justifyContent: 'center', marginTop: 24 },
+  botaoTxt: { color: '#FFF', fontSize: 15, fontWeight: '600' },
 });

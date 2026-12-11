@@ -1,3 +1,4 @@
+import { BANNER } from '../constants/banner';
 // 09/12/2026 — ilustrações dos banners Brasil 2027 (Andrea: "ameiii, faça tipo isso nos demais banners").
 // Cada banner = fundo em degradê + brilho + confete (+ bandeirinhas nos festivos) + um desenho principal à direita.
 // Gera o SVG como texto (usado com SvgXml do react-native-svg). Sem marcas de terceiros. viewBox 343 × 128.
@@ -5,7 +6,7 @@
 export type TemaBanner = 'torcida' | 'antes' | 'experiencias' | 'tenda' | 'seguro' | 'parceiros';
 
 const L = 343;
-const ALT = 128;
+const ALT = BANNER.altura;
 
 const FUNDOS: Record<TemaBanner, [string, string, string]> = {
   torcida: ['#DB2777', '#9333EA', '#4C1D95'],

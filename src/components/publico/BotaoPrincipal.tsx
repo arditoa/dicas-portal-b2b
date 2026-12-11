@@ -40,8 +40,8 @@ export default function BotaoPrincipal({ titulo, icone = 'arrow-right', subtitul
 }
 
 const s = StyleSheet.create({
-  botao: { height: 58, borderRadius: 18, backgroundColor: '#E1306C2E', borderWidth: 1, borderColor: '#E1306C99', flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12 },
-  bola: { width: 36, height: 36, borderRadius: 18, backgroundColor: '#E1306C', alignItems: 'center', justifyContent: 'center' },
+  botao: { height: 48, borderRadius: 12, backgroundColor: '#E1306C2E', borderWidth: 1, borderColor: '#E1306C99', flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12 },
+  bola: { width: 32, height: 32, borderRadius: 16, backgroundColor: '#E1306C', alignItems: 'center', justifyContent: 'center' },
   titulo: { color: '#FFFFFF', fontSize: 16, fontWeight: '800' },
   sub: { color: '#E8D9EE', fontSize: 12, fontWeight: '500', marginTop: 1 },
 });

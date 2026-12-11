@@ -29,6 +29,7 @@ import { useRastrearTela } from '../lib/usoTelas';
 import * as Location from 'expo-location';
 import { AgendaHoje, carregarHojeDaCidade, ExtraCasa, horaH, minutosDe } from '../components/busca/dadosHoje';
 import { COR } from '../components/publico/tema';
+import { useI18n } from '../lib/i18n';
 
 type ItemHoje = { chave: string; minutos: number; hora: string; titulo: string; linha: string; rota: string };
 function distKm(a: { lat: number; lng: number }, b: { lat: number; lng: number }) {
@@ -100,6 +101,7 @@ function ordenarLugaresBusca<T extends { id: string; nome?: string | null; tags?
 export default function BuscaScreen() {
   useRastrearTela('busca');
   const router = useRouter();
+  const { t } = useI18n();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ cidade?: string; q?: string }>();
   const inputRef = useRef<any>(null); // RN 0.88: TextInput deixou de ser classe
@@ -189,11 +191,10 @@ export default function BuscaScreen() {
     carregarBase(cidade);
   };
 
+  // 12/12/2026 — a base da cidade carrega já ao abrir a busca: a prévia "Hoje em <cidade>" aparece sem digitar nada.
   useEffect(() => {
-    if (buscado) {
-      setBaseCidade(null);
-      carregarBase(cidade);
-    }
+    setBaseCidade(null);
+    carregarBase(cidade);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cidade]);
 
@@ -227,6 +228,19 @@ export default function BuscaScreen() {
       hoje,
     };
   }, [buscado, locais, eventos, roteiros, agendaHoje]);
+  // Prévia na tela inicial da busca: o que acontece hoje na cidade (agenda dos bares + festas), por horário.
+  const hojeDaCidade = useMemo<ItemHoje[]>(() => {
+    const hojeChave = new Date().toDateString();
+    return [
+      ...agendaHoje.map((a) => ({ chave: `a-${a.id}`, minutos: minutosDe(a.horario) ?? 9999, hora: horaH(a.horario), titulo: a.titulo, linha: `${a.casa} · agenda do bar`, rota: `/business/${a.local_id}` })),
+      ...eventos
+        .filter((e) => new Date(e.data_inicio).toDateString() === hojeChave)
+        .map((e) => {
+          const d = new Date(e.data_inicio);
+          return { chave: `e-${e.id}`, minutos: d.getHours() * 60 + d.getMinutes(), hora: `${d.getHours()}h${d.getMinutes() ? String(d.getMinutes()).padStart(2, '0') : ''}`, titulo: e.titulo, linha: `${e.locais?.nome || 'Local a confirmar'} · festa`, rota: `/evento/${e.id}` };
+        }),
+    ].sort((x, y) => x.minutos - y.minutos);
+  }, [agendaHoje, eventos]);
   const total = resultados.lugares.length + resultados.eventos.length + resultados.roteiros.length + resultados.hoje.length;
 
   const Cabecalho = ({ titulo, tipo, qtd }: { titulo: string; tipo?: Aba; qtd: number }) => (
@@ -265,7 +279,7 @@ export default function BuscaScreen() {
               if (!v) setBuscado('');
             }}
             onSubmitEditing={() => buscar(texto)}
-            placeholder="O que fazer hoje?"
+            placeholder={t('home.busca')}
             placeholderTextColor={COR.fraco}
             style={styles.buscaInput}
             returnKeyType="search"
@@ -316,10 +330,35 @@ export default function BuscaScreen() {
             </>
           )}
 
-          <Text style={[styles.secao, { marginTop: 18, marginBottom: 8 }]}>Sugestões para você</Text>
+          {/* 12/12/2026 — no lugar do atalho "O que fazer hoje" (abria a lista antiga): o que rola hoje já aqui. */}
+          {hojeDaCidade.length > 0 && (
+            <>
+              <View style={[styles.blocoTopo, { marginTop: 18 }]}>
+                <Text style={styles.secao}>Hoje em {cidade}</Text>
+                <TouchableOpacity onPress={() => router.push('/secao/hoje' as any)} style={styles.verTodos} accessibilityRole="button" accessibilityLabel="Ver tudo de hoje">
+                  <Text style={styles.link}>Ver tudo</Text>
+                  <Feather name="chevron-right" size={14} color={COR.rosa} />
+                </TouchableOpacity>
+              </View>
+              <View style={styles.grupo}>
+                {hojeDaCidade.slice(0, 4).map((h, i, arr) => (
+                  <TouchableOpacity key={h.chave} style={[styles.hojeLinha, i < arr.length - 1 && styles.linhaBorda]} onPress={() => router.push(h.rota as any)} accessibilityRole="button" accessibilityLabel={`${h.hora || 'Hoje'}, ${h.titulo}. ${h.linha}`}>
+                    <Text style={styles.hojeHora}>{h.hora || 'Hoje'}</Text>
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text style={styles.hojeTitulo} numberOfLines={1}>{h.titulo}</Text>
+                      <Text style={styles.hojeCasa} numberOfLines={1}>{h.linha}</Text>
+                    </View>
+                    <Feather name="chevron-right" size={18} color={COR.fraco} />
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </>
+          )}
+
+          <Text style={[styles.secao, { marginTop: 18, marginBottom: 8 }]}>Mais para explorar</Text>
           <View style={styles.grupo}>
             {[
-              { txt: 'O que fazer hoje', icone: 'calendar', cor: COR.rosa, ir: () => router.push('/secao/hoje' as any) },
+              ...(hojeDaCidade.length === 0 ? [{ txt: 'Ver o que fazer hoje', icone: 'calendar', cor: COR.rosa, ir: () => router.push('/secao/hoje' as any) }] : []),
               { txt: 'Lugares perto de você', icone: 'map-pin', cor: COR.verde, ir: () => router.push('/(tabs)/explore') },
               { txt: 'Eventos neste fim de semana', icone: 'music', cor: '#F59E0B', ir: () => router.push('/(tabs)/events') },
               { txt: 'Roteiros LGBT+', icone: 'map', cor: COR.roxo, ir: () => router.push({ pathname: '/roteiros' as any, params: { destino: cidade } }) },

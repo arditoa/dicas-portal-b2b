@@ -44,6 +44,7 @@ import { ESTILO_ALIAS, GRUPOS_EVENTO, LEGADO_EVENTO, PUBLICO_FESTA_CADASTRO, TAG
 import { useRastrearTela } from '../../lib/usoTelas';
 import { useSlotHora } from '../../hooks/useSlotHora';
 import { TITULO_SECAO } from '../../constants/theme';
+import { BOTAO } from '../../components/ui/Botao';
 
 const COLORS = {
   background: '#0B0B0E',
@@ -2007,8 +2008,8 @@ const styles = StyleSheet.create({
   formGroup: { marginBottom: 12 },
   inputLabel: { fontSize: 12, fontWeight: '700', color: COLORS.textSecondary, marginBottom: 6 },
   textInput: { height: 44, borderRadius: 12, backgroundColor: '#0B0B0E', borderWidth: 1, borderColor: COLORS.border, paddingHorizontal: 14, color: COLORS.textPrimary, fontSize: 12 },
-  submitListBtn: { height: 46, backgroundColor: COLORS.pink, borderRadius: 12, justifyContent: 'center', alignItems: 'center', marginTop: 8 },
-  submitListBtnText: { fontSize: 12, fontWeight: '800', color: '#FFF' },
+  submitListBtn: { height: 48, backgroundColor: BOTAO.fundo, borderWidth: 1, borderColor: BOTAO.borda, borderRadius: BOTAO.raio, justifyContent: 'center', alignItems: 'center', marginTop: 8 },
+  submitListBtnText: { fontSize: 15, fontWeight: '600', color: '#FFF' },
 });
 
 function normCidadeEv(c?: string | null): string {

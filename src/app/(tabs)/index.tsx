@@ -55,6 +55,7 @@ import { IDIOMAS, useI18n } from '../../lib/i18n';
 import { CATEGORIA_ORDER, CATEGORIA_REAL_LABEL, CATEGORIAS, CategoriaConfig, CHAVE_ESTADO_CATEGORIAS, CHAVE_ORDEM_HOME, EstadoCategoria, lerEstadosCategorias, ORDEM_FIXA_HOME, ORDEM_HOME, ROTULO_CURTO_HOME, aplicarOrdemHome } from '../../lib/categorias';
 import { buscarComunicacao, buscarPatrociniosLote, Comunicacao, Patrocinio, registrarVitrine } from '../../lib/vitrine';
 import FileiraCartazes, { Cartaz } from '../../components/publico/FileiraCartazes';
+import FileiraBeneficios from '../../components/publico/FileiraBeneficios';
 import BannerExperiencias from '../../components/publico/BannerExperiencias';
 import {
   compararDestaque,
@@ -782,7 +783,9 @@ export default function HomeScreen() {
         icone: 'compass', cor: '#10B981', degrade: ['#10B981', '#0E7490'], onPress: () => router.push('/(tabs)/tourism' as any),
       },
     ];
-    if (!topoDB || topoDB.length === 0) return padrao;
+    // 12/12/2026 — o público só enxerga linhas ligadas (RLS de banners_app). Lista vazia = a equipe desligou tudo,
+    // não "sem cartões salvos": só usa os padrões quando a consulta falhou (null) ou antes de carregar.
+    if (!topoDB) return padrao;
     return topoDB
       .filter((r) => r.ativo && (r.titulo || '').trim())
       .sort((x, y) => (x.peso ?? 0) - (y.peso ?? 0))
@@ -1449,6 +1452,8 @@ export default function HomeScreen() {
         {/* Cidade pequena (até 20 lugares, lista "Em <cidade>" abaixo): as pílulas levariam a listas vazias, então o banner sai. */}
         {locaisCidade.length === 0 && caixaLigada('experiencia') && <BannerExperiencias ordem={EXPERIENCIAS_HOME} marca={patrocinioDa('experiencia')} />}
         {caixaLigada('em-alta') && <FileiraCartazes id="em-alta" titulo={t('home.tile.emAlta')} itens={cartazesEmAlta} onVerTudo={() => router.push('/secao/em-alta' as any)} />}
+        {/* 11/12/2026 — faixa de benefícios (modelo Airbnb): ativar benefícios, cupons, festas, ingressos, Trip */}
+        <FileiraBeneficios />
 
         {/* 02/12/2026 — cidade pequena: todos os lugares dela numa lista simples (some em cidade grande ou sem lugares) */}
         {locaisCidade.length > 0 && (
@@ -1483,6 +1488,8 @@ export default function HomeScreen() {
         {/* Migração 136 — Termômetro da noite e avaliação do selo Lugar seguro */}
         {/* 02/12/2026 — Termômetro mais profissional: ícone em círculo, selo AO VIVO e a cidade. */}
         <TouchableOpacity style={styles.termometroLinha} onPress={() => router.push('/termometro' as any)} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel="Termômetro da noite: onde está movimentado agora">
+          {/* 12/12/2026 — mais cor: degradê roxo → rosa (antes azul-escuro apagado), combinando com as faixas "Ganhe mais saindo" */}
+          <FundoCaixaDegrade id="termometroDegrade" cores={['#5B21B6', '#DB2777']} ondas />
           <View style={styles.termometroIcone}><Feather name="thermometer" size={20} color="#1A0B2E" /></View>
           <View style={{ flex: 1, minWidth: 0 }}>
             <View style={styles.termometroTopo}>
@@ -1491,7 +1498,7 @@ export default function HomeScreen() {
             </View>
             <Text style={styles.termometroSub} numberOfLines={1}>{local.cidade ? `Onde está movimentado agora em ${local.cidade}` : 'Onde está movimentado agora'}</Text>
           </View>
-          <Feather name="chevron-right" size={20} color="#8E86A0" />
+          <Feather name="chevron-right" size={20} color="#FFFFFF" />
         </TouchableOpacity>
         <PresentesAniversario margem={16} />
         <AvaliacaoSegurancaPendente margem={16} />
@@ -1526,18 +1533,16 @@ export default function HomeScreen() {
             </ScrollView>
           </View>
         )}
-        {/* RODAPÉ — canais oficiais */}
+        {/* RODAPÉ — canais oficiais (uma linha compacta, alvo de toque ≥ 44) */}
         <View style={styles.rodape}>
           {[
             { label: t('rodape.site'), icone: 'globe', onPress: () => Linking.openURL('https://www.dicaslgbt.com.br') },
-            // 02/12/2026: link "Produtos e serviços" saiu do rodapé da Home (a categoria segue acessível pelas categorias/busca)
             { label: 'Instagram', icone: 'instagram', onPress: () => Linking.openURL('https://www.instagram.com/dicaslgbtbrasil/') },
             { label: t('rodape.parceiro'), icone: 'briefcase', onPress: () => Linking.openURL('https://www.dicaslgbt.com.br/parceiro-fundador') },
           ].map((l) => (
-            <TouchableOpacity key={l.label} style={styles.rodapeLink} onPress={l.onPress} accessibilityRole="link">
-              <Feather name={l.icone as any} size={16} color={COLORS.textSecondary} />
+            <TouchableOpacity key={l.label} style={styles.rodapeLink} onPress={l.onPress} accessibilityRole="link" accessibilityLabel={l.label}>
+              <Feather name={l.icone as any} size={15} color={COLORS.textSecondary} />
               <Text style={styles.rodapeTexto}>{l.label}</Text>
-              <Feather name="external-link" size={13} color={COLORS.textMuted} />
             </TouchableOpacity>
           ))}
         </View>
@@ -1567,14 +1572,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     marginBottom: 14,
   },
-  termometroLinha: { flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 16, marginTop: 18, marginBottom: 8, backgroundColor: '#1C1530', borderRadius: 18, paddingHorizontal: 14, paddingVertical: 14 },
+  termometroLinha: { flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 16, marginTop: 18, marginBottom: 8, backgroundColor: '#5B21B6', overflow: 'hidden', borderRadius: 18, paddingHorizontal: 14, paddingVertical: 14 },
   termometroIcone: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#F5C451', alignItems: 'center', justifyContent: 'center' },
   termometroTopo: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  aoVivo: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(255,59,48,0.16)', borderRadius: 8, paddingHorizontal: 6, paddingVertical: 2 },
+  aoVivo: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: 'rgba(20,0,40,0.45)', borderRadius: 8, paddingHorizontal: 6, paddingVertical: 2 },
   aoVivoPonto: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#FF453A' },
   aoVivoTxt: { color: '#FF6961', fontSize: 10, fontWeight: '800', letterSpacing: 0.5 },
   termometroTit: { color: '#FFFFFF', fontSize: 16, fontWeight: '800' },
-  termometroSub: { color: '#B8B0C8', fontSize: 13, marginTop: 3 },
+  termometroSub: { color: '#F3E8FF', fontSize: 13, marginTop: 3 },
   idiomaBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1664,10 +1669,10 @@ const styles = StyleSheet.create({
   semanaCard: { width: 210, height: 92, borderRadius: 14, padding: 12, justifyContent: 'space-between', backgroundColor: COLORS.card, borderWidth: 1, borderColor: COLORS.amber, overflow: 'hidden' },
   semanaBadge: { flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: COLORS.amber, borderRadius: 5, paddingHorizontal: 6, paddingVertical: 2 },
   selosRow: { flexDirection: 'row', gap: 10, paddingHorizontal: 16 },
-  rodape: { marginTop: 8, marginHorizontal: 16, paddingTop: 8 },
-  rodapeLink: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 11 },
-  rodapeTexto: { flex: 1, fontSize: 13, fontWeight: '600', color: COLORS.textPrimary },
-  rodapeAssinatura: { fontSize: 11, color: COLORS.textMuted, textAlign: 'center', marginTop: 4 },
+  rodape: { flexDirection: 'row', justifyContent: 'space-around', marginTop: 4, marginHorizontal: 8 },
+  rodapeLink: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 44, paddingHorizontal: 6 },
+  rodapeTexto: { fontSize: 12, fontWeight: '600', color: COLORS.textSecondary, flexShrink: 1 },
+  rodapeAssinatura: { fontSize: 11, color: COLORS.textMuted, textAlign: 'center', marginTop: 0, marginBottom: 8 },
   gradeSecoes: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12, paddingHorizontal: 16, marginTop: 16, marginBottom: 26 },
   secaoBoxTouch: { width: '30.5%' },
   // 02/12/2026: fundo na cor da caixa, mais suave (tom 20% + borda 40%) — destaca sem brigar com as categorias

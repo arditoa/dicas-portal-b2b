@@ -36,6 +36,7 @@ import { useAuth } from '../../lib/authContext';
 import { supabase } from '../../lib/supabase';
 import { GRUPOS_EVENTO, LEGADO_EVENTO, rotuloTag, slugTag } from '../../lib/taxonomia';
 import { useRastrearTela } from '../../lib/usoTelas';
+import { BOTAO } from '../../components/ui/Botao';
 
 // dez/2026 (B6) — cores do app do público (desenho "Página da festa").
 const C = {
@@ -701,14 +702,14 @@ const styles = StyleSheet.create({
   stepper: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   stepBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#2E2545', alignItems: 'center', justifyContent: 'center' },
   stepValor: { color: C.text, fontSize: 16, fontWeight: '800', minWidth: 16, textAlign: 'center' },
-  btnPrincipal: { flexDirection: 'row', gap: 8, height: 50, borderRadius: 14, backgroundColor: C.pink, alignItems: 'center', justifyContent: 'center' },
+  btnPrincipal: { flexDirection: 'row', gap: 8, height: 48, borderRadius: BOTAO.raio, backgroundColor: BOTAO.fundo, borderWidth: 1, borderColor: BOTAO.borda, alignItems: 'center', justifyContent: 'center' },
   qrCaixa: { alignItems: 'center', gap: 8, paddingVertical: 4 },
   qrFundo: { backgroundColor: '#FFFFFF', padding: 12, borderRadius: 16 },
   qrCodigo: { color: C.text, fontSize: 26, fontWeight: '900', letterSpacing: 6 },
   qrDica: { color: C.dim, fontSize: 12, textAlign: 'center', lineHeight: 17, paddingHorizontal: 12 },
-  btnPrincipalTxt: { color: '#1A0B14', fontSize: 14, fontWeight: '800' },
-  btnSecundario: { height: 46, borderRadius: 14, borderWidth: 1, borderColor: C.border, alignItems: 'center', justifyContent: 'center' },
-  btnSecundarioTxt: { color: C.dim, fontSize: 13, fontWeight: '700' },
+  btnPrincipalTxt: { color: '#FFF', fontSize: 15, fontWeight: '600' },
+  btnSecundario: { height: 44, borderRadius: BOTAO.raio, borderWidth: 1.5, borderColor: C.border, alignItems: 'center', justifyContent: 'center' },
+  btnSecundarioTxt: { color: C.dim, fontSize: 14, fontWeight: '600' },
   secaoPeq: { color: C.dim, fontSize: 12, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 8 },
   descricao: { color: '#DCD5E8', fontSize: 15, lineHeight: 22 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },

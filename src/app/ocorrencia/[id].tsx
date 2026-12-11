@@ -29,6 +29,7 @@ import {
   rotuloCategoria,
 } from '../../lib/ocorrencias';
 import { supabase } from '../../lib/supabase';
+import { BOTAO } from '../../components/ui/Botao';
 
 type Evento = {
   id: string;
@@ -225,9 +226,9 @@ const styles = StyleSheet.create({
   alertaTxt: { color: '#FFD0E0', fontSize: 12, lineHeight: 17 },
   caixa: { backgroundColor: '#1C1B26', borderRadius: 12, borderWidth: 1, borderColor: '#2D2B3D', padding: 14, gap: 8 },
   caixaT: { color: '#FFF', fontSize: 14, fontWeight: '800' },
-  btn: { flexDirection: 'row', gap: 8, backgroundColor: '#2D2B3D', height: 42, borderRadius: 10, justifyContent: 'center', alignItems: 'center' },
-  btnPrimario: { backgroundColor: '#E1306C', height: 46, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
-  btnTxt: { color: '#FFF', fontSize: 13, fontWeight: '700' },
+  btn: { flexDirection: 'row', gap: 8, backgroundColor: '#2D2B3D', height: 44, borderRadius: BOTAO.raio, justifyContent: 'center', alignItems: 'center' },
+  btnPrimario: { backgroundColor: BOTAO.fundo, borderWidth: 1, borderColor: BOTAO.borda, height: 48, borderRadius: BOTAO.raio, justifyContent: 'center', alignItems: 'center' },
+  btnTxt: { color: '#FFF', fontSize: 14, fontWeight: '600' },
   link: { color: '#FF9DB8', fontSize: 12, fontWeight: '700' },
   evento: { backgroundColor: '#1C1B26', borderRadius: 12, padding: 12, gap: 4, borderLeftWidth: 3, borderLeftColor: '#6C8CFF' },
   eventoUsuario: { borderLeftColor: '#E1306C' },

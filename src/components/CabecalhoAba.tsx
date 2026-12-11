@@ -29,27 +29,27 @@ export default function CabecalhoAba({ titulo, subtitulo, direita, comInsets = t
         <View style={s.esquerda}>
           <MarcaApp semFrase />
         </View>
-        <View style={s.direita}>
+        {/* 11/12/2026 — ícones numa cápsula só, em relevo (referência Globoplay): brilho no topo, sombra embaixo, divisor fino */}
+        <View style={s.capsula}>
           {/* Migração 136 — Segurança a 1 toque em qualquer momento: Cheguei bem, Me ajuda aqui, 190 */}
           <TouchableOpacity
-            style={s.botao}
+            style={s.item}
             onPress={() => router.push('/seguranca' as any)}
-            activeOpacity={0.8}
+            activeOpacity={0.7}
             accessibilityRole="button"
             accessibilityLabel="Segurança"
-            hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
           >
-            <Feather name="shield" size={15} color="#34D399" />
+            <Feather name="shield" size={18} color="#34D399" />
           </TouchableOpacity>
+          <View style={s.divisor} />
           <TouchableOpacity
-            style={s.botao}
+            style={s.item}
             onPress={proximoIdioma}
-            activeOpacity={0.8}
+            activeOpacity={0.7}
             accessibilityRole="button"
             accessibilityLabel={`${t('conta.idioma')}: ${idiomaAtual.nome}`}
-            hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
           >
-            <Feather name="globe" size={14} color={C.texto} />
+            <Feather name="globe" size={16} color={C.texto} />
             <Text style={s.botaoTxt}>{idiomaAtual.sigla}</Text>
           </TouchableOpacity>
         </View>
@@ -78,6 +78,13 @@ const s = StyleSheet.create({
   // = styles.idiomaBtn da Home
   botao: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingHorizontal: 12, borderRadius: 18, backgroundColor: C.card, borderWidth: 1, borderColor: C.border },
   // = styles.idiomaBtnTexto da Home
+  capsula: {
+    flexDirection: 'row', alignItems: 'center', height: 44, borderRadius: 22, backgroundColor: '#1F1D2B',
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)', borderTopColor: 'rgba(255,255,255,0.22)',
+    shadowColor: '#000', shadowOpacity: 0.5, shadowRadius: 10, shadowOffset: { width: 0, height: 5 }, elevation: 8,
+  },
+  item: { height: 44, minWidth: 48, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
+  divisor: { width: StyleSheet.hairlineWidth * 2, height: 20, backgroundColor: 'rgba(255,255,255,0.14)' },
   botaoTxt: { fontSize: 12, fontWeight: '800', color: C.texto },
   tituloLinha: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 14 },
   titulo: { color: C.texto, fontSize: 28, lineHeight: 34, fontWeight: '800', letterSpacing: -0.3 },

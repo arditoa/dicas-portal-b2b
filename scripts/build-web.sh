@@ -21,4 +21,9 @@ done
 rm -rf "$DESTINO/_expo" "$DESTINO/assets"
 cp -R "$SAIDA/_expo" "$SAIDA/assets" "$DESTINO/"
 cp "$SAIDA/index.html" "$SAIDA/favicon.ico" "$SAIDA/metadata.json" "$DESTINO/"
+# iPhone (Safari): a barra do navegador cobria os nomes das abas embaixo.
+# 100dvh = so a area visivel da tela, entao o menu de baixo nunca fica cortado.
+if ! grep -q "altura-visivel" "$DESTINO/index.html"; then
+  sed -i.bak 's|</head>|<style id="altura-visivel">html,body{height:100%;height:100dvh;background:#0B0B0E;}#root{height:100%;height:100dvh;}</style></head>|' "$DESTINO/index.html" && rm -f "$DESTINO/index.html.bak"
+fi
 echo "Pronto. Agora rode: cd $DESTINO && npx vercel --prod"

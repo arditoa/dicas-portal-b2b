@@ -9,6 +9,7 @@ import { TelaPublica } from '../components/publico/TelaPublica';
 import { COR } from '../components/publico/tema';
 import { useAuth } from '../lib/authContext';
 import { supabase } from '../lib/supabase';
+import { BOTAO } from '../components/ui/Botao';
 
 const APAGADO = [
   'Seu login, nome, telefone e data de nascimento',
@@ -108,8 +109,8 @@ const s = StyleSheet.create({
   linhaTxt: { flex: 1, color: COR.texto, fontSize: 15 },
   nota: { color: COR.detalhe, fontSize: 12.5, lineHeight: 18, marginTop: 8, marginHorizontal: 6 },
   campo: { height: 50, backgroundColor: COR.cartao, borderRadius: 14, paddingHorizontal: 14, color: COR.texto, fontSize: 16, fontWeight: '700', letterSpacing: 1 },
-  botao: { marginTop: 18, height: 52, borderRadius: 16, backgroundColor: '#D92D20', alignItems: 'center', justifyContent: 'center' },
-  botaoTxt: { color: '#FFFFFF', fontSize: 16, fontWeight: '800' },
+  botao: { marginTop: 18, height: 48, borderRadius: BOTAO.raio, backgroundColor: BOTAO.perigoFundo, borderWidth: 1, borderColor: BOTAO.perigoBorda, alignItems: 'center', justifyContent: 'center' },
+  botaoTxt: { color: '#FFFFFF', fontSize: 15, fontWeight: '600' },
   cancelar: { minHeight: 44, alignItems: 'center', justifyContent: 'center', marginTop: 6 },
   cancelarTxt: { color: COR.detalhe, fontSize: 15, fontWeight: '600' },
 });

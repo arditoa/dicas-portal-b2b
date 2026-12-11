@@ -6,6 +6,7 @@ import FundoCaixaDegrade from './FundoCaixaDegrade';
 import BotaoCta, { ctaImperativo } from './BotaoCta';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { partesDaFrase } from '../lib/estiloBanner';
+import { BANNER } from '../constants/banner';
 
 // Carrossel de anúncios da Home (no lugar do antigo cartão único da Copa):
 // cartão claro com etiqueta, título, botão e uma faixa colorida com ícone.
@@ -59,10 +60,12 @@ const COR_TEXTO = '#1A1020';
 const FAIXA = 72;
 // Altura única dos cartões em degradê (Museu, Viaje pelo Brasil, fundadores…): todos do mesmo tamanho,
 // não importa se a chamada tem 1 ou 2 linhas.
-const ALTURA_DEGRADE = 128;
+const ALTURA_DEGRADE = BANNER.altura;
 
 // `compacto`: cartão baixo (páginas de categoria) — etiqueta + chamada e uma setinha, sem botão, para a lista de locais subir na tela.
-export default function CarrosselAnuncios({ anuncios: recebidos, onExibir, compacto = false, altura }: { anuncios: Anuncio[]; onExibir?: (id: string) => void; compacto?: boolean; altura?: number }) {
+export default function CarrosselAnuncios({ anuncios: recebidos, onExibir, compacto: _compactoPedido = false, altura }: { anuncios: Anuncio[]; onExibir?: (id: string) => void; compacto?: boolean; altura?: number }) {
+  // 11/12/2026 — padrão único de banner: o cartão baixo (compacto) deixou de existir; todos têm a mesma altura e o mesmo canto.
+  const compacto = false;
   // 03/12/2026 (Apple: "espaço vazio na Trip") — banner só de imagem cuja foto não carregou (ou sem foto e sem texto)
   // sai do carrossel; sem nenhum cartão, o bloco inteiro some (return null abaixo).
   const [falhas, setFalhas] = useState<Record<string, true>>({});
@@ -219,8 +222,8 @@ export default function CarrosselAnuncios({ anuncios: recebidos, onExibir, compa
 
 const styles = StyleSheet.create({
   wrap: { marginHorizontal: 16, marginBottom: 18 },
-  card: { flexDirection: 'row', borderRadius: 14, overflow: 'hidden', backgroundColor: COR_TILE, minHeight: 112 },
-  cardDegrade: { borderRadius: 14, overflow: 'hidden', height: ALTURA_DEGRADE, backgroundColor: '#2A1B4A', justifyContent: 'center' },
+  card: { flexDirection: 'row', borderRadius: 18, overflow: 'hidden', backgroundColor: COR_TILE, minHeight: 112 },
+  cardDegrade: { borderRadius: 18, overflow: 'hidden', height: ALTURA_DEGRADE, backgroundColor: '#2A1B4A', justifyContent: 'center' },
   wrapCompacto: { marginBottom: 8, minHeight: 0 },
   cardCompacto: { height: 80, borderRadius: 14, overflow: 'hidden', backgroundColor: '#1C1B26', flexDirection: 'row', alignItems: 'center', paddingLeft: 14, paddingRight: 12, gap: 10 },
   corpoCompacto: { flex: 1, gap: 5 },

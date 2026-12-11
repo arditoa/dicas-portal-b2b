@@ -10,6 +10,7 @@
 import { Feather } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
+import { TITULO_SECAO } from '../constants/theme';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Platform, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { CampoSenha } from './CampoSenha';
 import { useAuth } from '../lib/authContext';
@@ -158,49 +159,49 @@ export default function EntradaEquipe() {
       {/* 08/12/2026: quem é da equipe Dicas vê o atalho certo aqui (antes caía em "Sou dono" e travava). */}
       {ehEquipeDicas && (
         <>
-          <Text style={s.grupo}>EQUIPE DICAS</Text>
-          <View style={[s.cartao, { paddingVertical: 2 }]}><CartaoEquipeDicas naLista /></View>
+          <Text style={s.grupo}>Equipe Dicas</Text>
+          <View style={[s.cartaoNovo, { overflow: 'hidden' }]}><CartaoEquipeDicas naLista /></View>
         </>
       )}
 
       {!(logado && ehParceiro) && (
         <>
-          <Text style={s.grupo}>AINDA NÃO TEM CASA NO APP</Text>
-          <TouchableOpacity style={[s.cartao, s.linha]} onPress={() => void abrirNoApp(`${URL_PORTAL}/cadastro`)} accessibilityRole="button" accessibilityLabel="Cadastrar minha casa. É grátis, a equipe Dicas aprova e manda o login no WhatsApp.">
-            <View style={[s.icone, { backgroundColor: '#34D39926' }]}><Feather name="plus-circle" size={18} color="#34D399" /></View>
+          <Text style={s.grupo}>Ainda não tem casa no app</Text>
+          <TouchableOpacity style={[s.cartaoNovo, s.linhaNova]} onPress={() => void abrirNoApp(`${URL_PORTAL}/cadastro`)} accessibilityRole="button" accessibilityLabel="Cadastrar minha casa. É grátis, a equipe Dicas aprova e manda o login no WhatsApp.">
+            <View style={[s.iconeNovo, { backgroundColor: '#34C759' }]}><Feather name="plus" size={15} color="#FFF" /></View>
             <View style={{ flex: 1 }}>
-              <Text style={s.titulo}>Cadastrar minha casa</Text>
-              <Text style={s.sub}>É grátis. A equipe Dicas aprova e manda o login no seu WhatsApp.</Text>
+              <Text style={s.tituloNovo}>Cadastrar minha casa</Text>
+              <Text style={s.subNovo}>É grátis. A equipe Dicas aprova e manda o login no seu WhatsApp.</Text>
             </View>
-            <Feather name="chevron-right" size={18} color={C.fraco} />
+            <Feather name="chevron-right" size={16} color="#8E86A3" />
           </TouchableOpacity>
         </>
       )}
 
-      <Text style={s.grupo}>{logado && ehParceiro ? 'SUA CASA' : 'JÁ É PARCEIRO'}</Text>
-      <TouchableOpacity style={[s.cartao, s.linha]} onPress={abrirPortal} accessibilityRole="button" accessibilityLabel="Sou dono ou gestor da casa. Entre com o login do Portal do Parceiro.">
-        <View style={[s.icone, { backgroundColor: '#F5C45126' }]}><Feather name="briefcase" size={18} color="#F5C451" /></View>
+      <Text style={s.grupo}>{logado && ehParceiro ? 'Sua casa' : 'Já é parceiro'}</Text>
+      <TouchableOpacity style={[s.cartaoNovo, s.linhaNova]} onPress={abrirPortal} accessibilityRole="button" accessibilityLabel="Sou dono ou gestor da casa. Entre com o login do Portal do Parceiro.">
+        <View style={[s.iconeNovo, { backgroundColor: '#D0206F' }]}><Feather name="briefcase" size={15} color="#FFF" /></View>
         <View style={{ flex: 1 }}>
-          <Text style={s.titulo}>{logado && ehParceiro ? 'Abrir Modo Parceiro' : 'Sou dono ou gestor da casa'}</Text>
-          <Text style={s.sub}>{logado && ehParceiro ? (localAtivo?.nome || 'Sua casa') : 'Entre com o WhatsApp e a senha que a equipe Dicas mandou.'}</Text>
+          <Text style={s.tituloNovo}>{logado && ehParceiro ? 'Abrir Modo Parceiro' : 'Sou dono ou gestor da casa'}</Text>
+          <Text style={s.subNovo}>{logado && ehParceiro ? (localAtivo?.nome || 'Sua casa') : 'Entre com o WhatsApp e a senha que a equipe Dicas mandou.'}</Text>
         </View>
-        <Feather name="chevron-right" size={18} color={C.fraco} />
+        <Feather name="chevron-right" size={16} color="#8E86A3" />
       </TouchableOpacity>
-      <TouchableOpacity style={[s.cartao, s.linha]} onPress={abrirConvite} accessibilityRole="button" accessibilityLabel="Tenho um código de equipe. Para gerente ou social media. O dono da casa envia o código.">
-        <View style={[s.icone, { backgroundColor: '#7E57C226' }]}><Feather name="users" size={18} color="#B39DDB" /></View>
+      <TouchableOpacity style={[s.cartaoNovo, s.linhaNova]} onPress={abrirConvite} accessibilityRole="button" accessibilityLabel="Tenho um código de equipe. Para gerente ou social media. O dono da casa envia o código.">
+        <View style={[s.iconeNovo, { backgroundColor: '#7E57C2' }]}><Feather name="users" size={15} color="#FFF" /></View>
         <View style={{ flex: 1 }}>
-          <Text style={s.titulo}>Tenho um código de equipe</Text>
-          <Text style={s.sub}>Para gerente ou social media. O dono da casa envia o código.</Text>
+          <Text style={s.tituloNovo}>Tenho um código de equipe</Text>
+          <Text style={s.subNovo}>Para gerente ou social media. O dono da casa envia o código.</Text>
         </View>
-        <Feather name="chevron-right" size={18} color={C.fraco} />
+        <Feather name="chevron-right" size={16} color="#8E86A3" />
       </TouchableOpacity>
-      <TouchableOpacity style={[s.cartao, s.linha]} onPress={() => setAberto('porta')} accessibilityRole="button" accessibilityLabel="Sou da equipe da porta. Para quem confere a entrada. Use o código da casa e a senha de 6 números.">
-        <View style={s.icone}><Feather name="key" size={18} color={C.rosa} /></View>
+      <TouchableOpacity style={[s.cartaoNovo, s.linhaNova]} onPress={() => setAberto('porta')} accessibilityRole="button" accessibilityLabel="Sou da equipe da porta. Para quem confere a entrada. Use o código da casa e a senha de 6 números.">
+        <View style={[s.iconeNovo, { backgroundColor: '#E1306C' }]}><Feather name="key" size={15} color="#FFF" /></View>
         <View style={{ flex: 1 }}>
-          <Text style={s.titulo}>Sou da equipe da porta</Text>
-          <Text style={s.sub}>Para quem confere a entrada. Use o código da casa e a senha de 6 números.</Text>
+          <Text style={s.tituloNovo}>Sou da equipe da porta</Text>
+          <Text style={s.subNovo}>Para quem confere a entrada. Use o código da casa e a senha de 6 números.</Text>
         </View>
-        <Feather name="chevron-right" size={18} color={C.fraco} />
+        <Feather name="chevron-right" size={16} color="#8E86A3" />
       </TouchableOpacity>
 
       <Modal visible={!!aberto} transparent animationType="slide" onRequestClose={fechar}>
@@ -266,8 +267,14 @@ const s = StyleSheet.create({
   cartao: { backgroundColor: C.card, borderColor: '#3A1D2A', borderWidth: 1, borderRadius: 16, padding: 14, marginBottom: 14 },
   linha: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   icone: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#2A1420', alignItems: 'center', justifyContent: 'center' },
-  titulo: { color: C.texto, fontSize: 16, fontWeight: '700' },
-  grupo: { color: C.dim, fontSize: 12, fontWeight: '700', letterSpacing: 0.6, marginTop: 6, marginBottom: 8, marginLeft: 2 },
+  titulo: { color: C.texto, fontSize: 15 },
+  // 12/12/2026 — mesmo padrão da Conta: título de grupo = TITULO_SECAO; cartão/linha/ícone/texto iguais aos de profile.tsx
+  grupo: { ...TITULO_SECAO, marginTop: 24, marginBottom: 10, marginLeft: 4 },
+  cartaoNovo: { backgroundColor: '#1C1530', borderRadius: 18, marginBottom: 12 },
+  linhaNova: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, minHeight: 64, paddingVertical: 10 },
+  iconeNovo: { width: 28, height: 28, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+  tituloNovo: { color: '#FFFFFF', fontSize: 15 },
+  subNovo: { color: '#B8B0C8', fontSize: 12, lineHeight: 17, marginTop: 2 },
   sub: { color: C.dim, fontSize: 13, lineHeight: 18, marginTop: 2 },
   botoes: { flexDirection: 'row', gap: 8, marginTop: 12 },
   botao: { flex: 1, minHeight: 46, borderRadius: 12, borderWidth: 1, borderColor: C.borda, alignItems: 'center', justifyContent: 'center' },

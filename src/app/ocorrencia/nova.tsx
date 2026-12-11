@@ -34,6 +34,7 @@ import {
   mascaraData,
 } from '../../lib/ocorrencias';
 import { supabase } from '../../lib/supabase';
+import { BOTAO } from '../../components/ui/Botao';
 
 const PASSOS = ['Aviso', 'O que houve', 'Quando e onde', 'Relato', 'Provas', 'Contato e B.O.', 'Revisar'];
 
@@ -631,8 +632,8 @@ const styles = StyleSheet.create({
   urgente: { backgroundColor: '#2A1519', borderRadius: 12, borderWidth: 1, borderColor: '#5A2A31', padding: 12, gap: 8 },
   urgenteTitulo: { color: '#FFF', fontSize: 14, fontWeight: '800' },
   urgenteTxt: { color: '#E3C9CD', fontSize: 12, lineHeight: 17 },
-  btnUrgente: { backgroundColor: '#D6334A', height: 40, borderRadius: 10, justifyContent: 'center', alignItems: 'center' },
-  btnUrgenteTxt: { color: '#FFF', fontSize: 13, fontWeight: '700' },
+  btnUrgente: { backgroundColor: BOTAO.perigoFundo, borderWidth: 1, borderColor: BOTAO.perigoBorda, height: 44, borderRadius: BOTAO.raio, justifyContent: 'center', alignItems: 'center' },
+  btnUrgenteTxt: { color: '#FFF', fontSize: 14, fontWeight: '600' },
   grade: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   miniatura: { width: 92, height: 92 },
   miniaturaImg: { width: 92, height: 92, borderRadius: 10, backgroundColor: '#1C1B26' },
@@ -643,10 +644,10 @@ const styles = StyleSheet.create({
   linhaT: { color: '#8A8AA0', fontSize: 11, fontWeight: '700', textTransform: 'uppercase' },
   linhaV: { color: '#FFF', fontSize: 13, lineHeight: 18 },
   rodape: { padding: 16, borderTopWidth: 1, borderTopColor: '#2D2B3D', backgroundColor: '#121216' },
-  btnPrimario: { backgroundColor: '#E1306C', height: 48, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
-  btnPrimarioTxt: { color: '#FFF', fontSize: 14, fontWeight: '700' },
-  btnSecundario: { flexDirection: 'row', gap: 8, backgroundColor: '#2D2B3D', height: 44, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
-  btnSecundarioTxt: { color: '#FFF', fontSize: 13, fontWeight: '700' },
+  btnPrimario: { backgroundColor: BOTAO.fundo, borderWidth: 1, borderColor: BOTAO.borda, height: 48, borderRadius: BOTAO.raio, justifyContent: 'center', alignItems: 'center' },
+  btnPrimarioTxt: { color: '#FFF', fontSize: 15, fontWeight: '600' },
+  btnSecundario: { flexDirection: 'row', gap: 8, backgroundColor: '#2D2B3D', height: 44, borderRadius: BOTAO.raio, justifyContent: 'center', alignItems: 'center' },
+  btnSecundarioTxt: { color: '#FFF', fontSize: 14, fontWeight: '600' },
   sucesso: { alignItems: 'center', gap: 8, backgroundColor: '#14241C', borderRadius: 14, borderWidth: 1, borderColor: '#1F4A33', padding: 20 },
   sucessoTitulo: { color: '#FFF', fontSize: 16, fontWeight: '800' },
   protocolo: { color: '#3DD68C', fontSize: 22, fontWeight: '800', letterSpacing: 1 },

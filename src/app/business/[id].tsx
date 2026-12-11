@@ -54,6 +54,7 @@ import { TituloSecao } from '../../components/publico/TituloSecao';
 import { SUBCATEGORIAS, subcategoriaFixa } from '../../lib/subcategorias';
 import { COR, MARGEM, RAIO } from '../../components/publico/tema';
 import EnqueteDaCasa from '../../components/EnqueteDaCasa';
+import { BOTAO } from '../../components/ui/Botao';
 
 // Precisam bater com o enum public.categoria_tipo real (só 6 valores —
 // a taxonomia de 10 categorias desenhada nas Rodadas 1-8 nunca chegou a
@@ -1557,7 +1558,7 @@ export default function BusinessDetailScreen() {
               </View>
             ))}
             <Pressable style={[styles.modalBotao, { marginTop: 18 }]} onPress={() => void enviarSinais()} disabled={enviandoSinais} accessibilityRole="button">
-              {enviandoSinais ? <ActivityIndicator color={COR.textoSobreRosa} /> : <Text style={styles.modalBotaoTxt}>Enviar</Text>}
+              {enviandoSinais ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.modalBotaoTxt}>Enviar</Text>}
             </Pressable>
             <Pressable style={styles.modalPular} onPress={() => setSinaisAberto(false)} accessibilityRole="button">
               <Text style={styles.modalPularTxt}>Agora não</Text>
@@ -1678,8 +1679,8 @@ const styles = StyleSheet.create({
   fidVipOn: { backgroundColor: COR.dourado, borderColor: COR.dourado },
   fidVipTxt: { flex: 1, color: COR.dourado, fontSize: 12, fontWeight: '700' },
   fidAtualizar: { minHeight: 44, justifyContent: 'center', marginTop: 4 },
-  fidBotao: { marginTop: 12, minHeight: 46, borderRadius: 12, backgroundColor: COR.rosa, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  fidBotaoTxt: { color: '#FFF', fontSize: 14, fontWeight: '800' },
+  fidBotao: { marginTop: 12, minHeight: 44, borderRadius: BOTAO.raio, backgroundColor: BOTAO.fundo, borderWidth: 1, borderColor: BOTAO.borda, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  fidBotaoTxt: { color: '#FFF', fontSize: 14, fontWeight: '600' },
   fidResgate: { marginTop: 12, borderRadius: 12, backgroundColor: COR.dourado, flexDirection: 'row', alignItems: 'center', gap: 8, padding: 12 },
   fidResgateTxt: { color: '#1A1300', fontSize: 14, fontWeight: '800', flex: 1 },
   comoUsar: { flexDirection: 'row', gap: 8, marginTop: -4, marginBottom: 12 },
@@ -1743,8 +1744,8 @@ const styles = StyleSheet.create({
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.75)', justifyContent: 'center', alignItems: 'center', paddingHorizontal: 20 },
   modalCaixa: { width: '100%', backgroundColor: COR.cartao, borderRadius: 20, padding: 20 },
   modalTitle: { fontSize: 17, fontWeight: '800', color: COR.texto, marginBottom: 6, textAlign: 'center' },
-  modalBotao: { height: 50, borderRadius: RAIO.botao, backgroundColor: COR.rosa, alignItems: 'center', justifyContent: 'center' },
-  modalBotaoTxt: { color: COR.textoSobreRosa, fontSize: 16, fontWeight: '800' },
+  modalBotao: { height: 48, borderRadius: BOTAO.raio, backgroundColor: BOTAO.fundo, borderWidth: 1, borderColor: BOTAO.borda, alignItems: 'center', justifyContent: 'center' },
+  modalBotaoTxt: { color: '#FFF', fontSize: 15, fontWeight: '600' },
   modalPular: { minHeight: 44, alignItems: 'center', justifyContent: 'center', marginTop: 4 },
   modalPularTxt: { color: COR.detalhe, fontSize: 15, fontWeight: '600' },
   sinaisNota: { color: COR.detalhe, fontSize: 12, textAlign: 'center' },

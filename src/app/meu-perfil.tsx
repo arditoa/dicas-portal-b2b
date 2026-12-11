@@ -16,6 +16,7 @@ import { useModoParceiro } from '../lib/modoParceiro';
 import { ehContaWhatsApp } from '../lib/parceiroAuth';
 import { EXTRAS_VAZIO, ExtrasCadastro } from '../lib/perfilOpcoes';
 import { supabase } from '../lib/supabase';
+import { BOTAO } from '../components/ui/Botao';
 
 const formatarTelefone = (t?: string | null) => {
   const d = (t || '').replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '');
@@ -216,8 +217,8 @@ const s = StyleSheet.create({
   email: { color: 'rgba(255,255,255,0.85)', fontSize: 13.5, textAlign: 'center' },
   texto: { color: COR.detalhe, fontSize: 13, lineHeight: 18 },
   input: { backgroundColor: COR.fundo, borderRadius: 12, paddingHorizontal: 14, minHeight: 48, color: COR.texto, fontSize: 15 },
-  botao: { height: 48, borderRadius: 14, backgroundColor: COR.rosa, alignItems: 'center', justifyContent: 'center' },
-  botaoTxt: { color: COR.textoSobreRosa, fontSize: 15, fontWeight: '800' },
+  botao: { height: 48, borderRadius: BOTAO.raio, backgroundColor: BOTAO.fundo, borderWidth: 1, borderColor: BOTAO.borda, alignItems: 'center', justifyContent: 'center' },
+  botaoTxt: { color: '#FFF', fontSize: 15, fontWeight: '600' },
   linha: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, minHeight: 50 },
   separador: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: COR.separador },
   linhaTxt: { flex: 1, color: COR.texto, fontSize: 15 },

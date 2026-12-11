@@ -7,6 +7,7 @@ import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'rea
 import TopoApp from '../../components/TopoApp';
 import { useAuth } from '../../lib/authContext';
 import { resgatarCortesia } from '../../lib/ingressos';
+import { BOTAO } from '../../components/ui/Botao';
 
 export default function GuardarCortesia() {
   const { codigo } = useLocalSearchParams<{ codigo: string }>();
@@ -63,6 +64,6 @@ const s = StyleSheet.create({
   tit: { color: '#FFF', fontSize: 20, fontWeight: '900', textAlign: 'center' },
   txt: { color: '#A0A0B2', fontSize: 14, textAlign: 'center', lineHeight: 20 },
   erro: { color: '#FF7A7A', fontSize: 13, textAlign: 'center' },
-  botao: { alignSelf: 'stretch', backgroundColor: '#E1306C', borderRadius: 999, minHeight: 48, alignItems: 'center', justifyContent: 'center', marginTop: 4 },
-  botaoTxt: { color: '#FFF', fontSize: 15, fontWeight: '800' },
+  botao: { alignSelf: 'stretch', backgroundColor: BOTAO.fundo, borderWidth: 1, borderColor: BOTAO.borda, borderRadius: BOTAO.raio, minHeight: 48, alignItems: 'center', justifyContent: 'center', marginTop: 4 },
+  botaoTxt: { color: '#FFF', fontSize: 15, fontWeight: '600' },
 });

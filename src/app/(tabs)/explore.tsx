@@ -41,6 +41,7 @@ import { useLocation } from '../../hooks/useLocation';
 import { useMarcasAtivas } from '../../lib/marcas';
 import { supabase } from '../../lib/supabase';
 import { useRastrearTela } from '../../lib/usoTelas';
+import { BOTAO } from '../../components/ui/Botao';
 
 const COLORS = {
   background: COR.fundo,
@@ -767,8 +768,8 @@ const styles = StyleSheet.create({
   badgeEmBreveText: { fontSize: 8, fontWeight: '800', color: '#FFF' },
 
   modalFooterActions: { flexDirection: 'row', gap: 12, marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: COLORS.border },
-  btnLimpar: { flex: 1, minHeight: 48, justifyContent: 'center', borderRadius: 12, backgroundColor: COLORS.background, borderWidth: 1, borderColor: COLORS.border, alignItems: 'center' },
-  btnLimparText: { color: COLORS.textSecondary, fontWeight: '700', fontSize: 14 },
-  btnAplicar: { flex: 2, minHeight: 48, justifyContent: 'center', borderRadius: 12, backgroundColor: COLORS.pink, alignItems: 'center' },
-  btnAplicarText: { color: COR.textoSobreRosa, fontWeight: '800', fontSize: 14 },
+  btnLimpar: { flex: 1, minHeight: 48, justifyContent: 'center', borderRadius: BOTAO.raio, backgroundColor: COLORS.background, borderWidth: 1, borderColor: COLORS.border, alignItems: 'center' },
+  btnLimparText: { color: COLORS.textSecondary, fontWeight: '600', fontSize: 15 },
+  btnAplicar: { flex: 2, minHeight: 48, justifyContent: 'center', borderRadius: BOTAO.raio, backgroundColor: BOTAO.fundo, borderWidth: 1, borderColor: BOTAO.borda, alignItems: 'center' },
+  btnAplicarText: { color: '#FFF', fontWeight: '600', fontSize: 15 },
 });

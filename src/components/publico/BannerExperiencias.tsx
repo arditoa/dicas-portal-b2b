@@ -9,6 +9,15 @@ import { Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'rea
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { carregarConfigExperiencias, EXPERIENCIAS_PADRAO, ExperienciaDef } from '../../lib/experiencias';
 import { Patrocinio, registrarVitrine } from '../../lib/vitrine';
+import { BANNER } from '../../constants/banner';
+
+// 12/12/2026 — cada pílula tem a sua cor (Aniversário, Dates, Dançar…), fixa por experiência (posição na lista padrão,
+// não na ordem exibida), para a cor "pertencer" à experiência mesmo quando a ordem muda. Sem roxo, que é o fundo do banner.
+const PALETA_PILULAS = ['#FF5FA8', '#FF9F43', '#FFD84D', '#4ADE80', '#2DD4BF', '#60A5FA', '#FF6B6B', '#A3E635'];
+function corDaPilula(hex: string, a: number) {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+}
 
 export default function BannerExperiencias({ ordem, marca }: { ordem: string[]; marca?: Patrocinio | null }) {
   const router = useRouter();
@@ -40,22 +49,25 @@ export default function BannerExperiencias({ ordem, marca }: { ordem: string[]; 
         <Feather name="chevron-right" size={20} color="#FFFFFF" />
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, height: 38 }} contentContainerStyle={{ gap: 8, paddingHorizontal: 14, alignItems: 'center' }}>
-        {pilulas.slice(0, 8).map((x) => (
-          <TouchableOpacity key={x.slug} style={s.pilula} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel={x.label}
+        {pilulas.slice(0, 8).map((x) => {
+          const cor = PALETA_PILULAS[Math.max(0, lista.findIndex((y) => y.slug === x.slug)) % PALETA_PILULAS.length];
+          return (
+          <TouchableOpacity key={x.slug} style={[s.pilula, { backgroundColor: corDaPilula(cor, 0.26), borderColor: corDaPilula(cor, 0.9) }]} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel={x.label}
             onPress={() => router.push(`/category/todos?experiencia=${encodeURIComponent(x.slug)}&title=${encodeURIComponent(x.label)}` as any)}>
-            {x.icone.startsWith('mci:') ? <MaterialCommunityIcons name={x.icone.slice(4) as any} size={15} color="#FFFFFF" /> : <Feather name={x.icone as any} size={14} color="#FFFFFF" />}
+            {x.icone.startsWith('mci:') ? <MaterialCommunityIcons name={x.icone.slice(4) as any} size={15} color={cor} /> : <Feather name={x.icone as any} size={14} color={cor} />}
             <Text style={s.pilulaTxt}>{x.label}</Text>
           </TouchableOpacity>
-        ))}
+          );
+        })}
       </ScrollView>
     </TouchableOpacity>
   );
 }
 
 const s = StyleSheet.create({
-  banner: { marginHorizontal: 16, marginTop: 22, borderRadius: 18, overflow: 'hidden', paddingTop: 16, paddingBottom: 16, height: 128, backgroundColor: '#4C1D95' },
+  banner: { marginHorizontal: 16, marginTop: 22, borderRadius: 18, overflow: 'hidden', paddingTop: 20, paddingBottom: 16, height: BANNER.altura, backgroundColor: '#4C1D95' },
   fundo: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
-  topo: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, marginBottom: 10 },
+  topo: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, marginBottom: 22 }, // 11/12: pílulas um pouco mais abaixo do subtítulo
   titulo: { color: '#FFFFFF', fontSize: 18, fontWeight: '800' },
   sub: { color: 'rgba(255,255,255,0.85)', fontSize: 13, marginTop: 2 },
   pilula: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingHorizontal: 14, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.12)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.22)' },

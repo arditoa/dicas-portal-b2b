@@ -6,10 +6,10 @@
 //  • com `aoEscolherEmail`, o e-mail vira um 4º botão ("Continuar com e-mail") em vez do formulário aberto;
 //  • linha de confiança: só nome, e-mail e foto; nada é publicado no nome da pessoa.
 import { Feather, Ionicons } from '@expo/vector-icons';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import { entrarCom, ProvedorSocial } from '../../lib/loginSocial';
+import { entrarCom, ProvedorSocial, provedoresLigados } from '../../lib/loginSocial';
 
 function LogoGoogle({ tamanho = 20 }: { tamanho?: number }) {
   return (
@@ -41,6 +41,8 @@ export default function BotoesSociais({ aoEntrar, aoEscolherEmail, rotuloEmail =
   rotuloEmail?: string;
 }) {
   const [ocupado, setOcupado] = useState<ProvedorSocial | null>(null);
+  const [ligados, setLigados] = useState<ProvedorSocial[]>([]);
+  useEffect(() => { void provedoresLigados().then(setLigados); }, []);
   const entrar = async (p: ProvedorSocial) => {
     setOcupado(p);
     try {
@@ -50,7 +52,9 @@ export default function BotoesSociais({ aoEntrar, aoEscolherEmail, rotuloEmail =
       Alert.alert('Não deu para entrar', e?.message || 'Tente de novo ou use o e-mail.');
     } finally { setOcupado(null); }
   };
-  const lista = Platform.OS === 'ios' ? BOTOES : [...BOTOES.slice(1), BOTOES[0]];
+  const ordem = Platform.OS === 'ios' ? BOTOES : [...BOTOES.slice(1), BOTOES[0]];
+  const lista = ordem.filter((b) => ligados.includes(b.p));
+  if (!lista.length && !aoEscolherEmail) return null; // nenhum login social ligado: só o formulário de e-mail
   return (
     <View style={{ gap: 12 }}>
       {lista.map((b) => (
@@ -69,10 +73,10 @@ export default function BotoesSociais({ aoEntrar, aoEscolherEmail, rotuloEmail =
         </TouchableOpacity>
       ) : null}
 
-      <View style={s.confianca}>
-        <Feather name="lock" size={12} color="#8E86A3" />
+      {lista.length > 0 && <View style={s.confianca}>
+        <View style={s.confiancaIcone}><Feather name="lock" size={13} color="#B7AFCB" /></View>
         <Text style={s.confiancaTxt}>Usamos só nome, e-mail e foto. Nada é publicado no seu nome.</Text>
-      </View>
+      </View>}
 
       {!aoEscolherEmail && (
         <View style={s.ou}>
@@ -84,12 +88,14 @@ export default function BotoesSociais({ aoEntrar, aoEscolherEmail, rotuloEmail =
 }
 
 const s = StyleSheet.create({
-  btn: { height: 52, borderRadius: 14, borderWidth: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 52 },
+  btn: { height: 48, borderRadius: 12, borderWidth: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 52 },
   iconeSlot: { position: 'absolute', left: 18, width: 22, height: 22, alignItems: 'center', justifyContent: 'center' },
   txt: { fontSize: 16, fontWeight: '600', letterSpacing: 0.1 },
   btnEmail: { backgroundColor: 'transparent', borderColor: 'rgba(255,255,255,0.22)' },
-  confianca: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 2 },
-  confiancaTxt: { color: '#8E86A3', fontSize: 12, textAlign: 'center', flexShrink: 1 },
+  // Nota de confiança: cadeado num selo redondo, centralizado na altura do texto (que fica alinhado à esquerda, ao lado dele).
+  confianca: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 6, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.04)', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.08)' },
+  confiancaIcone: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.07)' },
+  confiancaTxt: { flex: 1, color: '#A9A1BD', fontSize: 12, lineHeight: 17, textAlign: 'left' },
   ou: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 8, marginBottom: 6 },
   linha: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: '#3A3156' },
   ouTxt: { color: '#8E86A3', fontSize: 13, fontWeight: '500' },

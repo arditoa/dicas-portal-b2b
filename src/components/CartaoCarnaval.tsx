@@ -23,6 +23,7 @@ import { useAuth } from '../lib/authContext';
 import { registrarAviso } from '../lib/avisos';
 import { useI18n } from '../lib/i18n';
 import { supabase } from '../lib/supabase';
+import { BANNER } from '../constants/banner';
 
 const ALVO = 'carnaval2027';
 const AMBAR = '#F59E0B';
@@ -366,13 +367,16 @@ export default function CartaoCarnaval({ onToque, compacto }: { onToque?: () => 
           <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" preserveAspectRatio="none">
             <Defs>
               <LinearGradient id="fundoCarnaval" x1="0" y1="0" x2="1" y2="1">
-                <Stop offset="0" stopColor="#2A0B4F" />
-                <Stop offset="0.55" stopColor="#6D1BB0" />
-                <Stop offset="1" stopColor="#D0177A" />
+                <Stop offset="0" stopColor="#3B1180" />
+                <Stop offset="0.55" stopColor="#8E2DD6" />
+                <Stop offset="1" stopColor="#F2468F" />
               </LinearGradient>
             </Defs>
             <Rect x="0" y="0" width="100%" height="100%" fill="url(#fundoCarnaval)" />
           </Svg>
+          {/* 12/12/2026 — toque fofinho: bolhas macias de luz, cantos e botão bem arredondados, cores mais doces */}
+          <View pointerEvents="none" style={s.bolhaGrande} />
+          <View pointerEvents="none" style={s.bolhaPequena} />
           <Serpentinas parado={parado} />
           <Brilhos parado={parado} />
           <Mascara parado={parado} />
@@ -476,27 +480,29 @@ export default function CartaoCarnaval({ onToque, compacto }: { onToque?: () => 
 
 const s = StyleSheet.create({
   // Cartão de festa: degradê roxo→pink com os enfeites de Carnaval à direita e os dizeres à esquerda.
-  // 09/12/2026 (Andrea): mesma altura dos banners dos fundadores (128), já contando a faixa amarela (28).
-  card: { height: 128, borderRadius: 14, overflow: 'hidden', backgroundColor: '#2A0B4F' },
+  // 09/12/2026 (Andrea): mesma altura dos banners dos fundadores (128), já contando a faixa amarela (20, reduzida em 11/12).
+  card: { height: BANNER.altura, borderRadius: BANNER.raio, overflow: 'hidden', backgroundColor: '#2A0B4F' },
   palco: { flex: 1, justifyContent: 'center' },
+  bolhaGrande: { position: 'absolute', right: -14, bottom: -26, width: 140, height: 140, borderRadius: 70, backgroundColor: 'rgba(255,255,255,0.13)' },
+  bolhaPequena: { position: 'absolute', left: -18, top: -22, width: 70, height: 70, borderRadius: 35, backgroundColor: 'rgba(255,255,255,0.08)' },
   palcoCompacto: {},
   tituloCompacto: { fontSize: 14, lineHeight: 18 },
   corpo: { paddingVertical: 6, paddingLeft: 14, paddingRight: 112, gap: 5 },
   linhaTag: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
-  tag: { fontSize: 11, fontWeight: '900', color: '#FCD34D', letterSpacing: 0.8 },
-  selo: { backgroundColor: '#F59E0B', borderRadius: 999, paddingHorizontal: 8, paddingVertical: 1 },
-  seloTxt: { fontSize: 10, fontWeight: '900', color: '#1A1020', letterSpacing: 0.4, textTransform: 'uppercase' },
-  titulo: { fontSize: 14, fontWeight: '900', color: '#FFFFFF', lineHeight: 17, textShadowColor: 'rgba(0,0,0,0.35)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 3 },
+  tag: { fontSize: 11, fontWeight: '800', color: '#FDE68A', letterSpacing: 0.8 },
+  selo: { backgroundColor: '#FDE68A', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 2 },
+  seloTxt: { fontSize: 10, fontWeight: '800', color: '#4A1670', letterSpacing: 0.4, textTransform: 'uppercase' },
+  titulo: { fontSize: 14, fontWeight: '800', color: '#FFFFFF', lineHeight: 18, textShadowColor: 'rgba(60,10,90,0.35)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 4 },
   // Botão no padrão dos banners em degradê (BotaoCta): fundo branco, texto no degradê da marca.
-  btn: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 1, backgroundColor: '#FFFFFF', borderRadius: 16, paddingHorizontal: 12, minHeight: 28 },
+  btn: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 1, backgroundColor: '#FFFFFF', borderRadius: 999, paddingHorizontal: 14, minHeight: 30 },
   btnOk: { backgroundColor: '#DDF5E8' },
   btnTextoOk: { fontSize: 12, fontWeight: '900', color: '#1A7F4E', letterSpacing: 0.6 },
-  ticker: { height: 28, backgroundColor: '#F59E0B', overflow: 'hidden', justifyContent: 'center' },
+  ticker: { height: 20, backgroundColor: '#FDE68A', overflow: 'hidden', justifyContent: 'center' },
   tickerLinha: { flexDirection: 'row', alignItems: 'center' },
   tickerItem: { flexDirection: 'row', alignItems: 'center' },
-  tickerTxt: { fontSize: 11, fontWeight: '800', color: '#1A1020', letterSpacing: 1 },
-  tickerBloco: { color: '#6D1BB0', fontWeight: '900' },
-  tickerSep: { fontSize: 10, color: '#D0177A', marginHorizontal: 12 },
+  tickerTxt: { fontSize: 10, fontWeight: '800', color: '#5B1D8C', letterSpacing: 0.8 },
+  tickerBloco: { color: '#C2187F', fontWeight: '900' },
+  tickerSep: { fontSize: 9, color: '#D0177A', marginHorizontal: 10 },
 
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'flex-end' },
   sheet: { backgroundColor: '#1A1A22', borderTopLeftRadius: 24, borderTopRightRadius: 24, borderWidth: 1, borderColor: '#2E2E3D', paddingHorizontal: 20, paddingTop: 10, paddingBottom: 28, maxHeight: '88%' },

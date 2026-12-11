@@ -8,8 +8,9 @@ import { SvgXml } from 'react-native-svg';
 
 import { useReduzirMovimento } from '../hooks/useReduzirMovimento';
 import { svgBanner, type TemaBanner } from '../lib/ilustracoes2027';
+import { BANNER } from '../constants/banner';
 
-const ALT = 128;
+const ALT = BANNER.altura;
 
 function Letreiro({ itens, cor }: { itens: string[]; cor: string }) {
   const parado = useReduzirMovimento();
@@ -65,7 +66,7 @@ export default function BannerIlustrado2027({ tema, tag, titulo, sub, cta, selo,
 }
 
 const s = StyleSheet.create({
-  card: { borderRadius: 14, overflow: 'hidden', backgroundColor: '#9333EA' },
+  card: { borderRadius: 18, overflow: 'hidden', backgroundColor: '#9333EA' },
   texto: { position: 'absolute', left: 14, top: 26, bottom: 10, width: '56%', justifyContent: 'center' },
   selo: { position: 'absolute', right: 8, bottom: 8, flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: '#FDE68A', borderRadius: 6, paddingHorizontal: 5, paddingVertical: 2 },
   seloTxt: { color: '#1A1036', fontSize: 8.5, fontWeight: '900', letterSpacing: 0.5 },

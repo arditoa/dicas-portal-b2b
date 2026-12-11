@@ -285,8 +285,8 @@ const styles = StyleSheet.create({
   ponto: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#3A3550' },
   pontoAtivo: { width: 22 },
   botoes: { flexDirection: 'row', gap: 10 },
-  btnVoltar: { width: 58, height: 58, borderRadius: 18, backgroundColor: '#1C1530', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.12)', alignItems: 'center', justifyContent: 'center' },
-  btnPrincipal: { flex: 1, height: 58, borderRadius: 18, backgroundColor: '#E1306C2E', borderWidth: 1, borderColor: '#E1306C99', flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12 },
-  btnBola: { width: 36, height: 36, borderRadius: 18, backgroundColor: '#E1306C', alignItems: 'center', justifyContent: 'center' },
+  btnVoltar: { width: 48, height: 48, borderRadius: 12, backgroundColor: '#1C1530', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.12)', alignItems: 'center', justifyContent: 'center' },
+  btnPrincipal: { flex: 1, height: 48, borderRadius: 12, backgroundColor: '#E1306C2E', borderWidth: 1, borderColor: '#E1306C99', flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12 },
+  btnBola: { width: 32, height: 32, borderRadius: 16, backgroundColor: '#E1306C', alignItems: 'center', justifyContent: 'center' },
   btnTxt: { color: '#FFFFFF', fontSize: 16, fontWeight: '800', flexShrink: 1 },
 });
