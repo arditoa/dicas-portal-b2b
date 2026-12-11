@@ -12,7 +12,7 @@ export async function GET(req: Request) {
   const conta = await tokenIgDaCasa(admin(), local);
   if (!conta) return Response.json({ erro: 'Instagram não conectado ou vencido. Conecte de novo em Meu espaço.', conectar: true }, { status: 409 });
   const campos = 'id,caption,media_type,media_url,thumbnail_url,permalink,timestamp';
-  const r = await fetch(`${IG_GRAPH}/me/media?fields=${campos}&limit=30&access_token=${encodeURIComponent(conta.access_token)}`);
+  const r = await fetch(`${IG_GRAPH}/${conta.ig_user_id}/media?fields=${campos}&limit=30&access_token=${encodeURIComponent(conta.access_token)}`);
   const j = await r.json();
   if (!r.ok) return Response.json({ erro: j?.error?.message || 'O Instagram não respondeu.', conectar: j?.error?.code === 190 }, { status: 502 });
   const posts = ((j.data || []) as PostIg[]).map((p) => ({

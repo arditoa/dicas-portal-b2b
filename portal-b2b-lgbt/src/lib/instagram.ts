@@ -1,19 +1,58 @@
-// Migração 138 — Instagram da casa (Business Login for Instagram, permissão instagram_business_basic).
-// Só roda no SERVIDOR. Variáveis na Vercel: IG_APP_ID e IG_APP_SECRET (App Dashboard › Instagram › API setup with Instagram login).
-// Redirecionamento cadastrado na Meta: <PORTAL_URL>/api/ig/callback
+// Migração 138 — Instagram da casa. 12/12/2026: trocado do "Login do Instagram" (não existe em apps Meta novos)
+// para o Login do Facebook / Facebook Login for Business ("API setup with Unified login"): a casa entra com o Facebook,
+// escolhe a conta Instagram profissional e o portal lê só o perfil e os posts (instagram_basic).
+// Só roda no SERVIDOR. Variáveis na Vercel:
+//   IG_APP_ID       = ID do app Meta (Configurações do app › Básico)
+//   IG_APP_SECRET   = Chave secreta do app (Configurações do app › Básico) — colar direto na Vercel, nunca no chat
+//   IG_CONFIG_ID    = (opcional) ID da configuração do Facebook Login for Business (tipo de token: Token de acesso do usuário)
+// Redirecionamento cadastrado na Meta (Login do Facebook › URIs de redirecionamento OAuth válidos): <PORTAL_URL>/api/ig/callback
 import { SupabaseClient } from '@supabase/supabase-js';
 import { urlBase } from './mercadoPago';
 
-export const IG_AUTH = 'https://www.instagram.com/oauth/authorize';
-export const IG_TOKEN = 'https://api.instagram.com/oauth/access_token';
-export const IG_GRAPH = 'https://graph.instagram.com';
+export const FB_VERSAO = 'v21.0';
+export const IG_AUTH = `https://www.facebook.com/${FB_VERSAO}/dialog/oauth`;
+export const IG_TOKEN = `https://graph.facebook.com/${FB_VERSAO}/oauth/access_token`;
+export const IG_GRAPH = `https://graph.facebook.com/${FB_VERSAO}`;
+// Sem IG_CONFIG_ID usamos o login comum com estas permissões.
+export const IG_ESCOPOS = 'instagram_basic,pages_show_list,pages_read_engagement,business_management';
 export const redirectUriIg = (req: Request) => `${urlBase(req)}/api/ig/callback`;
 
 export function credenciaisIg() {
   const id = process.env.IG_APP_ID;
   const secret = process.env.IG_APP_SECRET;
   if (!id || !secret) throw new Error('IG_APP_ID / IG_APP_SECRET não configurados na Vercel.');
-  return { id, secret };
+  return { id, secret, config: process.env.IG_CONFIG_ID || null };
+}
+
+// Troca um token (curto ou longo) por um token longo de ~60 dias.
+export async function tokenLongoFb(token: string) {
+  const { id, secret } = credenciaisIg();
+  const q = new URLSearchParams({ grant_type: 'fb_exchange_token', client_id: id, client_secret: secret, fb_exchange_token: token });
+  const r = await fetch(`${IG_TOKEN}?${q}`);
+  const j = await r.json();
+  if (!r.ok || !j.access_token) return null;
+  return { token: j.access_token as string, expiraEm: new Date(Date.now() + (j.expires_in || 5184000) * 1000).toISOString() };
+}
+
+// Descobre qual conta Instagram profissional a pessoa liberou (e o @usuario).
+export async function contaInstagramDoToken(token: string) {
+  const { id, secret } = credenciaisIg();
+  const tk = encodeURIComponent(token);
+  // 1) pelas permissões granulares (vale também para Facebook Login for Business)
+  try {
+    const d = await (await fetch(`${IG_GRAPH}/debug_token?input_token=${tk}&access_token=${encodeURIComponent(`${id}|${secret}`)}`)).json();
+    const g = (d?.data?.granular_scopes || []).find((x: { scope: string; target_ids?: string[] }) => x.scope === 'instagram_basic' && x.target_ids?.length);
+    if (g) {
+      const ig = String(g.target_ids[0]);
+      const u = await (await fetch(`${IG_GRAPH}/${ig}?fields=username&access_token=${tk}`)).json();
+      if (u?.username || u?.id) return { igUserId: ig, username: (u.username as string) || null };
+    }
+  } catch { /* tenta o 2) */ }
+  // 2) pelas Páginas do Facebook ligadas a um Instagram profissional
+  const p = await (await fetch(`${IG_GRAPH}/me/accounts?fields=name,instagram_business_account{id,username}&access_token=${tk}`)).json();
+  const pag = (p?.data || []).find((x: { instagram_business_account?: { id: string } }) => x.instagram_business_account?.id);
+  if (!pag) return null;
+  return { igUserId: String(pag.instagram_business_account.id), username: (pag.instagram_business_account.username as string) || null };
 }
 
 type ContaIg = { local_id: string; ig_user_id: string; username: string | null; access_token: string; expira_em: string | null; renovado_em: string | null };
@@ -26,10 +65,9 @@ export async function tokenIgDaCasa(sb: SupabaseClient, localId: string): Promis
   const vence = c.expira_em ? new Date(c.expira_em).getTime() : Infinity;
   if (vence < Date.now()) return null;
   if (vence - Date.now() < 20 * 864e5) {
-    const r = await fetch(`${IG_GRAPH}/refresh_access_token?grant_type=ig_refresh_token&access_token=${encodeURIComponent(c.access_token)}`);
-    if (r.ok) {
-      const t = await r.json();
-      const nova = { access_token: t.access_token, expira_em: new Date(Date.now() + (t.expires_in || 5184000) * 1000).toISOString(), renovado_em: new Date().toISOString() };
+    const t = await tokenLongoFb(c.access_token).catch(() => null);
+    if (t) {
+      const nova = { access_token: t.token, expira_em: t.expiraEm, renovado_em: new Date().toISOString() };
       await sb.from('ig_contas').update(nova).eq('local_id', localId);
       return { ...c, ...nova };
     }
