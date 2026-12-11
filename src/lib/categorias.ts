@@ -29,7 +29,8 @@ export type CategoriaSlugUI =
   | 'lazer'
   | 'saude'
   | 'comunidade'
-  | 'educacao';
+  | 'educacao'
+  | 'espiritualidade';
 
 export interface CategoriaConfig {
   slug: CategoriaSlugUI;
@@ -166,6 +167,14 @@ export const CATEGORIAS: Record<CategoriaSlugUI, CategoriaConfig> = {
     color: '#FF8A65',
     categoriaReal: 'educacao',
   },
+  // 12/12/2026 — categoria nova pedida pela Andrea (migration 186). Nasce "Em breve" na Home até a equipe abrir no Modo equipe.
+  espiritualidade: {
+    slug: 'espiritualidade',
+    label: 'Espiritualidade',
+    icon: 'sun',
+    color: '#8E9BFF',
+    categoriaReal: 'espiritualidade',
+  },
   comunidade: {
     slug: 'comunidade',
     label: 'Comunidade & Apoio',
@@ -190,6 +199,7 @@ export const CATEGORIA_ORDER: CategoriaSlugUI[] = [
   'beleza',
   'servicos',
   'educacao',
+  'espiritualidade',
   'produtos',
   'comunidade',
   'mais18',
@@ -210,6 +220,7 @@ export const CATEGORIA_REAL_LABEL: Record<string, string> = {
   beleza: 'Beleza & Estética',
   mais18: 'Espaços 18+',
   saude: 'Saúde & Bem-estar',
+  espiritualidade: 'Espiritualidade',
 };
 
 // Rodada 66 — selo colorido de categoria nos cards (pedido da Andrea a
@@ -231,6 +242,7 @@ const SELOS_POR_CATEGORIA_REAL: Record<string, SeloCategoria> = {
   beleza: { texto: 'BELEZA', cor: '#F48FB1', textoCor: '#2A0A16' },
   lazer: { texto: 'LAZER', cor: '#26C6DA', textoCor: '#03252A' },
   educacao: { texto: 'EDUCAÇÃO', cor: '#FF8A65', textoCor: '#2A0E05' },
+  espiritualidade: { texto: 'ESPIRITUAL', cor: '#8E9BFF', textoCor: '#10143A' },
   artistas: { texto: 'ARTISTA', cor: '#BA68C8', textoCor: '#1F0A26' },
   mais18: { texto: '18+', cor: '#8E24AA', textoCor: '#FFF' },
 };
@@ -261,6 +273,7 @@ export const SUBTITULO_CATEGORIA: Partial<Record<CategoriaSlugUI, string>> = {
   lazer: 'Passeios e experiências para curtir sem medo',
   saude: 'Cuidado com a saúde, com acolhimento e respeito',
   educacao: 'Cursos e escolas que acolhem a diversidade',
+  espiritualidade: 'Fé, meditação e práticas que acolhem você como é',
   comunidade: 'Apoio, acolhimento e conexão entre pessoas',
 };
 
@@ -272,7 +285,7 @@ export const ORDEM_HOME = [...ORDEM_FIXA_HOME, ...CATEGORIA_ORDER.filter((slug) 
 export const ROTULO_CURTO_HOME: Record<string, string> = {
   destaques: 'Membros Fundadores', turismo: 'Dicas Trip', bares: 'Bares & Noite', festas: 'Festas', gastronomia: 'Gastronomia',
   lazer: 'Lazer', cultura: 'Cultura', saude: 'Saúde', beleza: 'Beleza', servicos: 'Serviços', educacao: 'Educação', artistas: 'Artistas',
-  produtos: 'Moda', comunidade: 'Comunidade', mais18: '18+', lojas: 'Lojas',
+  espiritualidade: 'Espiritualidade', produtos: 'Moda', comunidade: 'Comunidade', mais18: '18+', lojas: 'Lojas',
 };
 
 // Nov/2026 — Ordem das categorias na Home editável pelo Modo equipe (app_config, chave 'ordem_categorias_home',

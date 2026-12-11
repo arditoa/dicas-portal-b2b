@@ -326,6 +326,7 @@ const en: Dic = {
   'cat.saude': 'Health & Wellness',
   'cat.comunidade': 'Community & Support',
   'cat.educacao': 'Education',
+  'cat.espiritualidade': 'Spirituality',
   'cat.artistas': 'Artists',
   'cat.mais18': '18+ Venues',
 
@@ -529,6 +530,7 @@ const es: Dic = {
   'cat.saude': 'Salud y Bienestar',
   'cat.comunidade': 'Comunidad y Apoyo',
   'cat.educacao': 'Educación',
+  'cat.espiritualidade': 'Espiritualidad',
   'cat.artistas': 'Artistas & Entretenimento',
   'cat.mais18': 'Espacios 18+',
 

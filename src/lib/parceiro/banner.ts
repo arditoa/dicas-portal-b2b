@@ -102,7 +102,7 @@ export const diasDesde = (iso: string | null) => (iso ? Math.max(0, Math.floor((
 // Mesmos nomes do portal (dashboard/destaques).
 export const NOME_CATEGORIA_APP: Record<string, string> = {
   bares: 'Bares & Vida Noturna', festas: 'Festas & Eventos', servicos: 'Serviços', turismo: 'Dicas Trip', artistas: 'Artistas & Entretenimento',
-  beleza: 'Beleza & Estética', mais18: 'Espaços 18+', gastronomia: 'Gastronomia', cultura: 'Cultura', educacao: 'Educação',
+  beleza: 'Beleza & Estética', mais18: 'Espaços 18+', gastronomia: 'Gastronomia', cultura: 'Cultura', educacao: 'Educação', espiritualidade: 'Espiritualidade',
   produtos: 'Compras & Produtos', lazer: 'Experiências & Lazer', destaques: 'Destaques',
 };
 export const textoDaVaga = (v: Vaga, fundador: boolean) =>

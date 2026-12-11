@@ -89,6 +89,17 @@ export const SUBCATEGORIAS: Record<string, SubDef[]> = {
     // 09/12/2026 (Andrea): Massagem em Serviços (massagista que atende em domicílio ou em espaço próprio).
     def('Massagem', 'Massagem', 'feather', ['massagem', 'massagens', 'massagista', 'massoterapia', 'massoterapeuta', 'massagem relaxante', 'massagem terapeutica', 'quick massage', 'shiatsu', 'reflexologia', 'pedras quentes']),
   ],
+  // Espiritualidade (12/12/2026)
+  espiritualidade: [
+    def('Igrejas & Comunidades de Fé Inclusivas', 'Igrejas', 'heart', ['igreja', 'igrejas', 'igreja inclusiva', 'comunidade de fe', 'comunidades de fe', 'comunidade cristã', 'comunidade crista', 'templo', 'culto']),
+    def('Terreiros & Religiões de Matriz Africana', 'Terreiros', 'sun', ['terreiro', 'terreiros', 'candomble', 'umbanda', 'axe', 'casa de axe', 'matriz africana']),
+    def('Centros Espíritas', 'Espiritismo', 'book-open', ['centro espirita', 'centros espiritas', 'espirita', 'espiritismo', 'kardecista']),
+    def('Budismo & Meditação', 'Meditação', 'wind', ['budismo', 'budista', 'meditacao', 'mindfulness', 'zen', 'templo budista']),
+    def('Yoga & Práticas Corporais', 'Yoga', 'activity', ['yoga', 'ioga', 'pilates', 'tai chi', 'praticas corporais']),
+    def('Astrologia & Tarô', 'Astrologia', 'star', ['astrologia', 'astrologo', 'astrologa', 'mapa astral', 'taro', 'tarot', 'oraculo', 'numerologia']),
+    def('Terapias Holísticas & Reiki', 'Holísticas', 'droplet', ['terapia holistica', 'terapias holisticas', 'holistico', 'reiki', 'florais', 'aromaterapia', 'cristais', 'constelacao familiar']),
+    def('Retiros & Vivências', 'Retiros', 'map', ['retiro', 'retiros', 'vivencia', 'vivencias', 'imersao', 'ritual', 'rituais', 'peregrinacao']),
+  ],
   // Educação
   educacao: [
     def('Cursos Livres & Profissionalizantes', 'Cursos Livres', 'award', ['curso livre', 'cursos livres', 'profissionalizante', 'profissionalizantes', 'curso tecnico', 'gastronomia', 'mecanica', 'eletrica', 'corte e costura', 'curso']),

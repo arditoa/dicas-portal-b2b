@@ -411,12 +411,15 @@ export default function HomeScreen() {
   const larguraCat = Math.floor((larguraTela - 16 - 5 * 4) / 6.35);
   const [catRolou, setCatRolou] = useState(false);
   const [catsAbertas, setCatsAbertas] = useState(false);
+  // 12/12/2026 — categorias em no máximo 2 fileiras; o que passar de 10 rola para o lado, com setinha.
+  const refCats = useRef<ScrollView>(null);
+  const [rolCats, setRolCats] = useState({ x: 0, conteudo: 0, visivel: 0 });
   const [breveAberto, setBreveAberto] = useState(false);
   // 02/12/2026 — primeiro nome para a saudação e "Últimas casas" (guardadas no aparelho ao abrir uma casa).
   const [nomeCurto, setNomeCurto] = useState<string>('');
   const [ultimas, setUltimas] = useState<{ id: string; nome: string; logo_url: string | null; foto_capa_url: string | null }[]>([]);
   // 01/12/2026 — grade de 4 por linha: largura útil (tela - 16 de cada lado) dividida por 4.
-  const larguraGrade = Math.floor((larguraTela - 32) / 4);
+  const larguraGrade = Math.floor((larguraTela - 24) / 5); // 12/12/2026: 5 categorias por fileira (antes 4), mais juntas
   const local = useCidadeAtual();
   const scrollYHome = useRef(new Animated.Value(0)).current; // 12/12/2026: o fundo da cidade rola junto com a tela
   // 02/12/2026 — cidade pequena (poucos lugares, ex.: Goiânia com 1): a Home lista "Em <cidade>" todos os lugares,
@@ -1241,7 +1244,7 @@ export default function HomeScreen() {
   return (
     <View style={styles.container}>
       <FundoDegrade />
-      <FundoCidadeHome cidade={local.cidade} scrollY={scrollYHome} />
+      <FundoCidadeHome cidade={local.cidade} scrollY={scrollYHome} ilustracao />
       <TourInicial key={`tour-${tourVez}`} forcar={tourVez > 0} />
       {/* 01/12/2026 — cabeçalho único das abas (logo à esquerda; Segurança e idioma à direita). */}
       <CabecalhoAba />
@@ -1291,7 +1294,7 @@ export default function HomeScreen() {
           <Text style={[styles.buscaInput, { color: COLORS.textSecondary }]} numberOfLines={1}>{t('home.busca')}</Text>
         </TouchableOpacity>
 
-        <View style={{ height: 14 }} />
+        <View style={{ height: 6 }} />
 
 
 
@@ -1358,10 +1361,13 @@ export default function HomeScreen() {
             categoria bem suave). As "em breve" saíram da grade: ficam numa linha discreta que abre a lista com "Avise-me".
             Se um dia houver mais de 8 ativas, a 8ª vira "Mais" e, aberta, a grade ganha "Menos" no fim. */}
         {(() => {
-          const visiveis = ordemGrade.filter((slug) => estadosCat[slug] !== 'oculta' && temNaCidade(slug));
-          const ativas = visiveis.filter((slug) => !emBreveCat(CATEGORIAS[slug]));
-          const comMais = ativas.length > 8 && !catsAbertas;
-          const naGrade = comMais ? ativas.slice(0, 7) : ativas;
+          // 12/12/2026 — TODAS as categorias aparecem como ícone. As que ainda não abrem (ou que ainda não têm lugar na cidade
+          // da pessoa) ficam apagadas com o selo "Em breve", depois das abertas; tocar nelas registra o "avise-me".
+          const visiveis = ordemGrade.filter((slug) => estadosCat[slug] !== 'oculta');
+          const ehBreve = (slug: string) => emBreveCat(CATEGORIAS[slug]) || (!['destaques', 'festas', 'turismo'].includes(slug) && !temNaCidade(slug));
+          const ativas = visiveis.filter((slug) => !ehBreve(slug));
+          const comMais = false;
+          const naGrade = [...ativas, ...visiveis.filter((slug) => ehBreve(slug))];
           const rotulo = (slug: string) => {
             const cat = CATEGORIAS[slug as keyof typeof CATEGORIAS];
             const completo = t(`cat.${slug}`) === `cat.${slug}` ? cat.label : t(`cat.${slug}`);
@@ -1370,26 +1376,75 @@ export default function HomeScreen() {
           const Item = ({ chave, label, a11y, onPress, children }: { chave: string; label: string; a11y: string; onPress: () => void; children: React.ReactNode }) => (
             <TouchableOpacity key={chave} style={[styles.catItem, { width: larguraGrade }]} onPress={onPress} activeOpacity={0.7} accessibilityRole="button" accessibilityLabel={a11y}>
               {children}
-              <Text style={styles.catRotulo} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.85} maxFontSizeMultiplier={1.2}>{label}</Text>
+              <Text style={styles.catRotulo} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.7} maxFontSizeMultiplier={1}>{label}</Text>
             </TouchableOpacity>
           );
           return (
-            <View style={[styles.secaoBloco, { marginTop: 22, marginBottom: 24 }]}>
-              <View style={styles.categoriaGrade} {...alvoCategorias}>
-                {naGrade.map((slug) => {
+            <View style={[styles.secaoBloco, { marginTop: 8, marginBottom: 6 }]} {...alvoCategorias}>
+              {(() => {
+                const POR_FILEIRA = 5;
+                const larguraPagina = larguraGrade * POR_FILEIRA;
+                                const celula = (slug?: string) => {
+                  if (!slug) return <View key="vazio" style={{ width: larguraGrade }} />;
                   const cat = CATEGORIAS[slug];
                   const { completo, curto } = rotulo(slug);
+                  const breve = ehBreve(slug);
+                  const aviso = () => registrarAviso({ userId: user?.id, alvo: cat.slug, alvoLabel: cat.label, t, irParaLogin: () => router.push('/(tabs)/profile') });
                   return Item({
-                    chave: slug, label: curto, a11y: completo,
-                    onPress: () => (slug === 'turismo' ? router.push('/(tabs)/tourism') : handleCategoryPress(cat)),
-                    children: slug === 'destaques'
-                      ? <SeloFundador tamanho={50} mini />
-                      : <BolinhaDegrade cor={cat.color} tamanho={50}><Feather name={cat.icon as any} size={22} color={corDoIcone(cat.color)} /></BolinhaDegrade>,
+                    chave: slug, label: curto, a11y: breve ? `${completo}, em breve` : completo,
+                    onPress: () => (breve ? aviso() : slug === 'turismo' ? router.push('/(tabs)/tourism') : handleCategoryPress(cat)),
+                    children: (
+                      <View style={{ alignItems: 'center' }}>
+                        <View style={breve ? { opacity: 0.4 } : undefined}>
+                          {slug === 'destaques'
+                            ? <SeloFundador tamanho={44} mini />
+                            : <BolinhaDegrade cor={cat.color} tamanho={44}><Feather name={cat.icon as any} size={20} color={corDoIcone(cat.color)} /></BolinhaDegrade>}
+                        </View>
+                        {breve && <View style={styles.emBreveSelo}><Text style={styles.emBreveSeloTxt}>Em breve</Text></View>}
+                      </View>
+                    ),
                   });
-                })}
-                {comMais && Item({ chave: 'mais', label: 'Mais', a11y: 'Mais categorias', onPress: () => setCatsAbertas(true), children: <View style={[styles.catIcone, styles.catIconeNeutro]}><Feather name="grid" size={23} color={COLORS.textPrimary} /></View> })}
-                {catsAbertas && ativas.length > 8 && Item({ chave: 'menos', label: 'Menos', a11y: 'Mostrar menos categorias', onPress: () => setCatsAbertas(false), children: <View style={[styles.catIcone, styles.catIconeNeutro]}><Feather name="chevron-up" size={25} color={COLORS.textPrimary} /></View> })}
-              </View>
+                };
+                // As duas fileiras ficam sempre equilibradas (em cima e embaixo): as categorias entram de duas em duas, coluna por coluna.
+                // Assim a última tela nunca fica com a fileira de baixo vazia.
+                const colunas: React.ReactNode[] = [];
+                for (let c = 0; c * 2 < naGrade.length; c++) {
+                  const topo = naGrade[c * 2];
+                  const baixo = naGrade[c * 2 + 1];
+                  colunas.push(<View key={`col-${c}`} style={{ width: larguraGrade, rowGap: 8 }}>{celula(topo)}{baixo ? celula(baixo) : null}</View>);
+                }
+                const temMais = rolCats.conteudo > rolCats.visivel + 8 && rolCats.x + rolCats.visivel < rolCats.conteudo - 8;
+                const noFim = rolCats.conteudo > rolCats.visivel + 8 && !temMais;
+                return (
+                  <View>
+                    <ScrollView
+                      ref={refCats}
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      contentContainerStyle={{ paddingHorizontal: 12 }}
+                      snapToInterval={larguraPagina}
+                      decelerationRate="fast"
+                      scrollEventThrottle={32}
+                      onScroll={(e) => setRolCats((a) => ({ ...a, x: e.nativeEvent.contentOffset.x }))}
+                      onContentSizeChange={(w) => setRolCats((a) => ({ ...a, conteudo: w }))}
+                      onLayout={(e) => setRolCats((a) => ({ ...a, visivel: e.nativeEvent.layout.width }))}
+                    >
+                      {colunas}
+                    </ScrollView>
+                    {(temMais || noFim) && (
+                      <TouchableOpacity
+                        style={[styles.setaCats, temMais ? { right: 4 } : { left: 4 }]}
+                        activeOpacity={0.85}
+                        onPress={() => refCats.current?.scrollTo({ x: temMais ? Math.min(rolCats.x + larguraPagina, Math.max(0, rolCats.conteudo - rolCats.visivel)) : 0, animated: true })}
+                        accessibilityRole="button"
+                        accessibilityLabel={temMais ? 'Ver mais categorias' : 'Voltar às primeiras categorias'}
+                      >
+                        <Feather name={temMais ? 'chevron-right' : 'chevron-left'} size={18} color="#FFF" />
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                );
+              })()}
             </View>
           );
         })()}
@@ -1465,7 +1520,7 @@ export default function HomeScreen() {
 
         {/* 02/12/2026 — cidade pequena: todos os lugares dela numa lista simples (some em cidade grande ou sem lugares) */}
         {locaisCidade.length > 0 && (
-          <View style={[styles.secaoBloco, { marginTop: 22 }]}>
+          <View style={[styles.secaoBloco, { marginTop: 12 }]}>
             <View style={styles.hojeCab}>
               <Text style={styles.hojeTitulo}>{`Em ${local.cidade}`}</Text>
               <Text style={styles.cidadeQtd}>{locaisCidade.length} {locaisCidade.length === 1 ? 'lugar' : 'lugares'}</Text>
@@ -1523,7 +1578,7 @@ export default function HomeScreen() {
         {/* 02/12/2026 (modelo iFood) — Últimas casas que a pessoa abriu, para voltar com 1 toque. */}
         {/* 02/12/2026 (Andrea) — seção desligada na Home. Para voltar, troque MOSTRAR_ULTIMAS_CASAS para true. */}
         {MOSTRAR_ULTIMAS_CASAS && ultimas.length > 0 && (
-          <View style={[styles.secaoBloco, { marginTop: 28 }]}>
+          <View style={[styles.secaoBloco, { marginTop: 14 }]}>
             <Text style={styles.ultimasTitulo}>Últimas casas</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, gap: 14 }}>
               {ultimas.map((c) => {
@@ -1643,7 +1698,7 @@ const styles = StyleSheet.create({
   fundadoresTituloLinha: { flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 1 },
   fundadoresSelo: { width: 28, height: 28, borderRadius: 8, backgroundColor: '#F2C94C1F', borderWidth: 1, borderColor: '#F2C94C55', alignItems: 'center', justifyContent: 'center' },
   fundadoresVer: { fontSize: 13, fontWeight: '700', color: COLORS.gold },
-  tituloSecaoHome: { ...TITULO_SECAO, marginHorizontal: 16, marginBottom: 10 },
+  tituloSecaoHome: { ...TITULO_SECAO, marginHorizontal: 16, marginBottom: 6 },
   slideNome: { fontSize: 14, fontWeight: '800', color: '#FFFFFF' },
   slideBairro: { fontSize: 12, color: '#E0E0EA', marginTop: 2 },
   pontos: { flexDirection: 'row', justifyContent: 'center', gap: 6, marginTop: 8 },
@@ -1681,7 +1736,7 @@ const styles = StyleSheet.create({
   rodapeLink: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 44, paddingHorizontal: 6 },
   rodapeTexto: { fontSize: 12, fontWeight: '600', color: COLORS.textSecondary, flexShrink: 1 },
   rodapeAssinatura: { fontSize: 11, color: COLORS.textMuted, textAlign: 'center', marginTop: 0, marginBottom: 8 },
-  gradeSecoes: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12, paddingHorizontal: 16, marginTop: 16, marginBottom: 26 },
+  gradeSecoes: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 10, paddingHorizontal: 16, marginTop: 10, marginBottom: 14 },
   secaoBoxTouch: { width: '30.5%' },
   // 02/12/2026: fundo na cor da caixa, mais suave (tom 20% + borda 40%) — destaca sem brigar com as categorias
   secaoBox: { height: 96, borderRadius: 18, overflow: 'hidden', backgroundColor: '#1C1530', borderWidth: 1, alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 6 },
@@ -1816,7 +1871,7 @@ const styles = StyleSheet.create({
   brasilBtnTexto: { fontSize: 12, fontWeight: '800', color: '#FFFFFF' },
   brasilFaixa: { width: 72, backgroundColor: COLORS.pink, alignItems: 'center', justifyContent: 'center' },
 
-  bannerScrollView: { marginBottom: 24 },
+  bannerScrollView: { marginBottom: 12 },
   bannerScrollContent: { paddingLeft: 16, paddingRight: 4 },
   bannerCard: {
     width: 280,
@@ -1873,7 +1928,7 @@ const styles = StyleSheet.create({
   bannerLogoMaisTexto: { fontSize: 10, fontWeight: '800', color: COLORS.textSecondary },
 
   // Out/2026 — Home mais compacta (cabe mais coisa na primeira tela).
-  secaoBloco: { marginBottom: 18, position: 'relative' },
+  secaoBloco: { marginBottom: 10, position: 'relative' },
   // Mesmo padrão de título de seção em todas as telas (igual Eventos): 17/800.
   sectionTituloPadrao: { fontSize: 15, fontWeight: '800', color: COLORS.textPrimary, paddingHorizontal: 16, marginBottom: 10 },
   sectionHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, marginBottom: 12 },
@@ -1886,8 +1941,8 @@ const styles = StyleSheet.create({
 
   categoriaScrollContent: { paddingHorizontal: 16, gap: 4 },
   categoriaHorizontalItem: { alignItems: 'center', width: 56 },
-  categoriaGrade: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 16, rowGap: 20 },
-  catItem: { alignItems: 'center', gap: 8 },
+  categoriaGrade: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 12, rowGap: 8 },
+  catItem: { alignItems: 'center', gap: 4, minHeight: 74 },
   saudacao: { marginHorizontal: 16, marginBottom: 12 },
   hojeCab: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginHorizontal: 16, marginBottom: 12, marginTop: 6 },
   hojeTitulo: { ...TITULO_SECAO },
@@ -1906,7 +1961,7 @@ const styles = StyleSheet.create({
   hojeHora: { color: '#FF4FA3', fontSize: 10.5, fontWeight: '800', marginTop: 6 },
   hojeNome: { color: '#FFFFFF', fontSize: 13, lineHeight: 16, fontWeight: '700', marginTop: 2 },
   hojeCasa: { color: '#B8B0C8', fontSize: 11, marginTop: 2 },
-  saudacaoTxt: { fontSize: 14, color: '#B8B0C8' },
+  saudacaoTxt: { fontSize: 14, fontWeight: '600', color: '#E9E4F5', textShadowColor: 'rgba(0,0,0,0.65)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 4 },
   cidadeEscolhida: { backgroundColor: 'rgba(245,196,81,0.16)', borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, marginLeft: 2 },
   cidadeEscolhidaTxt: { color: '#F5C451', fontSize: 10, fontWeight: '800', letterSpacing: 0.6 },
   cidadeLinha: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2, alignSelf: 'flex-start', minHeight: 30 },
@@ -1917,9 +1972,12 @@ const styles = StyleSheet.create({
   ultimaIni: { color: '#FFFFFF', fontSize: 18, fontWeight: '800' },
   ultimaNome: { color: COLORS.textPrimary, fontSize: 12, fontWeight: '600', textAlign: 'center', lineHeight: 15 },
   // 01/12/2026 — círculo cheio na cor da categoria (igual ao formato redondo do selo de Destaques), sem borda.
-  catIcone: { width: 50, height: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  catIcone: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   catIconeNeutro: { backgroundColor: '#1C1B26' },
-  catRotulo: { fontSize: 12, lineHeight: 15, fontWeight: '600', color: COLORS.textPrimary, textAlign: 'center', paddingHorizontal: 2 }, // 03/12: 2 linhas ("Membros Fundadores")
+  setaCats: { position: 'absolute', top: '38%', width: 30, height: 30, borderRadius: 15, backgroundColor: 'rgba(28,21,48,0.92)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center', boxShadow: '0px 4px 10px rgba(0,0,0,0.45)' },
+  emBreveSelo: { position: 'absolute', bottom: -3, backgroundColor: '#3A3150', borderRadius: 8, paddingHorizontal: 6, paddingVertical: 1 },
+  emBreveSeloTxt: { color: '#E9E3F7', fontSize: 8.5, fontWeight: '800' },
+  catRotulo: { fontSize: 11, lineHeight: 13, fontWeight: '600', color: COLORS.textPrimary, textAlign: 'center', paddingHorizontal: 0 }, // 03/12: 2 linhas ("Membros Fundadores")
   emBreveLinha: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 16, marginTop: 14, minHeight: 40, paddingHorizontal: 14, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.05)' },
   emBreveLinhaTxt: { flex: 1, fontSize: 13, color: '#B8B0C8', fontWeight: '500' },
   folhaFundo: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'flex-end' },

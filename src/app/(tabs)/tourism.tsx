@@ -23,8 +23,9 @@ import { TituloSecao as TituloSecaoPublico } from '../../components/publico/Titu
 import { useAnunciosApp } from '../../lib/banners';
 import SubcategoriaBanners from '../../components/SubcategoriaBanners';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Image, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, Image, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import FundoCidadeHome from '../../components/FundoCidadeHome';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useSlotHora } from '../../hooks/useSlotHora';
@@ -118,6 +119,7 @@ export default function TripScreen() {
   useRastrearTela('trip');
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const scrollYTela = useRef(new Animated.Value(0)).current; // 12/12/2026: degradê roxo do topo rola junto
   const { user } = useAuth();
   const { t, idioma, proximoIdioma } = useI18n();
   // Topo 2 da aba Trip: casas de viagem Fundador/Premium de todas as cidades (mesmo banner da categoria e do destino)
@@ -257,7 +259,13 @@ export default function TripScreen() {
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
-      <ScrollView contentContainerStyle={{ paddingBottom: 40 }} showsVerticalScrollIndicator={false}>
+      <FundoCidadeHome scrollY={scrollYTela} />
+      <Animated.ScrollView
+        contentContainerStyle={{ paddingBottom: 40 }}
+        showsVerticalScrollIndicator={false}
+        scrollEventThrottle={16}
+        onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollYTela } } }], { useNativeDriver: true })}
+      >
         {/* 02/12/2026 — mesmo topo das categorias e de Eventos: voltar + busca na mesma linha */}
         <View style={styles.topoBusca}>
           <TouchableOpacity
@@ -381,7 +389,7 @@ export default function TripScreen() {
           })}
         </View>
         )}
-      </ScrollView>
+      </Animated.ScrollView>
     </View>
   );
 }

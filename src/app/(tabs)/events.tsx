@@ -19,10 +19,12 @@ import { Feather } from '@expo/vector-icons';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import FiltrosPilulas, { FiltroDef } from '../../components/FiltrosPilulas';
 import { useLocation } from '../../hooks/useLocation';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import FundoCidadeHome from '../../components/FundoCidadeHome';
 import {
   ActivityIndicator,
   Alert,
+  Animated,
   Image,
   Linking,
   Modal,
@@ -277,6 +279,7 @@ export default function EventsScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const cidadeAtual = useCidadeAtual();
+  const scrollYTela = useRef(new Animated.Value(0)).current; // 12/12/2026: fundo (foto da cidade/roxo) rola junto
   const { user, session } = useAuth();
   const isUserLogged = !!session;
 
@@ -1190,6 +1193,7 @@ export default function EventsScreen() {
   );
   return (
     <View style={styles.container}>
+      <FundoCidadeHome cidade={cidadeAtual.cidade} scrollY={scrollYTela} />
       {/* 01/12/2026 — aba Eventos com o cabeçalho único das abas (logo igual à Home) + título e cidade.
           A página do tipo (/eventos/[tipo]) é tela interna: voltar + cidade. */}
       {modoTipo ? (
@@ -1219,7 +1223,12 @@ export default function EventsScreen() {
         </View>
       )}
 
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+      <Animated.ScrollView
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+        scrollEventThrottle={16}
+        onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollYTela } } }], { useNativeDriver: true })}
+      >
         {/* BUSCA — pílula igual à da Home (só na página do tipo; na aba, a busca fica no topo ao lado do voltar) */}
         {modoTipo && (
         <View style={styles.searchContainer}>
@@ -1552,7 +1561,7 @@ export default function EventsScreen() {
           )}
         </View>
 
-      </ScrollView>
+      </Animated.ScrollView>
 
       {/* MODAL: CARTAZ DA SEMANA (agenda do bar) */}
       <Modal visible={!!cartazAberto} transparent animationType="fade" onRequestClose={() => setCartazAberto(null)}>

@@ -34,6 +34,7 @@ import {
 } from 'react-native';
 import MapView, { Marker } from '../../components/MapaExplorar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { carregarDadosMapa, DadosMapa } from '../../components/explorar/dadosDoMapa';
 import { COR } from '../../components/publico/tema';
 import { CATEGORIAS, CATEGORIA_ORDER, CATEGORIA_REAL_LABEL, CategoriaSlugUI } from '../../lib/categorias';
@@ -355,7 +356,7 @@ export default function ExploreScreen() {
     setRapidos([]);
   };
 
-  const totalFiltros = categoriasAtivas.length + publicosAtivos.length + (pertoDeMim ? 1 : 0);
+  const totalFiltros = categoriasAtivas.length + publicosAtivos.length + rapidos.length + (pertoDeMim ? 1 : 0);
 
   const regiaoInicial = useMemo(() => {
     const comCoord = locais.find((l) => l.lat != null && l.lng != null);
@@ -445,6 +446,20 @@ export default function ExploreScreen() {
         )}
       </View>
 
+      {/* 12/12/2026 — mesmo degradê roxo/rosa do topo da tela Conta, sobre o mapa: dá marca ao topo e deixa a busca e os chips legíveis. */}
+      <View pointerEvents="none" style={[styles.veuTopo, { height: insets.top + 200 }]}>
+        <Svg width="100%" height="100%" preserveAspectRatio="none">
+          <Defs>
+            <LinearGradient id="veuMapaTopo" x1="0" y1="0" x2="0" y2="1">
+              <Stop offset="0" stopColor="#A855F7" stopOpacity={0.7} />
+              <Stop offset="0.45" stopColor="#FF4FA3" stopOpacity={0.24} />
+              <Stop offset="1" stopColor="#FF4FA3" stopOpacity={0} />
+            </LinearGradient>
+          </Defs>
+          <Rect x="0" y="0" width="100%" height="100%" fill="url(#veuMapaTopo)" />
+        </Svg>
+      </View>
+
       {/* BUSCA FLUTUANTE + FILTROS + PÍLULAS RÁPIDAS */}
       <View style={[styles.topo, { top: insets.top + 8 }]} pointerEvents="box-none">
         {/* 02/12/2026 — mesmo topo das outras telas: voltar + busca (com o botão de filtros dentro) */}
@@ -484,38 +499,10 @@ export default function ExploreScreen() {
         </View>
         </View>
 
-        {/* 12/12/2026 — categorias numa fileira que rola para o lado (antes só dava para escolher dentro dos Filtros). */}
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rapidosLinha} style={{ marginTop: 8 }}>
-          <TouchableOpacity
-            style={[styles.rapido, categoriasAtivas.length === 0 && styles.rapidoOn]}
-            onPress={() => setCategoriasAtivas([])}
-            activeOpacity={0.85}
-            accessibilityRole="button"
-            accessibilityState={{ selected: categoriasAtivas.length === 0 }}
-          >
-            <Text style={[styles.rapidoTxt, categoriasAtivas.length === 0 && { color: COR.textoSobreRosa }]}>Todas</Text>
-          </TouchableOpacity>
-          {CATEGORIAS_LEGENDA.map((slug) => {
-            const on = categoriasAtivas.includes(slug);
-            const cor = CATEGORIAS[slug].color;
-            return (
-              <TouchableOpacity
-                key={slug}
-                style={[styles.rapido, styles.catChip, on && { backgroundColor: `${cor}33`, borderColor: cor }]}
-                onPress={() => aoTocarCategoria(slug)}
-                activeOpacity={0.85}
-                accessibilityRole="button"
-                accessibilityState={{ selected: on }}
-              >
-                <View style={[styles.coresBolinha, { backgroundColor: cor }]} />
-                <Text style={[styles.rapidoTxt, on && { color: '#FFF' }]}>{CATEGORIAS[slug].label}</Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
-
+        {/* 12/12/2026 — UMA fileira só (rola para o lado): "Aberto agora", "Festas hoje", um separador fino e as categorias.
+            Os outros filtros rápidos (Lugar seguro, Com cupom, Prove grátis) ficam dentro de Filtros. */}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rapidosLinha} style={{ marginTop: 6 }}>
-          {RAPIDOS.map((r) => {
+          {RAPIDOS.filter((r) => r.k === 'aberto' || r.k === 'festa').map((r) => {
             const on = rapidos.includes(r.k);
             return (
               <TouchableOpacity
@@ -530,61 +517,79 @@ export default function ExploreScreen() {
               </TouchableOpacity>
             );
           })}
+          <View style={styles.chipSeparador} />
+          {CATEGORIAS_LEGENDA.map((slug) => {
+            const on = categoriasAtivas.includes(slug);
+            const cor = CATEGORIAS[slug].color;
+            return (
+              <TouchableOpacity
+                key={slug}
+                style={[styles.rapido, styles.catChip, on && { backgroundColor: cor, borderColor: cor }]}
+                onPress={() => aoTocarCategoria(slug)}
+                activeOpacity={0.85}
+                accessibilityRole="button"
+                accessibilityState={{ selected: on }}
+              >
+                <Feather name={CATEGORIAS[slug].icon as any} size={13} color={on ? '#1A0B2E' : cor} />
+                <Text style={[styles.rapidoTxt, on && { color: '#1A0B2E' }]}>{CATEGORIAS[slug].label}</Text>
+              </TouchableOpacity>
+            );
+          })}
         </ScrollView>
-
-        {/* Legenda: botão pequeno "Cores" */}
-        <View style={styles.coresLinha} pointerEvents="box-none">
-          <View style={styles.coresTopo} pointerEvents="box-none">
-            <TouchableOpacity
-              style={[styles.btnCores, semPermissao && styles.btnLocAtivar]}
-              onPress={() => (semPermissao || !posicao ? ativarLocalizacao() : irParaMim(posicao))}
-              accessibilityRole="button"
-              accessibilityLabel={semPermissao ? 'Ativar minha localização' : 'Ir para minha localização'}
-            >
-              {buscandoPos ? <ActivityIndicator size="small" color={COLORS.textPrimary} /> : <Feather name="navigation" size={13} color={semPermissao ? COR.textoSobreRosa : COLORS.pink} />}
-              <Text style={[styles.btnCoresTxt, semPermissao && { color: COR.textoSobreRosa }]}>{semPermissao ? 'Ativar minha localização' : 'Minha localização'}</Text>
-            </TouchableOpacity>
-          <TouchableOpacity style={styles.btnCores} onPress={() => setVerCores((v) => !v)} accessibilityRole="button" accessibilityState={{ expanded: verCores }} accessibilityLabel="Cores das categorias no mapa">
-            <View style={styles.coresBolinhas}>
-              {CATEGORIAS_LEGENDA.slice(0, 3).map((slug) => <View key={slug} style={[styles.coresBolinha, { backgroundColor: CATEGORIAS[slug].color }]} />)}
-            </View>
-            <Text style={styles.btnCoresTxt}>Cores</Text>
-          </TouchableOpacity>
-          </View>
-          {verCores && (
-            <View style={styles.legenda}>
-              {CATEGORIAS_LEGENDA.map((slug) => (
-                <View key={slug} style={styles.legendaItem}>
-                  <View style={[styles.legendaBolinha, { backgroundColor: CATEGORIAS[slug].color }]} />
-                  <Text style={styles.legendaTexto}>{CATEGORIAS[slug].label}</Text>
-                </View>
-              ))}
-              <View style={styles.legendaItem}>
-                <View style={[styles.legendaBolinha, { backgroundColor: '#FFF', borderWidth: 2, borderColor: COLORS.gold }]} />
-                <Text style={styles.legendaTexto}>Membro Fundador</Text>
-              </View>
-              <View style={styles.legendaItem}>
-                <View style={[styles.legendaBolinha, { backgroundColor: '#FFF', borderWidth: 2, borderColor: COLORS.purple }]} />
-                <Text style={styles.legendaTexto}>Premium</Text>
-              </View>
-            </View>
-          )}
-        </View>
       </View>
 
       {/* GAVETA "Perto de você agora" */}
       <View style={styles.gaveta}>
+        {/* Botões redondos do mapa (canto direito, colados na gaveta): minha localização e legenda de cores. */}
+        <View style={styles.botoesMapa} pointerEvents="box-none">
+          <TouchableOpacity
+            style={[styles.btnRedondo, semPermissao && styles.btnLocAtivar]}
+            onPress={() => (semPermissao || !posicao ? ativarLocalizacao() : irParaMim(posicao))}
+            accessibilityRole="button"
+            accessibilityLabel={semPermissao ? 'Ativar minha localização' : 'Ir para minha localização'}
+          >
+            {buscandoPos ? <ActivityIndicator size="small" color="#FFF" /> : <Feather name="navigation" size={18} color={semPermissao ? COR.textoSobreRosa : COLORS.pink} />}
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.btnRedondo} onPress={() => setVerCores((v) => !v)} accessibilityRole="button" accessibilityState={{ expanded: verCores }} accessibilityLabel="Cores das categorias no mapa">
+            <Feather name="info" size={18} color={COLORS.textPrimary} />
+          </TouchableOpacity>
+        </View>
+        {semPermissao && (
+          <TouchableOpacity style={styles.dicaLoc} onPress={ativarLocalizacao} accessibilityRole="button" accessibilityLabel="Ativar minha localização">
+            <Text style={styles.dicaLocTxt}>Ativar minha localização</Text>
+          </TouchableOpacity>
+        )}
+        {verCores && (
+          <View style={styles.legenda}>
+            {CATEGORIAS_LEGENDA.map((slug) => (
+              <View key={slug} style={styles.legendaItem}>
+                <View style={[styles.legendaBolinha, { backgroundColor: CATEGORIAS[slug].color }]} />
+                <Text style={styles.legendaTexto}>{CATEGORIAS[slug].label}</Text>
+              </View>
+            ))}
+            <View style={styles.legendaItem}>
+              <View style={[styles.legendaBolinha, { backgroundColor: '#FFF', borderWidth: 2, borderColor: COLORS.gold }]} />
+              <Text style={styles.legendaTexto}>Membro Fundador</Text>
+            </View>
+            <View style={styles.legendaItem}>
+              <View style={[styles.legendaBolinha, { backgroundColor: '#FFF', borderWidth: 2, borderColor: COLORS.purple }]} />
+              <Text style={styles.legendaTexto}>Premium</Text>
+            </View>
+          </View>
+        )}
         <View style={styles.gavetaAlca} />
         <View style={styles.gavetaCab}>
-          <Text style={styles.gavetaTitulo} numberOfLines={1}>{cidadeMaisPerto && vendoCidade ? `Em ${cidadeMaisPerto.nome}` : posicao ? 'Perto de você agora' : 'Lugares no mapa'}</Text>
-          {!loading && perto.length > 0 && <Text style={styles.gavetaQtd}>{perto.length} {perto.length === 1 ? 'lugar' : 'lugares'}</Text>}
+          <Text style={styles.gavetaTitulo} numberOfLines={1}>{cidadeMaisPerto && vendoCidade ? `Em ${cidadeMaisPerto.nome}` : posicao ? 'Perto de você' : 'Lugares no mapa'}</Text>
+          {!loading && perto.length > 0 && <Text style={styles.gavetaQtd}>· {perto.length} {perto.length === 1 ? 'lugar' : 'lugares'}</Text>}
         </View>
         {!loading && cidadeMaisPerto && !vendoCidade ? (
           <View style={styles.longe}>
-            <View style={styles.longeIcone}><Feather name="compass" size={18} color="#FFF" /></View>
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <Text style={styles.longeTit} numberOfLines={1}>Nada por aqui ainda</Text>
-              <Text style={styles.longeSub} numberOfLines={2}>{(cidadeMaisPerto.nome || '').trim() ? `Os mais próximos ficam em ${cidadeMaisPerto.nome.trim()}, a ${Math.round(cidadeMaisPerto.km).toLocaleString('pt-BR')} km daqui.` : `O lugar mais próximo fica a ${Math.round(cidadeMaisPerto.km).toLocaleString('pt-BR')} km daqui.`}</Text>
+            <View style={styles.longeLinha}>
+              <View style={styles.longeIcone}><Feather name="compass" size={16} color="#FFF" /></View>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={styles.longeTit}>Nada por aqui ainda</Text>
+                <Text style={styles.longeSub}>{(cidadeMaisPerto.nome || '').trim() ? `Os mais próximos ficam em ${cidadeMaisPerto.nome.trim()}, a ${Math.round(cidadeMaisPerto.km).toLocaleString('pt-BR')} km daqui.` : `O lugar mais próximo fica a ${Math.round(cidadeMaisPerto.km).toLocaleString('pt-BR')} km daqui.`}</Text>
+              </View>
             </View>
             <TouchableOpacity style={styles.longeBtn} onPress={irParaCidade} accessibilityRole="button" accessibilityLabel={`Ver ${cidadeMaisPerto.nome} no mapa`}>
               <Text style={styles.longeBtnTxt}>Ver no mapa</Text>
@@ -672,6 +677,25 @@ export default function ExploreScreen() {
                   ios_backgroundColor="#3A3150"
                   accessibilityLabel="Perto de mim"
                 />
+              </View>
+
+              <Text style={[styles.modalSectionTitle, { marginTop: 18 }]}>Agora</Text>
+              <View style={styles.modalGrid}>
+                {RAPIDOS.map((r) => {
+                  const on = rapidos.includes(r.k);
+                  return (
+                    <TouchableOpacity
+                      key={r.k}
+                      style={[styles.modalChip, on && { borderColor: COLORS.pink, backgroundColor: 'rgba(255, 79, 163, 0.15)' }]}
+                      onPress={() => setRapidos((v) => (on ? v.filter((x) => x !== r.k) : [...v, r.k]))}
+                      activeOpacity={0.8}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: on }}
+                    >
+                      <Text style={[styles.modalChipText, on && { color: COLORS.pink, fontWeight: '700' }]}>{r.t}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
               </View>
 
               <Text style={[styles.modalSectionTitle, { marginTop: 18 }]}>Público & Perfil</Text>
@@ -783,33 +807,39 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#14111F' },
   mapLoading: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#14111F' },
 
+  veuTopo: { position: 'absolute', top: 0, left: 0, right: 0 },
   topo: { position: 'absolute', left: 0, right: 0 },
-  topoLinha: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12 },
-  topoVoltar: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#1C1B26', alignItems: 'center', justifyContent: 'center', boxShadow: '0px 6px 20px rgba(0,0,0,0.4)' },
+  topoLinha: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12 },
+  topoVoltar: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#1C1B26', alignItems: 'center', justifyContent: 'center', boxShadow: '0px 6px 20px rgba(0,0,0,0.4)' },
   searchBar: {
-    flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 16, paddingRight: 4, height: 44, borderRadius: 22,
+    flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 14, paddingRight: 4, height: 40, borderRadius: 20,
     backgroundColor: '#1C1B26', boxShadow: '0px 6px 20px rgba(0,0,0,0.4)',
   },
   searchInput: { flex: 1, color: COLORS.textPrimary, fontSize: 14, fontWeight: '600' },
-  limparBusca: { width: 36, height: 44, alignItems: 'center', justifyContent: 'center' },
-  btnFiltros: { width: 36, height: 36, borderRadius: 18, backgroundColor: '#2A2142', alignItems: 'center', justifyContent: 'center' },
+  limparBusca: { width: 32, height: 40, alignItems: 'center', justifyContent: 'center' },
+  btnFiltros: { width: 32, height: 32, borderRadius: 16, backgroundColor: '#2A2142', alignItems: 'center', justifyContent: 'center' },
   badgeFiltro: { position: 'absolute', top: -2, right: -2, backgroundColor: COLORS.pink, borderRadius: 9, minWidth: 18, height: 18, paddingHorizontal: 4, justifyContent: 'center', alignItems: 'center' },
   badgeFiltroText: { color: COR.textoSobreRosa, fontSize: 10, fontWeight: '800' },
 
-  rapidosLinha: { gap: 6, paddingHorizontal: 16 },
-  rapido: { height: 34, paddingHorizontal: 13, borderRadius: 999, backgroundColor: '#161520', borderWidth: 1, borderColor: '#232230', justifyContent: 'center', boxShadow: '0px 4px 12px rgba(0,0,0,0.35)' },
+  rapidosLinha: { gap: 5, paddingHorizontal: 12, alignItems: 'center' },
+  rapido: { height: 30, paddingHorizontal: 11, borderRadius: 999, backgroundColor: '#161520', borderWidth: 1, borderColor: '#232230', justifyContent: 'center', boxShadow: '0px 4px 12px rgba(0,0,0,0.35)' },
   rapidoOn: { backgroundColor: COLORS.pink, borderColor: COLORS.pink },
-  rapidoTxt: { color: COLORS.textPrimary, fontSize: 12.5, fontWeight: '700' },
+  rapidoTxt: { color: COLORS.textPrimary, fontSize: 12, fontWeight: '700' },
+  chipSeparador: { width: 1, height: 18, backgroundColor: 'rgba(255,255,255,0.22)', marginHorizontal: 2 },
 
   coresLinha: { alignItems: 'flex-end', marginTop: 8, marginHorizontal: 16 },
   coresTopo: { flexDirection: 'row', justifyContent: 'space-between', alignSelf: 'stretch', alignItems: 'center' },
   btnLocAtivar: { backgroundColor: COLORS.pink },
-  catChip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 11 },
+  catChip: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10 },
+  botoesMapa: { position: 'absolute', right: 12, top: -92, gap: 8 },
+  btnRedondo: { width: 40, height: 40, borderRadius: 20, backgroundColor: COLORS.card, alignItems: 'center', justifyContent: 'center', boxShadow: '0px 4px 12px rgba(0,0,0,0.4)' },
+  dicaLoc: { position: 'absolute', right: 60, top: -92, height: 40, paddingHorizontal: 14, borderRadius: 20, backgroundColor: COLORS.pink, justifyContent: 'center', boxShadow: '0px 4px 12px rgba(0,0,0,0.4)' },
+  dicaLocTxt: { color: COR.textoSobreRosa, fontSize: 12.5, fontWeight: '800' },
   btnCores: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 30, paddingHorizontal: 11, borderRadius: 15, backgroundColor: COLORS.card, boxShadow: '0px 4px 12px rgba(0,0,0,0.35)' },
   coresBolinhas: { flexDirection: 'row', gap: 2 },
   coresBolinha: { width: 7, height: 7, borderRadius: 4 },
   btnCoresTxt: { color: COLORS.textPrimary, fontSize: 12, fontWeight: '700' },
-  legenda: { marginTop: 8, backgroundColor: COLORS.card, borderRadius: 14, padding: 12, gap: 8, minWidth: 180 },
+  legenda: { position: 'absolute', right: 60, bottom: '100%', marginBottom: 8, backgroundColor: COLORS.card, borderRadius: 14, padding: 10, gap: 6, minWidth: 170, boxShadow: '0px 6px 18px rgba(0,0,0,0.5)' },
   legendaItem: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   legendaBolinha: { width: 12, height: 12, borderRadius: 6 },
   legendaTexto: { fontSize: 13, color: COLORS.textPrimary },
@@ -821,28 +851,29 @@ const styles = StyleSheet.create({
   pinMarcado: { transform: [{ scale: 1.25 }] },
 
   gaveta: {
-    position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: 10, paddingBottom: 14,
+    position: 'absolute', left: 0, right: 0, bottom: 0, paddingTop: 8, paddingBottom: 10,
     borderTopLeftRadius: 24, borderTopRightRadius: 24, backgroundColor: COLORS.background, boxShadow: '0px -10px 30px rgba(0,0,0,0.45)',
   },
-  gavetaAlca: { width: 40, height: 5, borderRadius: 3, backgroundColor: '#3A3150', alignSelf: 'center', marginBottom: 10 },
-  gavetaCab: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', paddingHorizontal: 16, paddingBottom: 10 },
-  gavetaTitulo: { ...TITULO_SECAO, color: COLORS.textPrimary },
+  gavetaAlca: { width: 36, height: 4, borderRadius: 2, backgroundColor: '#3A3150', alignSelf: 'center', marginBottom: 6 },
+  gavetaCab: { flexDirection: 'row', alignItems: 'baseline', gap: 6, paddingHorizontal: 16, paddingBottom: 6 },
+  gavetaTitulo: { ...TITULO_SECAO, fontSize: 15, color: COLORS.textPrimary },
   gavetaQtd: { color: COLORS.textSecondary, fontSize: 13 },
-  cartao: { width: LARGURA_CARTAO, flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 18, backgroundColor: '#1C1530', borderWidth: 1.5, borderColor: 'transparent' },
-  cartaoFoto: { width: 58, height: 58, borderRadius: 29, backgroundColor: '#2E2545', borderWidth: 1, borderColor: 'rgba(255,255,255,0.10)', overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  cartao: { width: LARGURA_CARTAO, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 9, borderRadius: 16, backgroundColor: '#1C1530', borderWidth: 1.5, borderColor: 'transparent' },
+  cartaoFoto: { width: 48, height: 48, borderRadius: 24, backgroundColor: '#2E2545', borderWidth: 1, borderColor: 'rgba(255,255,255,0.10)', overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   cartaoDestaque: { borderWidth: 1, borderColor: '#4A3F66', borderRadius: 8, paddingHorizontal: 6, paddingVertical: 1 },
   cartaoDestaqueTxt: { color: '#B8B0C8', fontSize: 10.5, fontWeight: '600' },
-  cartaoNome: { color: COLORS.textPrimary, fontSize: 15.5, fontWeight: '700', flexShrink: 1 },
+  cartaoNome: { color: COLORS.textPrimary, fontSize: 14.5, fontWeight: '700', flexShrink: 1 },
   cartaoNumero: { color: COLORS.gold, fontSize: 11, fontWeight: '800' },
-  cartaoSub: { color: '#B8B0C8', fontSize: 13, marginTop: 3 },
-  cartaoDia: { color: '#FF8AC4', fontSize: 12, fontWeight: '600', marginTop: 4 },
-  longe: { flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 16, padding: 14, borderRadius: 18, backgroundColor: '#1C1530' },
-  longeIcone: { width: 40, height: 40, borderRadius: 12, backgroundColor: '#6D5BD0', alignItems: 'center', justifyContent: 'center' },
-  longeTit: { color: '#FFF', fontSize: 15, fontWeight: '800' },
-  longeSub: { color: '#B8B0C8', fontSize: 12.5, lineHeight: 17, marginTop: 2 },
-  longeBtn: { backgroundColor: '#FF4FA3', borderRadius: 999, paddingHorizontal: 16, minHeight: 36, justifyContent: 'center' },
-  longeBtnTxt: { color: '#FFF', fontSize: 14, fontWeight: '800' },
-  emptyText: { color: COLORS.textSecondary, fontSize: 13, textAlign: 'center', paddingHorizontal: 16, paddingVertical: 12 },
+  cartaoSub: { color: '#B8B0C8', fontSize: 12, marginTop: 1 },
+  cartaoDia: { color: '#FF8AC4', fontSize: 11.5, fontWeight: '600', marginTop: 2 },
+  longe: { marginHorizontal: 12, padding: 10, borderRadius: 16, backgroundColor: '#1C1530', gap: 8 },
+  longeLinha: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  longeIcone: { width: 34, height: 34, borderRadius: 10, backgroundColor: '#6D5BD0', alignItems: 'center', justifyContent: 'center' },
+  longeTit: { color: '#FFF', fontSize: 14, fontWeight: '800' },
+  longeSub: { color: '#B8B0C8', fontSize: 12, lineHeight: 16, marginTop: 1 },
+  longeBtn: { backgroundColor: '#FF4FA3', borderRadius: 999, minHeight: 34, justifyContent: 'center', alignItems: 'center' },
+  longeBtnTxt: { color: '#FFF', fontSize: 13, fontWeight: '800' },
+  emptyText: { color: COLORS.textSecondary, fontSize: 13, textAlign: 'center', paddingHorizontal: 16, paddingVertical: 8 },
 
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.75)', justifyContent: 'flex-end' },
   modalContent: { backgroundColor: COLORS.card, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, maxHeight: '85%' },

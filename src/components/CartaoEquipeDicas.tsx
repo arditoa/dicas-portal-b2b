@@ -61,6 +61,7 @@ export default function CartaoEquipeDicas({ naLista = false }: { naLista?: boole
             <Text style={s.sub}>Banners, vitrine, aprovações e casas</Text>
           </View>
         )}
+        {naLista && <View style={s.selo}><Text style={s.seloTxt}>EQUIPE</Text></View>}
         {ocupado && !pedindo ? <ActivityIndicator color="#A0A0B2" /> : <Feather name={pedindo ? 'chevron-down' : 'chevron-right'} size={16} color="#8E86A3" />}
       </TouchableOpacity>
       {pedindo && (
@@ -97,11 +98,14 @@ export default function CartaoEquipeDicas({ naLista = false }: { naLista?: boole
 }
 
 const s = StyleSheet.create({
-  naLista: {},
+  // 12/12/2026 — o Modo equipe aparece diferente das demais linhas da Conta: fundo verde-água suave, título em negrito e selo "EQUIPE".
+  naLista: { backgroundColor: 'rgba(20,184,166,0.16)', borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(20,184,166,0.45)' },
   // Igual às linhas da Conta (linhaNova / iconeNovo / linhaNovaTxt em (tabs)/profile.tsx)
   linhaLista: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, minHeight: 52 },
-  iconeLista: { width: 28, height: 28, borderRadius: 8, backgroundColor: '#0F766E', alignItems: 'center', justifyContent: 'center' },
-  titLista: { flex: 1, color: '#FFFFFF', fontSize: 15 },
+  iconeLista: { width: 28, height: 28, borderRadius: 8, backgroundColor: '#14B8A6', alignItems: 'center', justifyContent: 'center' },
+  titLista: { flex: 1, color: '#FFFFFF', fontSize: 15, fontWeight: '800' },
+  selo: { backgroundColor: '#14B8A6', borderRadius: 8, paddingHorizontal: 7, paddingVertical: 2 },
+  seloTxt: { color: '#04201D', fontSize: 9.5, fontWeight: '900', letterSpacing: 0.6 },
   card: { backgroundColor: '#161520', borderWidth: 1, borderColor: '#232230', borderRadius: 16, marginBottom: 12, overflow: 'hidden' },
   linha: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 13 },
   icone: { width: 32, height: 32, borderRadius: 10, backgroundColor: '#0F766E', alignItems: 'center', justifyContent: 'center' },

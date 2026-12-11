@@ -2,17 +2,29 @@
 // Fica atrás do topo (cabeçalho + saudação + cidade), rola junto com a tela e some num degradê escuro,
 // para os cartões abaixo continuarem limpos. Cidade sem foto: só um degradê roxo suave (a mesma marca da Conta).
 import React, { useEffect, useState } from 'react';
-import { Animated, Image, StyleSheet } from 'react-native';
+import { Animated, Image, StyleSheet, useWindowDimensions } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { supabase } from '../lib/supabase';
+import SaoPauloNoite from './SaoPauloNoite';
+
+// Fotos oficiais embutidas no app (funcionam sem internet e sem cadastro no banco). Uma foto cadastrada em cidade_fundos tem prioridade.
+const FOTOS_OFICIAIS: Record<string, any> = {
+  'sao paulo': require('../../assets/images/fundos/sao-paulo.jpg'),
+};
 
 const cache: Record<string, string | null> = {};
-const chaveDe = (c?: string | null) => (c || '').normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase();
+// "São Paulo", "Sao Paulo, SP", "São Paulo - SP"... todos viram a mesma chave 'sao paulo'.
+const chaveDe = (c?: string | null) => {
+  const k = (c || '').normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase();
+  return /^sao paulo(\b|$)/.test(k) ? 'sao paulo' : k;
+};
 
-export default function FundoCidadeHome({ cidade, scrollY }: { cidade?: string | null; scrollY: Animated.Value }) {
+// `ilustracao`: na Home, São Paulo sem foto cadastrada ganha a ilustração "SP à noite" (SaoPauloNoite).
+export default function FundoCidadeHome({ cidade, scrollY, ilustracao = false }: { cidade?: string | null; scrollY: Animated.Value; ilustracao?: boolean }) {
   const insets = useSafeAreaInsets();
+  const { width: larguraTela } = useWindowDimensions();
   const chave = chaveDe(cidade);
   const [foto, setFoto] = useState<string | null>(chave in cache ? cache[chave] : null);
   const [pronta, setPronta] = useState(false);
@@ -33,14 +45,26 @@ export default function FundoCidadeHome({ cidade, scrollY }: { cidade?: string |
   }, [chave]);
 
   const altura = insets.top + 300;
+  const oficial = FOTOS_OFICIAIS[chave] ?? null;
+  const temFoto = !!foto || !!oficial;
+  // foto embutida no app não precisa esperar o onLoad para aparecer
+  const visivel = temFoto && (pronta || (!foto && !!oficial));
+  const skyline = ilustracao && !temFoto && chave === 'sao paulo';
   const sobe = scrollY.interpolate({ inputRange: [0, altura], outputRange: [0, -altura], extrapolate: 'clamp' });
 
   return (
     <Animated.View pointerEvents="none" style={[s.raiz, { height: altura, transform: [{ translateY: sobe }] }]}>
-      {!!foto && (
+      {skyline && <SaoPauloNoite />}
+      {temFoto && (
         <Image
-          source={{ uri: foto }}
-          style={[StyleSheet.absoluteFill, { opacity: pronta ? 1 : 0 }]}
+          source={foto ? { uri: foto } : oficial}
+          style={[
+            // foto oficial (1080x802): sobe e ampliada para a linha de prédios/luzes ficar atrás da saudação e da busca (e não só o céu)
+            !foto && oficial
+              ? { position: 'absolute', top: -altura * 0.3, left: -(altura * 1.35 * (1080 / 802) - larguraTela) * 0.18, width: altura * 1.35 * (1080 / 802), height: altura * 1.35 }
+              : StyleSheet.absoluteFill,
+            { opacity: visivel ? 1 : 0 },
+          ]}
           resizeMode="cover"
           onLoad={() => setPronta(true)}
           accessible={false}
@@ -50,17 +74,19 @@ export default function FundoCidadeHome({ cidade, scrollY }: { cidade?: string |
         <Defs>
           {/* sem foto (ou enquanto carrega): roxo suave no topo; com foto: véu escuro que cresce até sumir no fundo da tela */}
           <LinearGradient id="veuCidade" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor="#1A0B2E" stopOpacity={foto && pronta ? 0.35 : 0.0} />
-            <Stop offset="0.5" stopColor="#140A24" stopOpacity={foto && pronta ? 0.62 : 0.0} />
+            <Stop offset="0" stopColor="#1A0B2E" stopOpacity={visivel ? 0.34 : 0.0} />
+            <Stop offset="0.5" stopColor="#140A24" stopOpacity={visivel ? 0.5 : 0.0} />
             <Stop offset="1" stopColor="#0C0A12" stopOpacity={1} />
           </LinearGradient>
           <LinearGradient id="roxoCidade" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor="#5B21B6" stopOpacity={0.55} />
-            <Stop offset="1" stopColor="#5B21B6" stopOpacity={0} />
+            {/* mesmo degradê do topo da tela Conta */}
+            <Stop offset="0" stopColor="#A855F7" stopOpacity={0.55} />
+            <Stop offset="0.45" stopColor="#FF4FA3" stopOpacity={0.18} />
+            <Stop offset="1" stopColor="#FF4FA3" stopOpacity={0} />
           </LinearGradient>
         </Defs>
-        {!(foto && pronta) && <Rect x="0" y="0" width="100%" height="100%" fill="url(#roxoCidade)" />}
-        {!!(foto && pronta) && <Rect x="0" y="0" width="100%" height="100%" fill="url(#veuCidade)" />}
+        {!(visivel) && !skyline && <Rect x="0" y="0" width="100%" height="100%" fill="url(#roxoCidade)" />}
+        {!!(visivel) && <Rect x="0" y="0" width="100%" height="100%" fill="url(#veuCidade)" />}
       </Svg>
     </Animated.View>
   );
