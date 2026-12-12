@@ -11,6 +11,17 @@ import { statusDoLegado, statusLegado, STATUS_OPCOES } from '../lib/perfilOpcoes
 
 const COR = '#7E57C2';
 
+// 12/12/2026 — a Conta mostra a mesma foto do Meu perfil (antes só as iniciais).
+// avatar_url pode ser o caminho no bucket privado 'avatares' ou um link (foto do login social).
+export async function carregarFotoPerfil(userId: string): Promise<string | null> {
+  const { data, error } = await supabase.from('profiles').select('avatar_url').eq('id', userId).single();
+  const c = !error ? ((data as any)?.avatar_url as string | null) : null;
+  if (!c) return null;
+  if (c.startsWith('http')) return c;
+  const { data: ass } = await supabase.storage.from('avatares').createSignedUrl(c, 3600);
+  return ass?.signedUrl ?? null;
+}
+
 // Rodada 141 — `compacto`: avatar menor e sem a legenda, para o cabeçalho da Conta em linha.
 // 03/12/2026 — claro: sobre o cartão com degradê do Meu perfil (aro branco e dica em branco).
 export function AvatarEditavel({ userId, iniciais, compacto = false, claro = false }: { userId: string; iniciais: string; compacto?: boolean; claro?: boolean }) {

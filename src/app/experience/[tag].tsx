@@ -14,7 +14,8 @@ import { useRastrearTela } from '../../lib/usoTelas';
 
 // Mesmo número/padrão já usado em profile.tsx (handleIndicarParceiroWhatsApp)
 // pra qualquer contato comercial dentro do app.
-const WHATSAPP_PARCEIROS = '5511942942028';
+import { abrirWhatsApp } from '../../utils/abrirWhatsApp';
+import { WHATSAPP_DICAS as WHATSAPP_PARCEIROS } from '../../constants/links';
 
 const COLORS = {
   card: '#161520',
@@ -102,20 +103,7 @@ function FeaturedConteudo() {
   }, [ehFundador, ehSeloDicas]);
 
   const handleSejaDestaqueWhatsApp = async () => {
-    const mensagem = encodeURIComponent(
-      `Olá! Vi a seção "${pageTitle}" no app Dicas LGBT+ e quero saber como colocar meu espaço em destaque.`
-    );
-    const url = `whatsapp://send?phone=${WHATSAPP_PARCEIROS}&text=${mensagem}`;
-    try {
-      const supported = await Linking.canOpenURL(url);
-      if (supported) {
-        await Linking.openURL(url);
-      } else {
-        await Linking.openURL(`https://api.whatsapp.com/send?phone=${WHATSAPP_PARCEIROS}&text=${mensagem}`);
-      }
-    } catch {
-      Alert.alert('Erro', 'Não foi possível abrir o WhatsApp.');
-    }
+    await abrirWhatsApp(WHATSAPP_PARCEIROS, `Olá! Vi a seção "${pageTitle}" no app Dicas LGBT+ e quero saber como colocar meu espaço em destaque.`);
   };
 
   const rodape = ehSeloDicas ? (

@@ -44,6 +44,7 @@ import { useMarcasAtivas } from '../../lib/marcas';
 import { supabase } from '../../lib/supabase';
 import { useRastrearTela } from '../../lib/usoTelas';
 import { BOTAO } from '../../components/ui/Botao';
+import { useI18n } from '../../lib/i18n';
 
 const COLORS = {
   background: COR.fundo,
@@ -85,12 +86,13 @@ let idadeConfirmadaMapa = false;
 const SAFE_SPACE_FILTER_SLUG = 'safe_space';
 
 type Rapido = 'aberto' | 'festa' | 'seguro' | 'cupom' | 'prove';
+// 12/12/2026 — `t` aqui é a CHAVE de tradução (i18n) dos dois filtros da fileira; os outros ficam em Filtros.
 const RAPIDOS: { k: Rapido; t: string }[] = [
-  { k: 'aberto', t: 'Aberto agora' },
-  { k: 'festa', t: 'Festas hoje' },
-  { k: 'seguro', t: 'Lugar seguro' },
-  { k: 'cupom', t: 'Com cupom' },
-  { k: 'prove', t: 'Prove grátis' },
+  { k: 'aberto', t: 'home.abertoAgora' },
+  { k: 'festa', t: 'mapa.festasHoje' },
+  { k: 'seguro', t: 'mapa.seguro' },
+  { k: 'cupom', t: 'mapa.cupom' },
+  { k: 'prove', t: 'mapa.prove' },
 ];
 
 interface LocalMapa {
@@ -140,6 +142,9 @@ const LARGURA_CARTAO = 280;
 const GAP_CARTAO = 10;
 
 export default function ExploreScreen() {
+  const { t, idioma } = useI18n();
+  const rotuloCat = (slug: CategoriaSlugUI) => { const k = `cat.${slug}`; const v = t(k); return v === k ? CATEGORIAS[slug].label : v; };
+  const kmTxt = (km: number) => Math.round(km).toLocaleString(idioma === 'en' ? 'en-US' : idioma === 'es' ? 'es-ES' : 'pt-BR');
   useRastrearTela('mapa');
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -477,14 +482,14 @@ export default function ExploreScreen() {
           <TextInput
             value={search}
             onChangeText={setSearch}
-            placeholder="Buscar no mapa"
+            placeholder={t('mapa.buscar')}
             placeholderTextColor={COLORS.textSecondary}
             style={styles.searchInput}
-            accessibilityLabel="Buscar no mapa"
+            accessibilityLabel={t('mapa.buscar')}
             keyboardAppearance="dark"
           />
           {search !== '' && (
-            <TouchableOpacity onPress={() => setSearch('')} style={styles.limparBusca} accessibilityRole="button" accessibilityLabel="Limpar busca">
+            <TouchableOpacity onPress={() => setSearch('')} style={styles.limparBusca} accessibilityRole="button" accessibilityLabel={t('mapa.limpar')}>
               <Feather name="x" size={18} color={COLORS.textMuted} />
             </TouchableOpacity>
           )}
@@ -513,7 +518,7 @@ export default function ExploreScreen() {
                 accessibilityRole="button"
                 accessibilityState={{ selected: on }}
               >
-                <Text style={[styles.rapidoTxt, on && { color: COR.textoSobreRosa }]}>{r.t}</Text>
+                <Text style={[styles.rapidoTxt, on && { color: COR.textoSobreRosa }]}>{t(r.t)}</Text>
               </TouchableOpacity>
             );
           })}
@@ -531,7 +536,7 @@ export default function ExploreScreen() {
                 accessibilityState={{ selected: on }}
               >
                 <Feather name={CATEGORIAS[slug].icon as any} size={13} color={on ? '#1A0B2E' : cor} />
-                <Text style={[styles.rapidoTxt, on && { color: '#1A0B2E' }]}>{CATEGORIAS[slug].label}</Text>
+                <Text style={[styles.rapidoTxt, on && { color: '#1A0B2E' }]}>{rotuloCat(slug)}</Text>
               </TouchableOpacity>
             );
           })}
@@ -556,7 +561,7 @@ export default function ExploreScreen() {
         </View>
         {semPermissao && (
           <TouchableOpacity style={styles.dicaLoc} onPress={ativarLocalizacao} accessibilityRole="button" accessibilityLabel="Ativar minha localização">
-            <Text style={styles.dicaLocTxt}>Ativar minha localização</Text>
+            <Text style={styles.dicaLocTxt}>{t('mapa.ativarLoc')}</Text>
           </TouchableOpacity>
         )}
         {verCores && (
@@ -564,12 +569,12 @@ export default function ExploreScreen() {
             {CATEGORIAS_LEGENDA.map((slug) => (
               <View key={slug} style={styles.legendaItem}>
                 <View style={[styles.legendaBolinha, { backgroundColor: CATEGORIAS[slug].color }]} />
-                <Text style={styles.legendaTexto}>{CATEGORIAS[slug].label}</Text>
+                <Text style={styles.legendaTexto}>{rotuloCat(slug)}</Text>
               </View>
             ))}
             <View style={styles.legendaItem}>
               <View style={[styles.legendaBolinha, { backgroundColor: '#FFF', borderWidth: 2, borderColor: COLORS.gold }]} />
-              <Text style={styles.legendaTexto}>Membro Fundador</Text>
+              <Text style={styles.legendaTexto}>{t('mapa.membroFundador')}</Text>
             </View>
             <View style={styles.legendaItem}>
               <View style={[styles.legendaBolinha, { backgroundColor: '#FFF', borderWidth: 2, borderColor: COLORS.purple }]} />
@@ -579,25 +584,25 @@ export default function ExploreScreen() {
         )}
         <View style={styles.gavetaAlca} />
         <View style={styles.gavetaCab}>
-          <Text style={styles.gavetaTitulo} numberOfLines={1}>{cidadeMaisPerto && vendoCidade ? `Em ${cidadeMaisPerto.nome}` : posicao ? 'Perto de você' : 'Lugares no mapa'}</Text>
-          {!loading && perto.length > 0 && <Text style={styles.gavetaQtd}>· {perto.length} {perto.length === 1 ? 'lugar' : 'lugares'}</Text>}
+          <Text style={styles.gavetaTitulo} numberOfLines={1}>{cidadeMaisPerto && vendoCidade ? t('mapa.emCidade', { cidade: cidadeMaisPerto.nome }) : posicao ? t('mapa.perto') : t('mapa.lugaresNoMapa')}</Text>
+          {!loading && perto.length > 0 && <Text style={styles.gavetaQtd}>· {perto.length} {perto.length === 1 ? t('mapa.lugar') : t('mapa.lugares')}</Text>}
         </View>
         {!loading && cidadeMaisPerto && !vendoCidade ? (
           <View style={styles.longe}>
             <View style={styles.longeLinha}>
               <View style={styles.longeIcone}><Feather name="compass" size={16} color="#FFF" /></View>
               <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={styles.longeTit}>Nada por aqui ainda</Text>
-                <Text style={styles.longeSub}>{(cidadeMaisPerto.nome || '').trim() ? `Os mais próximos ficam em ${cidadeMaisPerto.nome.trim()}, a ${Math.round(cidadeMaisPerto.km).toLocaleString('pt-BR')} km daqui.` : `O lugar mais próximo fica a ${Math.round(cidadeMaisPerto.km).toLocaleString('pt-BR')} km daqui.`}</Text>
+                <Text style={styles.longeTit}>{t('mapa.nada')}</Text>
+                <Text style={styles.longeSub}>{(cidadeMaisPerto.nome || '').trim() ? t('mapa.maisProximos', { cidade: cidadeMaisPerto.nome.trim(), km: kmTxt(cidadeMaisPerto.km) }) : t('mapa.maisProximoKm', { km: kmTxt(cidadeMaisPerto.km) })}</Text>
               </View>
             </View>
             <TouchableOpacity style={styles.longeBtn} onPress={irParaCidade} accessibilityRole="button" accessibilityLabel={`Ver ${cidadeMaisPerto.nome} no mapa`}>
-              <Text style={styles.longeBtnTxt}>Ver no mapa</Text>
+              <Text style={styles.longeBtnTxt}>{t('mapa.verNoMapa')}</Text>
             </TouchableOpacity>
           </View>
         ) : !loading && cartoes.length === 0 ? (
           <Text style={styles.emptyText}>
-            {locais.length === 0 ? 'Ainda não há locais aprovados no mapa.' : 'Nenhum lugar com esses filtros.'}
+            {locais.length === 0 ? t('mapa.semLocais') : t('mapa.semFiltro')}
           </Text>
         ) : (
           <FlatList
@@ -692,7 +697,7 @@ export default function ExploreScreen() {
                       accessibilityRole="button"
                       accessibilityState={{ selected: on }}
                     >
-                      <Text style={[styles.modalChipText, on && { color: COLORS.pink, fontWeight: '700' }]}>{r.t}</Text>
+                      <Text style={[styles.modalChipText, on && { color: COLORS.pink, fontWeight: '700' }]}>{t(r.t)}</Text>
                     </TouchableOpacity>
                   );
                 })}
@@ -766,11 +771,11 @@ export default function ExploreScreen() {
                     >
                       <View style={[styles.modalBolinha, { backgroundColor: cat.color }]} />
                       <Text style={[styles.modalChipText, isSelected && { color: cat.color, fontWeight: '700' }]}>
-                        {cat.label}
+                        {rotuloCat(slug)}
                       </Text>
                       {isEmBreve && (
                         <View style={styles.badgeEmBreve}>
-                          <Text style={styles.badgeEmBreveText}>Em breve</Text>
+                          <Text style={styles.badgeEmBreveText}>{t('mapa.emBreve')}</Text>
                         </View>
                       )}
                     </TouchableOpacity>

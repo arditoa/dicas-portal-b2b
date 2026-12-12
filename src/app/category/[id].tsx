@@ -45,6 +45,8 @@ import { EstadoSubcategorias, buscarEstadoSubcategorias, buscarPaginasSub, busca
 import { Anuncio } from '../../components/CarrosselAnuncios';
 import { buscarIdsFundadores } from '../../lib/vitrine';
 import { TITULO_SECAO } from '../../constants/theme';
+import { abrirWhatsApp } from '../../utils/abrirWhatsApp';
+import { WHATSAPP_DICAS } from '../../constants/links';
 
 // Rodada 41 — mapeia o categoria_tipo real (enum do banco) pra o mesmo
 // slug de seção usado em destaque_secao_fixada (ver /admin), pra fixação
@@ -1102,14 +1104,9 @@ function normCidade(c?: string | null): string {
   return (c || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
 }
 
-const WHATSAPP_PARCEIROS = '5511942942028';
+// 12/12/2026 — WhatsApp pelo helper único (wa.me)
 async function abrirWhatsParceiros(texto: string) {
-  const msg = encodeURIComponent(texto);
-  const app = `whatsapp://send?phone=${WHATSAPP_PARCEIROS}&text=${msg}`;
-  try {
-    if (await Linking.canOpenURL(app)) await Linking.openURL(app);
-    else await Linking.openURL(`https://api.whatsapp.com/send?phone=${WHATSAPP_PARCEIROS}&text=${msg}`);
-  } catch {}
+  await abrirWhatsApp(WHATSAPP_DICAS, texto);
 }
 
 // 02/12/2026 — WhatsApp direto da lista (telefone do cadastro). Número sem DDI ganha o 55.
@@ -1120,10 +1117,5 @@ function numeroWhats(tel?: string | null): string {
   return d.length >= 12 ? d : '';
 }
 async function abrirWhatsLocal(numero: string, nome: string) {
-  const msg = encodeURIComponent(`Olá, ${nome}! Encontrei vocês no app Dicas LGBT+ e gostaria de mais informações.`);
-  const app = `whatsapp://send?phone=${numero}&text=${msg}`;
-  try {
-    if (await Linking.canOpenURL(app)) await Linking.openURL(app);
-    else await Linking.openURL(`https://api.whatsapp.com/send?phone=${numero}&text=${msg}`);
-  } catch {}
+  await abrirWhatsApp(numero, `Olá, ${nome}! Encontrei vocês no app Dicas LGBT+ e gostaria de mais informações.`);
 }

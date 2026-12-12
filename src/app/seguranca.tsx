@@ -22,12 +22,15 @@ import {
   estenderVolta, iniciarVolta, linkMapa, meuPedidoDeAjuda, meusContatos, minhaPosicao, minhaVoltaAtiva, NUMEROS, PedidoAjuda, pedirAjuda,
   removerContato, telefoneBonito, textoVolta, Volta,
 } from '../lib/seguranca';
+import { abrirWhatsApp } from '../utils/abrirWhatsApp';
 
 const C = { bg: COR.fundo, texto: '#FFFFFF', dim: COR.detalhe, fraco: COR.fraco, verde: COR.verde, amarelo: COR.dourado };
 // O banco aceita de 10 minutos a 4 horas (iniciar_volta, migração 136).
 const TEMPOS = [15, 30, 45, 60, 90];
 const rotuloTempo = (m: number) => (m < 60 ? `${m} min` : m === 60 ? '1h' : `${Math.floor(m / 60)}h${m % 60 ? String(m % 60).padStart(2, '0') : ''}`);
 const hhmm = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+// 12/12/2026 — hora em que os contatos são avisados: 10 min depois do combinado (o servidor confere a cada 5 min).
+const horaDoAviso = (iso: string) => hhmm(new Date(new Date(iso).getTime() + 10 * 60000).toISOString());
 
 export default function Seguranca() {
   const router = useRouter();
@@ -96,7 +99,7 @@ export default function Seguranca() {
       // a pessoa manda a mensagem pronta com um toque (o app não envia WhatsApp sozinho).
       const whats = r.whatsapp ? () => {
         const m = `🚨 Me ajuda aqui (Dicas LGBT+): estou no ${c.nome} e preciso de ajuda.${texto ? ` ${texto}` : ''}`;
-        void Linking.openURL(`https://api.whatsapp.com/send?phone=${r.whatsapp}&text=${encodeURIComponent(m)}`);
+        void abrirWhatsApp(r.whatsapp, m);
       } : null;
       const corpo = r.avisados === 0 && !whats
         ? 'A casa não está com notificações ligadas agora. Procure alguém da equipe ou, se for urgente, ligue 190.'
@@ -183,7 +186,7 @@ export default function Seguranca() {
             <>
               <Text style={[s.restante, volta.status === 'atrasada' && { color: C.amarelo }]}>{volta.status === 'atrasada' ? `Passou do horário (${hhmm(volta.previsao)})` : restante}</Text>
               <Text style={s.verdeTexto}>
-                {volta.status === 'atrasada' ? 'Quem te acompanha já foi avisado. Confirme se chegou ou estenda o tempo.' : `Chegar até ${hhmm(volta.previsao)}. Se não confirmar até 10 minutos depois, quem te acompanha recebe um alerta.`}
+                {volta.status === 'atrasada' ? 'Quem te acompanha já foi avisado. Confirme se chegou ou estenda o tempo.' : `Chegar até ${hhmm(volta.previsao)}. Se você não confirmar, seus contatos recebem o aviso às ${horaDoAviso(volta.previsao)}. Quem tem o app recebe no celular; quem só tem o link vê o aviso na página.`}
               </Text>
               <Pressable style={s.verdeBtn} onPress={confirmar} disabled={!!ocupado} accessibilityRole="button">
                 {ocupado === 'chegou' ? <ActivityIndicator color="#0B2A1F" /> : <><Feather name="check" size={18} color="#0B2A1F" /><Text style={s.verdeBtnTxt}>Cheguei bem</Text></>}

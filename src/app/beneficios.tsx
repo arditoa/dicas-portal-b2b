@@ -101,9 +101,10 @@ export default function Beneficios() {
 
       <View style={[s.rodape, { paddingBottom: insets.bottom + 12 }]}>
         {todos ? (
-          <View style={s.ligados} accessibilityRole="text" accessibilityLabel="Benefícios ligados">
-            <Feather name="check" size={18} color="#0B2A1F" />
-            <Text style={s.ligadosTxt}>Benefícios ligados</Text>
+          // 12/12/2026 — estado "ligado" é confirmação, não ação: discreto, no tamanho dos botões do app (44, raio 12, 14/600).
+          <View style={s.ligados} accessibilityRole="text" accessibilityLabel={t('benef.ligados')}>
+            <Feather name="check-circle" size={16} color={COR.verde} />
+            <Text style={s.ligadosTxt}>{t('benef.ligados')}</Text>
           </View>
         ) : (
           // 03/12/2026 (Andrea) — mesmo modelo do botão "Fazer check-in" (BotaoFixoRodape): fundo escuro com toque de rosa,
@@ -154,11 +155,11 @@ const s = StyleSheet.create({
   botaoBola: { width: 32, height: 32, borderRadius: 16, backgroundColor: '#E1306C', alignItems: 'center', justifyContent: 'center' },
   botaoTxt: { color: '#FFFFFF', fontSize: 16, fontWeight: '800' },
   botaoSub: { color: '#E8D9EE', fontSize: 12, fontWeight: '500', marginTop: 1 },
-  ligados: { height: 58, borderRadius: 18, backgroundColor: COR.verde, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  ligadosTxt: { color: '#0B2A1F', fontSize: 17, fontWeight: '800' },
+  ligados: { height: 44, borderRadius: 12, backgroundColor: 'rgba(52,211,153,0.08)', borderWidth: 1, borderColor: 'rgba(52,211,153,0.35)', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  ligadosTxt: { color: '#A7F3D0', fontSize: 14, fontWeight: '600' },
   links: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 10, marginTop: 4 },
   link: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 4 },
   linkPonto: { color: COR.detalhe, fontSize: 15 },
   linkTxt: { color: COR.detalhe, fontSize: 15, fontWeight: '600' },
-  linkTxtRosa: { color: COR.rosa, fontSize: 15, fontWeight: '600' },
+  linkTxtRosa: { color: COR.rosa, fontSize: 15, fontWeight: '600', textDecorationLine: 'underline' }, // terciário do padrão
 });

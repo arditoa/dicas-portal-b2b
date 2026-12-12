@@ -55,6 +55,7 @@ import { SUBCATEGORIAS, subcategoriaFixa } from '../../lib/subcategorias';
 import { COR, MARGEM, RAIO } from '../../components/publico/tema';
 import EnqueteDaCasa from '../../components/EnqueteDaCasa';
 import { BOTAO } from '../../components/ui/Botao';
+import { abrirWhatsApp } from '../../utils/abrirWhatsApp';
 
 // Precisam bater com o enum public.categoria_tipo real (só 6 valores —
 // a taxonomia de 10 categorias desenhada nas Rodadas 1-8 nunca chegou a
@@ -855,9 +856,8 @@ export default function BusinessDetailScreen() {
   const abrirReserva = () => {
     if (!reserva) return;
     if (reserva.modo === 'app') return router.push(`/reserva/${local.id}` as any);
-    const texto = encodeURIComponent('Olá! Vi vocês no Dicas LGBT+ e queria fazer uma reserva.');
     registrarCliqueWhatsapp(local.id);
-    void Linking.openURL(`https://api.whatsapp.com/send?phone=${reserva.whatsapp}&text=${texto}`);
+    void abrirWhatsApp(reserva.whatsapp, 'Olá! Vi vocês no Dicas LGBT+ e queria fazer uma reserva.');
   };
 
   // ---------- "Estou aqui": termômetro + check-in + brinde da marca, com uma localização só ----------
@@ -1505,8 +1505,7 @@ export default function BusinessDetailScreen() {
             rotulo={`Falar com ${local.nome} no WhatsApp`}
             curto="WhatsApp"
             onPress={() => {
-              const msg = encodeURIComponent(`Olá! Encontrei vocês no app Dicas LGBT+ e gostaria de mais informações.`);
-              void Linking.openURL(`https://api.whatsapp.com/send?phone=${whatsLocal}&text=${msg}`);
+              void abrirWhatsApp(whatsLocal, 'Olá! Encontrei vocês no app Dicas LGBT+ e gostaria de mais informações.');
             }}
           />
         )}

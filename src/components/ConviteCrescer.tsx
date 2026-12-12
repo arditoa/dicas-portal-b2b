@@ -8,7 +8,8 @@ import { Linking, Modal, StyleSheet, Text, TouchableOpacity, View } from 'react-
 import FundoCaixaDegrade from './FundoCaixaDegrade';
 import { LocalDoParceiro } from '../lib/modoParceiro';
 
-const WHATSAPP_EQUIPE = '5511942942028';
+import { abrirWhatsApp } from '../utils/abrirWhatsApp';
+import { WHATSAPP_DICAS as WHATSAPP_EQUIPE } from '../constants/links';
 const SETE_DIAS = 7 * 864e5;
 const chave = (localId: string) => `dicas:convite_crescer:${localId}`;
 
@@ -44,16 +45,7 @@ export default function ConviteCrescer({ local }: { local: LocalDoParceiro | nul
 
   const falar = async () => {
     fechar();
-    const texto = encodeURIComponent(
-      `Olá, equipe Dicas! Sou do ${local.nome} e quero aumentar minhas vendas pelo app. Podem me mostrar as opções?`
-    );
-    const app = `whatsapp://send?phone=${WHATSAPP_EQUIPE}&text=${texto}`;
-    try {
-      if (await Linking.canOpenURL(app)) await Linking.openURL(app);
-      else await Linking.openURL(`https://api.whatsapp.com/send?phone=${WHATSAPP_EQUIPE}&text=${texto}`);
-    } catch {
-      // sem WhatsApp: nada a fazer além de fechar
-    }
+    await abrirWhatsApp(WHATSAPP_EQUIPE, `Olá, equipe Dicas! Sou do ${local.nome} e quero aumentar minhas vendas pelo app. Podem me mostrar as opções?`);
   };
 
   return (

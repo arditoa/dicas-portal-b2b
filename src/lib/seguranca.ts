@@ -86,8 +86,10 @@ export const linkVolta = (token: string) => `${URL_PORTAL}/volta/${token}`;
 const hhmm = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 
 export function textoVolta(token: string, previsao: string, casa?: string | null) {
+  // 12/12/2026 — diz a hora do aviso e que, sem o app, o aviso aparece na página do link.
+  const aviso = hhmm(new Date(new Date(previsao).getTime() + 10 * 60000).toISOString());
   return `Oi! Estou voltando${casa ? ` do ${casa}` : ''} e devo chegar até ${hhmm(previsao)}. ` +
-    `Se eu não confirmar que cheguei bem, este link avisa: ${linkVolta(token)}`;
+    `Se eu não confirmar que cheguei bem até ${aviso}, este link mostra o alerta (com o app Dicas LGBT+ você recebe no celular): ${linkVolta(token)}`;
 }
 
 export async function minhaVoltaAtiva(): Promise<Volta | null> {

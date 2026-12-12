@@ -4,6 +4,7 @@
 import { Feather } from '@expo/vector-icons';
 import { Alert, Linking } from 'react-native';
 import { LocalDoParceiro, Permissao, recursosDaCategoria } from './modoParceiro';
+import { abrirWhatsApp } from '../utils/abrirWhatsApp';
 
 export type IconeFeather = keyof typeof Feather.glyphMap;
 export type ItemParceiro = {
@@ -47,14 +48,7 @@ export const NOME_NIVEL: Record<NivelPlano, string> = {
 export const MSG_CUPOM_PLANO_PAGO = 'Os cupons aparecem na página da casa e na busca e estão incluídos nos planos pagos.';
 export const WHATSAPP_EQUIPE = '5511942942028';
 export async function falarComEquipe(texto: string) {
-  const t = encodeURIComponent(texto);
-  const app = `whatsapp://send?phone=${WHATSAPP_EQUIPE}&text=${t}`;
-  try {
-    if (await Linking.canOpenURL(app)) await Linking.openURL(app);
-    else await Linking.openURL(`https://api.whatsapp.com/send?phone=${WHATSAPP_EQUIPE}&text=${t}`);
-  } catch {
-    Alert.alert('WhatsApp', 'Não foi possível abrir o WhatsApp agora.');
-  }
+  await abrirWhatsApp(WHATSAPP_EQUIPE, texto);
 }
 export type Aba = 'operacao' | 'divulgar' | 'fidelizar' | 'espaco';
 

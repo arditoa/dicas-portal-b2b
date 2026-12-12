@@ -507,10 +507,14 @@ export default function HomeScreen() {
   }, []);
   const LIMITE_HOJE = 10;
   const baresHoje = useMemo(() => {
-    if (agendaHoje.length >= LIMITE_HOJE) return [];
+    // 12/12/2026 (Andrea): no dia do evento, Fundador/Premium SEMPRE sobem na Home, mesmo com a lista cheia de festas.
+    // Os demais só completam o que sobrar do limite.
     const alvo = normalizarCidade(local.cidade);
     const daCidade = alvo ? baresHojeTodos.filter((a) => normalizarCidade(a.locais?.cidade) === alvo) : baresHojeTodos;
-    return daCidade.slice(0, LIMITE_HOJE - agendaHoje.length);
+    const topo = (a: AgendaHojeBar) => a.locais?.plano_comercial_status === 'ativo' && (a.locais?.plano_comercial === 'fundador' || a.locais?.plano_comercial === 'premium');
+    const dosTopo = daCidade.filter(topo);
+    const vagas = Math.max(0, LIMITE_HOJE - agendaHoje.length - dosTopo.length);
+    return [...dosTopo, ...daCidade.filter((a) => !topo(a)).slice(0, vagas)];
   }, [baresHojeTodos, agendaHoje.length, local.cidade]);
 
   // Rodada 44 — locais fixados manualmente em "O que fazer hoje" pelo
@@ -1400,7 +1404,7 @@ export default function HomeScreen() {
                             ? <SeloFundador tamanho={44} mini />
                             : <BolinhaDegrade cor={cat.color} tamanho={44}><Feather name={cat.icon as any} size={20} color={corDoIcone(cat.color)} /></BolinhaDegrade>}
                         </View>
-                        {breve && <View style={styles.emBreveSelo}><Text style={styles.emBreveSeloTxt}>Em breve</Text></View>}
+                        {breve && <View style={styles.emBreveSelo}><Text style={styles.emBreveSeloTxt}>{t('home.emBreveSelo')}</Text></View>}
                       </View>
                     ),
                   });

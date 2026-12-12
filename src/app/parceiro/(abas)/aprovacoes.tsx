@@ -19,6 +19,7 @@ import { TituloGrande } from '../../../components/parceiro/TituloGrande';
 import { useModoParceiro } from '../../../lib/modoParceiro';
 import { PedidoVip, ReservaPendente, responderPedido, responderReserva, usePendencias } from '../../../lib/pendencias';
 import { supabase } from '../../../lib/supabase';
+import { abrirWhatsApp } from '../../../utils/abrirWhatsApp';
 
 const hora = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 // "23h" / "23h30"
@@ -192,7 +193,7 @@ export default function Aprovacoes() {
       `${rv.area} · ${diaReserva(rv.data)} às ${rv.horario}${rv.ocasiao ? `\nOcasião: ${OCASIAO[rv.ocasiao] || rv.ocasiao}` : ''}${rv.observacao ? `\n“${rv.observacao}”` : ''}`,
       [
         { text: 'Fechar', style: 'cancel' },
-        ...(rv.telefone ? [{ text: 'Chamar no WhatsApp', onPress: () => void Linking.openURL(`https://api.whatsapp.com/send?phone=${rv.telefone!.replace(/\D/g, '').replace(/^(?!55)/, '55')}`) }] : []),
+        ...(rv.telefone ? [{ text: 'Chamar no WhatsApp', onPress: () => void abrirWhatsApp(rv.telefone) }] : []),
       ],
     );
 

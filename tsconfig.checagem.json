@@ -1,0 +1,4 @@
+{
+  "extends": "./tsconfig.json",
+  "exclude": ["node_modules", "_removido_arquitetura_antiga", "_to_delete", ".backup-*", "dist", "portal-b2b-lgbt", "landing-dicaslgbt", "backend", "server", "supabase-functions", "Claude outputs"]
+}

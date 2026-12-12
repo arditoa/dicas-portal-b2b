@@ -7,6 +7,7 @@ import TopoApp from '../components/TopoApp';
 import { TituloTela } from '../components/CabecalhoTela';
 import { TIPOS_SERVICO } from '../lib/acolhimento';
 import { supabase } from '../lib/supabase';
+import { abrirWhatsApp } from '../utils/abrirWhatsApp';
 
 type Servico = { id: string; tipo: string; nome: string; descricao: string | null; cidade: string | null; uf: string | null; endereco: string | null;
   telefone: string | null; whatsapp: string | null; site: string | null; horario: string | null; gratuito: boolean; conferido_em: string | null };
@@ -54,7 +55,7 @@ export default function Servicos() {
                 {!!x.endereco && <Text style={s.info}>{x.endereco}</Text>}
                 <View style={s.botoes}>
                   {!!x.telefone && <TouchableOpacity style={s.botao} onPress={() => Linking.openURL(`tel:${x.telefone!.replace(/\D/g, '')}`)}><Feather name="phone" size={13} color="#FFF" /><Text style={s.botaoTxt}>{x.telefone}</Text></TouchableOpacity>}
-                  {!!x.whatsapp && <TouchableOpacity style={[s.botao, { backgroundColor: '#25D366' }]} onPress={() => Linking.openURL(`https://wa.me/${x.whatsapp!.replace(/\D/g, '')}`)}><Text style={s.botaoTxt}>WhatsApp</Text></TouchableOpacity>}
+                  {!!x.whatsapp && <TouchableOpacity style={[s.botao, { backgroundColor: '#25D366' }]} onPress={() => void abrirWhatsApp(x.whatsapp)}><Text style={s.botaoTxt}>WhatsApp</Text></TouchableOpacity>}
                   {!!x.endereco && <TouchableOpacity style={s.botaoSec} onPress={() => Linking.openURL(`https://maps.google.com/?q=${encodeURIComponent(`${x.nome} ${x.endereco} ${x.cidade || ''}`)}`)}><Text style={s.botaoTxt}>Mapa</Text></TouchableOpacity>}
                   {!!x.site && <TouchableOpacity style={s.botaoSec} onPress={() => Linking.openURL(x.site!)}><Text style={s.botaoTxt}>Site</Text></TouchableOpacity>}
                 </View>

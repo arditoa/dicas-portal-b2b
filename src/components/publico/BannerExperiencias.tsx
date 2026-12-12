@@ -10,6 +10,7 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { carregarConfigExperiencias, EXPERIENCIAS_PADRAO, ExperienciaDef } from '../../lib/experiencias';
 import { Patrocinio, registrarVitrine } from '../../lib/vitrine';
 import { BANNER } from '../../constants/banner';
+import { useI18n } from '../../lib/i18n';
 
 // 12/12/2026 — cada pílula tem a sua cor (Aniversário, Dates, Dançar…), fixa por experiência (posição na lista padrão,
 // não na ordem exibida), para a cor "pertencer" à experiência mesmo quando a ordem muda. Sem roxo, que é o fundo do banner.
@@ -21,6 +22,9 @@ function corDaPilula(hex: string, a: number) {
 
 export default function BannerExperiencias({ ordem, marca }: { ordem: string[]; marca?: Patrocinio | null }) {
   const router = useRouter();
+  const { t, idioma } = useI18n();
+  // 12/12/2026 — em PT vale o nome do Modo equipe; em EN/ES, a tradução da experiência (se houver)
+  const rotulo = (x: ExperienciaDef) => { if (idioma === 'pt') return x.label; const k = `exp.${x.slug}`; const v = t(k); return v === k ? x.label : v; };
   const [lista, setLista] = useState<ExperienciaDef[]>(EXPERIENCIAS_PADRAO);
   useEffect(() => { let vivo = true; void carregarConfigExperiencias().then((c) => { if (vivo && c.lista.length) setLista(c.lista); }); return () => { vivo = false; }; }, []);
   useEffect(() => { if (marca?.local_id) registrarVitrine(marca.local_id, 'patrocinio:home-experiencias', 'exibicao'); }, [marca?.local_id]);
@@ -30,7 +34,7 @@ export default function BannerExperiencias({ ordem, marca }: { ordem: string[]; 
 
   return (
     <TouchableOpacity style={s.banner} activeOpacity={0.92} onPress={() => { if (marca?.local_id) registrarVitrine(marca.local_id, 'patrocinio:home-experiencias', 'clique'); router.push('/secao/experiencia' as any); }}
-      accessibilityRole="button" accessibilityLabel="Experiências: escolha pelo rolê">
+      accessibilityRole="button" accessibilityLabel={`${t('home.tile.experiencia')}: ${t('home.expSub')}`}>
       <View style={s.fundo} pointerEvents="none"><Svg width="100%" height="100%" preserveAspectRatio="none">
         <Defs><LinearGradient id="bx-exp" x1="0" y1="0" x2="1" y2="1"><Stop offset="0" stopColor={cores[0]} /><Stop offset="0.55" stopColor={cores[1]} /><Stop offset="1" stopColor={cores[2]} /></LinearGradient></Defs>
         <Rect x="0" y="0" width="100%" height="100%" fill="url(#bx-exp)" />
@@ -43,8 +47,8 @@ export default function BannerExperiencias({ ordem, marca }: { ordem: string[]; 
       )}
       <View style={s.topo}>
         <View style={{ flex: 1 }}>
-          <Text style={s.titulo}>Experiências</Text>
-          <Text style={s.sub} numberOfLines={1}>{marca ? `Escolha pelo rolê · com ${marca.titulo}` : 'Escolha pelo rolê'}</Text>
+          <Text style={s.titulo}>{t('home.tile.experiencia')}</Text>
+          <Text style={s.sub} numberOfLines={1}>{marca ? t('home.expSubMarca', { marca: marca.titulo }) : t('home.expSub')}</Text>
         </View>
         <Feather name="chevron-right" size={20} color="#FFFFFF" />
       </View>
@@ -52,10 +56,10 @@ export default function BannerExperiencias({ ordem, marca }: { ordem: string[]; 
         {pilulas.slice(0, 8).map((x) => {
           const cor = PALETA_PILULAS[Math.max(0, lista.findIndex((y) => y.slug === x.slug)) % PALETA_PILULAS.length];
           return (
-          <TouchableOpacity key={x.slug} style={[s.pilula, { backgroundColor: corDaPilula(cor, 0.26), borderColor: corDaPilula(cor, 0.9) }]} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel={x.label}
+          <TouchableOpacity key={x.slug} style={[s.pilula, { backgroundColor: corDaPilula(cor, 0.26), borderColor: corDaPilula(cor, 0.9) }]} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel={rotulo(x)}
             onPress={() => router.push(`/category/todos?experiencia=${encodeURIComponent(x.slug)}&title=${encodeURIComponent(x.label)}` as any)}>
             {x.icone.startsWith('mci:') ? <MaterialCommunityIcons name={x.icone.slice(4) as any} size={15} color={cor} /> : <Feather name={x.icone as any} size={14} color={cor} />}
-            <Text style={s.pilulaTxt}>{x.label}</Text>
+            <Text style={s.pilulaTxt}>{rotulo(x)}</Text>
           </TouchableOpacity>
           );
         })}

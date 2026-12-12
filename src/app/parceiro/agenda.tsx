@@ -19,6 +19,7 @@ import {
 import { recursosDaCategoria, useModoParceiro } from '../../lib/modoParceiro';
 import { falarComEquipe } from '../../lib/parceiroMenu';
 import { supabase } from '../../lib/supabase';
+import { abrirWhatsApp } from '../../utils/abrirWhatsApp';
 
 const rotuloDia = (k: string) => {
   const d = dataDaChave(k);
@@ -128,14 +129,7 @@ export default function Agenda() {
   // ---------- compartilhar ----------
   const texto = useMemo(() => textoDaAgenda(localAtivo?.nome || 'nosso espaço', localId, dias, cartaz), [localAtivo?.nome, localId, dias, cartaz]);
   const compartilharWhatsApp = async () => {
-    const t = encodeURIComponent(texto);
-    try {
-      const app = `whatsapp://send?text=${t}`;
-      if (await Linking.canOpenURL(app)) await Linking.openURL(app);
-      else await Linking.openURL(`https://api.whatsapp.com/send?text=${t}`);
-    } catch {
-      Alert.alert('WhatsApp', 'Não foi possível abrir o WhatsApp agora.');
-    }
+    await abrirWhatsApp(null, texto);
   };
   const compartilharOutros = () => {
     Share.share({ message: texto }).catch(() => {});

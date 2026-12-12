@@ -9,6 +9,7 @@ import { useCallback, useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
 import { supabase } from '../lib/supabase';
+import { useI18n } from '../lib/i18n';
 
 type Tipo = 'lista' | 'reserva' | 'euvou';
 type Item = {
@@ -41,6 +42,7 @@ const ROTULO: Record<Tipo, { txt: string; icone: string; cor: string }> = {
 };
 
 export default function MeusProximos({ userId }: { userId: string | null }) {
+  const { t } = useI18n();
   const router = useRouter();
   const [itens, setItens] = useState<Item[] | null>(null);
   const [verTodos, setVerTodos] = useState(false);
@@ -110,11 +112,11 @@ export default function MeusProximos({ userId }: { userId: string | null }) {
 
   return (
     <View style={s.bloco}>
-      <Text style={s.secao}>Meus próximos programas</Text>
+      <Text style={s.secao}>{t('conta.proximos')}</Text>
       {itens.length === 0 ? (
         <TouchableOpacity style={s.vazio} onPress={() => router.push('/(tabs)/events' as any)} accessibilityRole="button">
           <Feather name="calendar" size={16} color="#8E8BA3" />
-          <Text style={s.vazioTxt}>Nada marcado ainda. Entre numa lista VIP, faça uma reserva ou toque em "Eu vou".</Text>
+          <Text style={s.vazioTxt}>{t('conta.proximosVazio')}</Text>
           <Feather name="chevron-right" size={16} color="#8E8BA3" />
         </TouchableOpacity>
       ) : (

@@ -39,6 +39,13 @@ export default function Volta() {
               <p style={{ color: '#A0A0B2', lineHeight: 1.5, marginBottom: 0 }}>
                 {v.status === 'chegou' && v.chegou_em ? `Confirmou às ${hhmm(v.chegou_em)}.` : `Combinou de chegar até ${hhmm(v.previsao)}${v.saiu_de ? `, saindo do ${v.saiu_de}` : ''}.`}
               </p>
+              {/* 12/12/2026 — deixa claro para quem só tem o link quando e como o aviso aparece */}
+              {v.status === 'a_caminho' && (
+                <p style={{ color: '#C9C3DA', lineHeight: 1.5, marginBottom: 0 }}>
+                  Se {v.nome} não confirmar até {hhmm(new Date(new Date(v.previsao).getTime() + 10 * 60000).toISOString())}, o alerta aparece aqui nesta página.
+                  Deixe-a aberta ou volte a abrir o link. Quem tem o app Dicas LGBT+ recebe o aviso no celular.
+                </p>
+              )}
               {v.status === 'atrasada' && <p style={{ color: '#F2C94C', lineHeight: 1.5 }}>Tente falar com ela(e). Se não conseguir e achar que é grave, ligue 190.</p>}
             </div>
             {v.lat != null && v.lng != null && (

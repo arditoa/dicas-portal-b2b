@@ -136,7 +136,7 @@ export default function ContaAtividade({ userId, abaInicial }: { userId: string 
 
   return (
     <View style={styles.bloco}>
-      <Text style={styles.secao}>Atividade</Text>
+      <Text style={styles.secao}>{t('conta.atividade')}</Text>
       <View style={styles.abas} accessibilityRole="tablist">
         {(['inbox', 'acoes'] as Aba[]).map((a) => (
           <TouchableOpacity

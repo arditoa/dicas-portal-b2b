@@ -9,6 +9,7 @@
 import { Alert, Linking } from 'react-native';
 import type { Permissao } from '../modoParceiro';
 import { supabase } from '../supabase';
+import { abrirWhatsApp } from '../../utils/abrirWhatsApp';
 
 export type Modelo = 'gerente' | 'porteiro' | 'social_media' | 'personalizado';
 export const TODAS_PERMISSOES: Permissao[] = ['porta', 'checkins', 'lista_vip', 'festa', 'banner', 'cupons', 'resultados'];
@@ -194,14 +195,7 @@ export async function entrarNaPorta(codigo: string, pin: string, apelido: string
 }
 
 export async function compartilharWhatsApp(texto: string) {
-  const t = encodeURIComponent(texto);
-  try {
-    const app = `whatsapp://send?text=${t}`;
-    if (await Linking.canOpenURL(app)) await Linking.openURL(app);
-    else await Linking.openURL(`https://api.whatsapp.com/send?text=${t}`);
-  } catch {
-    Alert.alert('WhatsApp', 'Não foi possível abrir o WhatsApp agora.');
-  }
+  await abrirWhatsApp(null, texto);
 }
 
 export const hora = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });

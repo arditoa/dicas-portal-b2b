@@ -5,8 +5,9 @@ import { useRouter } from 'expo-router';
 import { Alert, Linking, Pressable, Share, StyleSheet, Text, View } from 'react-native';
 import { estiloSecao, TelaPublica } from '../components/publico/TelaPublica';
 import { COR } from '../components/publico/tema';
+import { LINK_APP, WHATSAPP_DICAS } from '../constants/links';
+import { abrirWhatsApp } from '../utils/abrirWhatsApp';
 
-const WHATSAPP_PARCEIROS = '5511942942028';
 
 type Linha = { icone: keyof typeof Feather.glyphMap; cor: string; titulo: string; sub?: string; externo?: boolean; onPress: () => void };
 
@@ -16,19 +17,13 @@ export default function AjudaApp() {
   const indicarAmigos = async () => {
     try {
       await Share.share({
-        message: '🌈 Olá! Acabei de encontrar esse aplicativo incrível do Diretório LGBT+! Nele dá pra descobrir bares, eventos, restaurantes, hospedagens e espaços seguros e acolhedores na cidade.\n\nBora conferir e escolher o nosso próximo rolê juntos? Baixe agora: https://meuapplgbt.com',
-        title: 'Convite - Diretório LGBT+',
+        message: `🌈 Olá! Acabei de encontrar o Dicas LGBT+, um app pra descobrir bares, festas, restaurantes, hospedagens e espaços seguros e acolhedores na cidade.\n\nBora conferir e escolher o nosso próximo rolê juntos? Baixe agora: ${LINK_APP}`,
+        title: 'Convite · Dicas LGBT+',
       });
     } catch { Alert.alert('Erro', 'Não foi possível compartilhar no momento.'); }
   };
-  const indicarParceiro = async () => {
-    const msg = encodeURIComponent('Olá! Gostaria de indicar/cadastrar um novo estabelecimento parceiro no aplicativo do Diretório LGBT+.');
-    const app = `whatsapp://send?phone=${WHATSAPP_PARCEIROS}&text=${msg}`;
-    try {
-      if (await Linking.canOpenURL(app)) await Linking.openURL(app);
-      else await Linking.openURL(`https://api.whatsapp.com/send?phone=${WHATSAPP_PARCEIROS}&text=${msg}`);
-    } catch { Alert.alert('Erro', 'Não foi possível abrir o WhatsApp.'); }
-  };
+  // 12/12/2026 — link universal do WhatsApp (antes whatsapp:// dava "Não foi possível abrir o WhatsApp" no iPhone)
+  const indicarParceiro = () => abrirWhatsApp(WHATSAPP_DICAS, 'Olá! Quero indicar um parceiro/espaço para o Dicas LGBT+:');
 
   const grupos: { titulo: string; linhas: Linha[] }[] = [
     { titulo: 'COMO USAR', linhas: [

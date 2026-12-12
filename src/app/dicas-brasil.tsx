@@ -9,6 +9,7 @@ import { Linking, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'r
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useI18n, type Idioma } from '../lib/i18n';
+import { abrirWhatsApp } from '../utils/abrirWhatsApp';
 
 type Secao = 'seguranca' | 'direitos' | 'transporte' | 'pagamentos';
 
@@ -153,7 +154,7 @@ export default function DicasBrasilScreen() {
                   {s === 'transporte' && (
                     <TouchableOpacity
                       style={styles.waBtn}
-                      onPress={() => Linking.openURL('https://wa.me/551138882200?text=oi')}
+                      onPress={() => void abrirWhatsApp('551138882200', 'oi')}
                       accessibilityRole="button"
                       accessibilityLabel="WhatsApp TOP (11) 3888-2200"
                     >

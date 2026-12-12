@@ -24,6 +24,8 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient as SvgGrad, Rect, Stop } from 'react-native-svg';
 import { useAuth } from '../../lib/authContext';
+import { LINK_APP, WHATSAPP_DICAS } from '../../constants/links';
+import { abrirWhatsApp } from '../../utils/abrirWhatsApp';
 import ContaAtividade from '../../components/ContaAtividade';
 import MeusProximos from '../../components/MeusProximos';
 import PresentesAniversario from '../../components/PresentesAniversario';
@@ -40,6 +42,7 @@ import { traduzErroAuth } from '../../lib/erroAuth';
 import { ehContaWhatsApp, emailDeLogin, pareceWhatsApp } from '../../lib/parceiroAuth';
 import { useModoParceiro } from '../../lib/modoParceiro';
 import CartaoEquipeDicas from '../../components/CartaoEquipeDicas';
+import { carregarFotoPerfil } from '../../components/PerfilFotoStatus';
 import BotoesSociais from '../../components/publico/BotoesSociais';
 import Botao, { BOTAO } from '../../components/ui/Botao';
 import { useContaAdmin } from '../../lib/admin';
@@ -63,7 +66,6 @@ const COLORS = {
   danger: '#FF5252',
 };
 
-const WHATSAPP_PARCEIROS = '5511942942028';
 
 // Rodada 141 — telefone e nascimento legíveis na Conta: (11) 98888-3223 e 12/06/1987.
 function formatarTelefoneConta(t?: string | null): string {
@@ -82,6 +84,9 @@ function formatarDataConta(d?: string | null): string {
 
 // 12/12/2026 (Andrea): grupos da Conta que abrem e fecham, para a tela ficar limpa. O título vira um botão com seta;
 // fechado, mostra um resumo curto à direita. A escolha fica guardada no aparelho.
+// 12/12/2026 — mesma cor do ícone de maleta do cartão "Para o seu negócio"
+const COR_MODO_PARCEIRO = '#D0206F';
+
 function GrupoRecolhivel({ chave, titulo, resumo, icone, cor, abertoInicial = true, children }: { chave: string; titulo: string; resumo?: string; icone: string; cor: string; abertoInicial?: boolean; children: React.ReactNode }) {
   const [aberto, setAberto] = useState(abertoInicial);
   useEffect(() => {
@@ -172,6 +177,14 @@ export default function ProfileScreen() {
   const desdeConta = user?.created_at
     ? new Date(user.created_at).toLocaleDateString('pt-BR', { month: 'short', year: 'numeric' }).replace('.', '').replace(' de ', '/')
     : '';
+  // 12/12/2026 — foto da pessoa no círculo do topo (a mesma do Meu perfil); iniciais só sem foto.
+  const [fotoConta, setFotoConta] = useState<string | null>(null);
+  useFocusEffect(useCallback(() => {
+    if (!user?.id || session?.user?.is_anonymous) { setFotoConta(null); return; }
+    let vivo = true;
+    void carregarFotoPerfil(user.id).then((u) => { if (vivo) setFotoConta(u); }).catch(() => {});
+    return () => { vivo = false; };
+  }, [user?.id, session?.user?.is_anonymous]));
   const [totalSalvos, setTotalSalvos] = useState(0);
   const [totalCupons, setTotalCupons] = useState(0);
   // dez/2026 (B5) — "Meus dados compartilhados · N de 4"
@@ -408,37 +421,21 @@ export default function ProfileScreen() {
 
   const handleIndicarAmigos = async () => {
     const mensagemEngajadora = 
-      '🌈 Olá! Acabei de encontrar esse aplicativo incrível do Diretório LGBT+! ' +
-      'Nele dá pra descobrir bares, eventos, restaurantes, hospedagens e espaços seguros e acolhedores na cidade.\n\n' +
-      'Bora conferir e escolher o nosso próximo rolê juntos? Baixe agora: https://meuapplgbt.com';
+      '🌈 Olá! Acabei de encontrar o Dicas LGBT+, um app pra descobrir bares, festas, restaurantes, hospedagens e espaços seguros e acolhedores na cidade.\n\n' +
+      `Bora conferir e escolher o nosso próximo rolê juntos? Baixe agora: ${LINK_APP}`;
 
     try {
       await Share.share({
         message: mensagemEngajadora,
-        title: 'Convite - Diretório LGBT+',
+        title: 'Convite · Dicas LGBT+',
       });
     } catch (e) {
       Alert.alert('Erro', 'Não foi possível compartilhar no momento.');
     }
   };
 
-  const handleIndicarParceiroWhatsApp = async () => {
-    const mensagem = encodeURIComponent(
-      'Olá! Gostaria de indicar/cadastrar um novo estabelecimento parceiro no aplicativo do Diretório LGBT+.'
-    );
-    const url = `whatsapp://send?phone=${WHATSAPP_PARCEIROS}&text=${mensagem}`;
-
-    try {
-      const supported = await Linking.canOpenURL(url);
-      if (supported) {
-        await Linking.openURL(url);
-      } else {
-        await Linking.openURL(`https://api.whatsapp.com/send?phone=${WHATSAPP_PARCEIROS}&text=${mensagem}`);
-      }
-    } catch (error) {
-      Alert.alert('Erro', 'Não foi possível abrir o WhatsApp.');
-    }
-  };
+  // 12/12/2026 — link universal do WhatsApp (antes whatsapp:// falhava no iPhone)
+  const handleIndicarParceiroWhatsApp = () => abrirWhatsApp(WHATSAPP_DICAS, 'Olá! Quero indicar um parceiro/espaço para o Dicas LGBT+:');
 
   // App Store 5.1.1(v): a exclusão acontece de verdade, aqui dentro do app
   // (RPC excluir_minha_conta, migration 035 — apaga avaliações, perfil e o
@@ -756,13 +753,19 @@ export default function ProfileScreen() {
                 accessibilityLabel={`${nomeConta}. Ver e editar meu perfil`}
               >
                 <View style={styles.perfilAvatar}>
-                  <FundoCaixaDegrade id="conta-avatar" cores={['#A855F7', '#FF4FA3']} />
-                  <Text style={styles.perfilIniciais}>{iniciaisConta}</Text>
+                  {fotoConta ? (
+                    <Image source={{ uri: fotoConta }} style={styles.perfilFoto} onError={() => setFotoConta(null)} accessibilityIgnoresInvertColors />
+                  ) : (
+                    <>
+                      <FundoCaixaDegrade id="conta-avatar" cores={['#A855F7', '#FF4FA3']} />
+                      <Text style={styles.perfilIniciais}>{iniciaisConta}</Text>
+                    </>
+                  )}
                 </View>
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={styles.perfilNome} numberOfLines={1}>{nomeConta}</Text>
                   <Text style={styles.perfilSub} numberOfLines={1}>
-                    {perfil !== null && !perfil?.birth_date ? 'Complete para usar como cliente ›' : 'Ver meu perfil ›'}
+                    {perfil !== null && !perfil?.birth_date ? t('conta.completePerfil') : t('conta.verPerfil')}
                   </Text>
                 </View>
               </Pressable>
@@ -772,10 +775,10 @@ export default function ProfileScreen() {
               {/* 4 atalhos */}
               <View style={styles.atalhos}>
                 {[
-                  { rota: '/ingressos', icone: 'credit-card', cor: '#FF4FA3', txt: 'Ingressos' },
-                  { rota: '/minhas-reservas', icone: 'calendar', cor: '#34D399', txt: 'Reservas' },
-                  { rota: '/coupons', icone: 'tag', cor: '#F59E0B', txt: totalCupons ? `Cupons · ${totalCupons}` : 'Cupons' },
-                  { rota: '/favorites', icone: 'heart', cor: '#A855F7', txt: totalSalvos ? `Salvos · ${totalSalvos}` : 'Salvos' },
+                  { rota: '/ingressos', icone: 'credit-card', cor: '#FF4FA3', txt: t('conta.ingressos') },
+                  { rota: '/minhas-reservas', icone: 'calendar', cor: '#34D399', txt: t('conta.reservas') },
+                  { rota: '/coupons', icone: 'tag', cor: '#F59E0B', txt: totalCupons ? `${t('conta.cupons')} · ${totalCupons}` : t('conta.cupons') },
+                  { rota: '/favorites', icone: 'heart', cor: '#A855F7', txt: totalSalvos ? `${t('conta.salvos')} · ${totalSalvos}` : t('conta.salvos') },
                 ].map((a) => (
                   <Pressable key={a.rota} style={({ pressed }) => [styles.atalho, pressed && { opacity: 0.8 }]} onPress={() => handleCliqueExigente(a.rota)} accessibilityRole="button" accessibilityLabel={a.txt}>
                     <Feather name={a.icone as any} size={22} color={a.cor} />
@@ -794,19 +797,19 @@ export default function ProfileScreen() {
           {!!session?.user?.is_anonymous && <EntradaEquipe />}
 
           {/* Privacidade e segurança */}
-          <GrupoRecolhivel chave="privacidade" titulo="Privacidade e segurança" icone="shield" cor="#3B82F6" resumo={isLogado ? 'Seus dados, memórias, avaliações…' : 'Cheguei bem e contatos'} abertoInicial={false}>
+          <GrupoRecolhivel chave="privacidade" titulo={t('conta.grpPrivacidade')} icone="shield" cor="#3B82F6" resumo={isLogado ? t('conta.grpPrivacidadeResumo') : t('conta.chegueiBem')} abertoInicial={false}>
           <View style={styles.grupoNovo}>
             {[
-              ...(isLogado ? [{ rota: '/beneficios', icone: 'shield', cor: '#3B82F6', txt: 'Meus dados compartilhados', det: `${qtdBeneficios} de 4` }] : []),
-              { rota: '/seguranca', icone: 'home', cor: '#34C759', txt: 'Cheguei bem e contatos', det: '' },
+              ...(isLogado ? [{ rota: '/beneficios', icone: 'shield', cor: '#3B82F6', txt: t('conta.dadosCompartilhados'), det: t('conta.nDe4', { n: String(qtdBeneficios) }) }] : []),
+              { rota: '/seguranca', icone: 'home', cor: '#34C759', txt: t('conta.chegueiBem'), det: '' },
               ...(isLogado ? [
-                { rota: '/memorias', icone: 'camera', cor: '#FF4FA3', txt: 'Minhas memórias', det: '' },
+                { rota: '/memorias', icone: 'camera', cor: '#FF4FA3', txt: t('conta.memorias'), det: '' },
                 // 03/12/2026 — o que a pessoa publicou e denunciou, fácil de achar
-                { rota: '/minhas-avaliacoes', icone: 'star', cor: '#F5C451', txt: 'Minhas avaliações', det: '' },
-                { rota: '/minhas-denuncias', icone: 'flag', cor: '#E5484D', txt: 'Minhas denúncias', det: '' },
+                { rota: '/minhas-avaliacoes', icone: 'star', cor: '#F5C451', txt: t('conta.avaliacoes'), det: '' },
+                { rota: '/minhas-denuncias', icone: 'flag', cor: '#E5484D', txt: t('conta.denuncias'), det: '' },
                 // 03/12/2026 (Apple 1.2 e 5.1.1(v)): pessoas bloqueadas e excluir conta, fáceis de achar.
-                { rota: '/bloqueados', icone: 'slash', cor: '#8E8E93', txt: 'Pessoas bloqueadas', det: '' },
-                { rota: '/excluir-conta', icone: 'trash-2', cor: '#FF3B30', txt: 'Excluir minha conta', det: '', perigo: true },
+                { rota: '/bloqueados', icone: 'slash', cor: '#8E8E93', txt: t('conta.bloqueados'), det: '' },
+                { rota: '/excluir-conta', icone: 'trash-2', cor: '#FF3B30', txt: t('conta.excluir'), det: '', perigo: true },
                 // 02/12/2026: "Onde você mora" saiu daqui — fica no perfil (Ver e editar meu perfil), com o consentimento do bairro
               ] : []),
             ].map((l, i, arr) => (
@@ -823,32 +826,39 @@ export default function ProfileScreen() {
           {/* 08/12/2026 — TRABALHO: só para quem é de casa parceira ou da equipe Dicas (estilo Ajustes do iPhone) */}
           {isLogado && ((ehParceiro && localParceiro) || ehEquipeDicas) && (
             <>
-              <GrupoRecolhivel chave="trabalho" titulo="Trabalho" icone="briefcase" cor="#14B8A6" resumo="Modo equipe e parceiro">
-              <View style={styles.grupoNovo}>
+              <GrupoRecolhivel chave="trabalho" titulo={t('conta.grpTrabalho')} icone="briefcase" cor="#14B8A6" resumo={t('conta.grpTrabalhoResumo')}>
+                {/* 12/12/2026 — Modo Parceiro no mesmo cartão de Privacidade, Trabalho e App: ícone em quadrado,
+                    título em negrito, nome da casa como subtítulo, borda e fundo suaves na cor do modo, seta. */}
                 {ehParceiro && localParceiro && (
-                  <Pressable style={({ pressed }) => [styles.linhaNova, ehEquipeDicas && styles.linhaNovaBorda, pressed && { backgroundColor: '#2A2142' }]} onPress={() => { definirModo('parceiro'); router.push('/parceiro' as any); }} accessibilityRole="button" accessibilityLabel={`Modo Parceiro, ${localParceiro.nome}`}>
-                    <View style={[styles.iconeNovo, { backgroundColor: '#D0206F' }]}><Feather name="briefcase" size={15} color="#FFF" /></View>
-                    <Text style={styles.linhaNovaTxt}>Modo Parceiro</Text>
-                    <Text style={styles.linhaNovaDet} numberOfLines={1}>{localParceiro.nome}{(locaisParceiro?.length || 0) > 1 ? ` +${locaisParceiro.length - 1}` : ''}</Text>
-                    <Feather name="chevron-right" size={16} color="#8E86A3" />
+                  <Pressable
+                    style={({ pressed }) => [styles.grupoCabeca, { marginTop: 0, backgroundColor: `${COR_MODO_PARCEIRO}24`, borderColor: `${COR_MODO_PARCEIRO}55` }, ehEquipeDicas && { marginBottom: 8 }, pressed && { opacity: 0.8 }]}
+                    onPress={() => { definirModo('parceiro'); router.push('/parceiro' as any); }}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${t('conta.modoParceiro')}, ${localParceiro.nome}`}
+                  >
+                    <View style={[styles.iconeNovo, { backgroundColor: COR_MODO_PARCEIRO }]}><Feather name="briefcase" size={15} color="#FFF" /></View>
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text style={styles.grupoCabecaTxt} numberOfLines={1}>{t('conta.modoParceiro')}</Text>
+                      <Text style={styles.grupoResumo} numberOfLines={1}>{localParceiro.nome}{(locaisParceiro?.length || 0) > 1 ? ` +${locaisParceiro.length - 1}` : ''}</Text>
+                    </View>
+                    <Feather name="chevron-right" size={18} color="#CFC6E4" />
                   </Pressable>
                 )}
-                {ehEquipeDicas && <CartaoEquipeDicas naLista />}
-              </View>
+                {ehEquipeDicas && <View style={styles.grupoNovo}><CartaoEquipeDicas naLista /></View>}
               </GrupoRecolhivel>
             </>
           )}
 
           {/* App */}
-          <GrupoRecolhivel chave="app" titulo="App" icone="smartphone" cor="#8B5CF6" resumo="Notificações, idioma e ajuda">
+          <GrupoRecolhivel chave="app" titulo={t('conta.grpApp')} icone="smartphone" cor="#8B5CF6" resumo={t('conta.grpAppResumo')}>
           <View style={styles.grupoNovo}>
             {[
               // 02/12/2026 — Modo Parceiro como linha do grupo App (antes era um cartão branco grande)
               // 08/12/2026: Modo Parceiro e Modo equipe foram para o grupo TRABALHO, acima
               // 03/12/2026: "Entrar em outra casa com código" saiu daqui — a entrada de equipe fica só no rodapé (Acesso da equipe)
-              ...(isLogado ? [{ chave: 'notif', icone: 'bell', cor: '#FF3B30', txt: 'Notificações', det: '', onPress: () => router.push('/notificacoes') }] : []),
+              ...(isLogado ? [{ chave: 'notif', icone: 'bell', cor: '#FF3B30', txt: t('conta.notificacoes'), det: '', onPress: () => router.push('/notificacoes') }] : []),
               { chave: 'idioma', icone: 'globe', cor: '#8E8E93', txt: t('conta.idioma'), det: idiomaAtual.nome, onPress: proximoIdioma },
-              { chave: 'ajuda', icone: 'help-circle', cor: '#5E5CE6', txt: 'Ajuda e como usar', det: '', onPress: () => router.push('/ajuda-app' as any) },
+              { chave: 'ajuda', icone: 'help-circle', cor: '#5E5CE6', txt: t('conta.ajuda'), det: '', onPress: () => router.push('/ajuda-app' as any) },
             ].map((l, i, arr) => (
               <Pressable key={l.chave} style={({ pressed }) => [styles.linhaNova, i < arr.length - 1 && styles.linhaNovaBorda, pressed && { backgroundColor: '#2A2142' }]} onPress={l.onPress} accessibilityRole="button" accessibilityLabel={l.det ? `${l.txt}, ${l.det}` : l.txt}>
                 <View style={[styles.iconeNovo, { backgroundColor: l.cor }]}><Feather name={l.icone as any} size={15} color="#FFF" /></View>
@@ -869,13 +879,13 @@ export default function ProfileScreen() {
           {/* 11/12/2026 — ordem do rodapé: negócio (cartão igual aos outros grupos) → Sair → links legais, pequenos e no fim */}
           {!session?.user?.is_anonymous && (
             <>
-              <Text style={styles.grupoTituloNovo}>Para o seu negócio</Text>
+              <Text style={styles.grupoTituloNovo}>{t('conta.seuNegocio')}</Text>
               <View style={styles.grupoNovo}>
-                <Pressable style={({ pressed }) => [styles.linhaNova, { minHeight: 64 }, pressed && { backgroundColor: '#2A2142' }]} onPress={() => router.push('/acesso-equipe' as any)} accessibilityRole="link" accessibilityLabel="Tem um bar, festa ou lugar LGBT+? Cadastre ou entre">
+                <Pressable style={({ pressed }) => [styles.linhaNova, { minHeight: 64 }, pressed && { backgroundColor: '#2A2142' }]} onPress={() => router.push('/acesso-equipe' as any)} accessibilityRole="link" accessibilityLabel={`${t('conta.negocioTit')} ${t('conta.negocioSub')}`}>
                   <View style={[styles.iconeNovo, { backgroundColor: '#D0206F' }]}><Feather name="briefcase" size={15} color="#FFF" /></View>
                   <View style={{ flex: 1, gap: 2 }}>
-                    <Text style={[styles.linhaNovaTxt, { flex: 0 }]}>Tem um bar, festa ou lugar LGBT+?</Text>
-                    <Text style={{ color: '#B8B0C8', fontSize: 12 }}>Cadastre ou entre no Modo parceiro</Text>
+                    <Text style={[styles.linhaNovaTxt, { flex: 0 }]}>{t('conta.negocioTit')}</Text>
+                    <Text style={{ color: '#B8B0C8', fontSize: 12 }}>{t('conta.negocioSub')}</Text>
                   </View>
                   <Feather name="chevron-right" size={16} color="#8E86A3" />
                 </Pressable>
@@ -884,7 +894,7 @@ export default function ProfileScreen() {
           )}
           {isLogado && (
             <Pressable onPress={handleLogout} accessibilityRole="button" style={{ minHeight: 48, alignItems: 'center', justifyContent: 'center', marginTop: 20 }}>
-              <Text style={{ color: '#FF6B81', fontSize: 15, fontWeight: '600' }}>Sair</Text>
+              <Text style={{ color: '#FF6B81', fontSize: 15, fontWeight: '600' }}>{t('conta.sair')}</Text>
             </Pressable>
           )}
           <View style={styles.rodapeLegal}>
@@ -910,6 +920,7 @@ const styles = StyleSheet.create({
   perfilCartao: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 2, paddingTop: 8, paddingBottom: 14 },
   perfilAvatar: { width: 56, height: 56, borderRadius: 28, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderColor: 'rgba(255,255,255,0.9)' },
   perfilIniciais: { color: '#FFFFFF', fontSize: 19, fontWeight: '700' },
+  perfilFoto: { width: '100%', height: '100%' },
   perfilNome: { color: '#FFFFFF', fontSize: 20, fontWeight: '700' },
   perfilSub: { color: '#FF4FA3', fontSize: 14, fontWeight: '500', marginTop: 2 },
   atalhos: { flexDirection: 'row', gap: 8, marginTop: 12 },
