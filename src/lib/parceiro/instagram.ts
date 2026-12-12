@@ -1,9 +1,31 @@
 // Migração 138 — Instagram da casa: conectar (login oficial do Instagram, pelo portal) e puxar o flyer de um post.
-import { Linking } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { AppState, Linking } from 'react-native';
+import { useFocusEffect } from 'expo-router';
 import { URL_PORTAL } from '../parceiroMenu';
 import { supabase } from '../supabase';
 
-export type StatusIg = { conectado: boolean; username?: string | null; desde?: string; vencido?: boolean };
+export type StatusIg = { conectado: boolean; username?: string | null; desde?: string; expira_em?: string | null; vencido?: boolean };
+
+/** 12/12/2026 — "10/02/2027" a partir do vencimento da conexão (vazio se a migração 187 ainda não rodou). */
+export function validadeIg(st?: StatusIg | null): string {
+  if (!st?.expira_em) return '';
+  const d = new Date(st.expira_em);
+  if (isNaN(d.getTime())) return '';
+  return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+}
+
+/** Status do Instagram que se atualiza sozinho: ao focar a tela E ao voltar do navegador (conectar abre o Safari/Chrome). */
+export function useStatusInstagram(localId?: string | null) {
+  const [st, setSt] = useState<StatusIg | null | undefined>(undefined);
+  const ler = useCallback(async () => { if (localId) setSt(await statusInstagram(localId)); }, [localId]);
+  useFocusEffect(useCallback(() => { void ler(); }, [ler]));
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (e) => { if (e === 'active') void ler(); });
+    return () => sub.remove();
+  }, [ler]);
+  return { st, ler };
+}
 export type PostIg = { id: string; tipo: 'IMAGE' | 'VIDEO' | 'CAROUSEL_ALBUM'; imagem: string; legenda: string; link: string; quando: string };
 export type Sugestoes = { titulo: string | null; descricao: string | null; data: string | null; hora: string | null };
 

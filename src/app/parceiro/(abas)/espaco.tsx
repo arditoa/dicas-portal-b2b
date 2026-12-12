@@ -19,7 +19,7 @@ import { useAuth } from '../../../lib/authContext';
 import { useIntegracaoLigada } from '../../../lib/integracoes';
 import { LocalDoParceiro, NOME_PAPEL, recursosDaCategoria, useModoParceiro } from '../../../lib/modoParceiro';
 import { listarEquipe } from '../../../lib/parceiro/equipe';
-import { conectarInstagram, desconectarInstagram, statusInstagram, StatusIg } from '../../../lib/parceiro/instagram';
+import { conectarInstagram, desconectarInstagram, useStatusInstagram, validadeIg } from '../../../lib/parceiro/instagram';
 import { abrirItem, falarComEquipe, ItemParceiro, itensDaAba, nivelDoPlano, URL_PORTAL } from '../../../lib/parceiroMenu';
 import { supabase } from '../../../lib/supabase';
 
@@ -249,19 +249,17 @@ function Integracoes({ c, localId, dono }: { c: CoresParceiro; localId: string; 
   const { mp, recarregar: lerMp } = useStatusMercadoPago(localId);
   const mpLigado = useIntegracaoLigada('mp');
   const igLigado = useIntegracaoLigada('ig');
-  const [ig, setIg] = useState<StatusIg | null | undefined>(undefined);
-  const lerIg = useCallback(async () => { setIg(await statusInstagram(localId)); }, [localId]);
-  useFocusEffect(useCallback(() => { void lerIg(); }, [lerIg]));
+  const { st: ig, ler: lerIg } = useStatusInstagram(localId);
 
   const igOk = !!ig?.conectado && !ig.vencido;
   const igTexto = igLigado === false && !ig?.conectado ? 'Em breve'
-    : ig === undefined ? '…' : igOk ? (ig?.username ? `@${ig.username}` : 'Conectado') : ig?.vencido ? 'Vencida' : 'Conectar';
+    : ig === undefined ? '…' : igOk ? `Conectado${ig?.username ? ` · @${ig.username}` : ''}${validadeIg(ig) ? ` · até ${validadeIg(ig)}` : ''}` : ig?.vencido ? 'Vencida' : 'Conectar';
   const tocarIg = () => {
     if (igLigado === false && !ig?.conectado) {
       return Alert.alert('Instagram da casa', 'Em breve você conecta o Instagram e puxa o flyer direto dos seus posts. Por enquanto, suba a arte pela galeria.');
     }
     if (igOk) {
-      return Alert.alert('Instagram da casa', `Conectado${ig?.username ? ` como @${ig.username}` : ''}. Ao criar uma festa, toque em "Puxar do Instagram". O app só lê seus posts; nunca publica nada.`, [
+      return Alert.alert('Instagram da casa', `Conectado${ig?.username ? ` como @${ig.username}` : ''}${validadeIg(ig) ? `, válido até ${validadeIg(ig)} (depois é só reconectar em 1 toque)` : ''}. Ao criar uma festa, toque em "Puxar do Instagram". O app só lê seus posts; nunca publica nada.`, [
         { text: 'Fechar', style: 'cancel' },
         { text: 'Desconectar', style: 'destructive', onPress: async () => { await desconectarInstagram(localId); await lerIg(); } },
       ]);
