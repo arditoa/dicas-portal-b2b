@@ -26,9 +26,11 @@ export async function GET(req: Request) {
     const token = longo?.token || (curto.access_token as string);
     // Token de usuário do sistema (SUAT, "nunca expira") não traz expires_in: fica sem vencimento.
     const expira: string | null = longo?.expiraEm || (curto.expires_in ? new Date(Date.now() + curto.expires_in * 1000).toISOString() : null);
-    const eu = await contaInstagramDoToken(token);
+    const diag: string[] = [];
+    const eu = await contaInstagramDoToken(token, diag);
+    if (!eu) console.error('IG sem conta:', diag.join(' | '));
     if (!eu) {
-      return paginaSimples('Não achei o Instagram', 'A conta precisa ser profissional (Empresa ou Criador de conteúdo) e estar ligada a uma Página do Facebook. Na tela do Facebook, marque a Página e a conta do Instagram da sua casa.', voltar);
+      return paginaSimples('Não achei o Instagram', 'A conta precisa ser profissional (Empresa ou Criador de conteúdo) e estar ligada a uma Página do Facebook. Na tela do Facebook, marque a Página e a conta do Instagram da sua casa.\n\n[diagnóstico] ' + diag.join(' | '), voltar);
     }
     const { error } = await sb.from('ig_contas').upsert({
       local_id: e.local_id, ig_user_id: eu.igUserId, username: eu.username,

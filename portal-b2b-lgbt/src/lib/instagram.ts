@@ -35,24 +35,46 @@ export async function tokenLongoFb(token: string) {
 }
 
 // Descobre qual conta Instagram profissional a pessoa liberou (e o @usuario).
-export async function contaInstagramDoToken(token: string) {
+// "diag" recebe pistas (sem token) para entendermos quando não acha — mostradas só na tela de erro.
+export async function contaInstagramDoToken(token: string, diag: string[] = []) {
   const { id, secret } = credenciaisIg();
   const tk = encodeURIComponent(token);
+  const get = async (rota: string) => {
+    try { return await (await fetch(`${IG_GRAPH}/${rota}${rota.includes('?') ? '&' : '?'}access_token=${tk}`)).json(); }
+    catch (e) { return { error: { message: (e as Error).message } }; }
+  };
+  const resumo = (x: unknown) => JSON.stringify(x).slice(0, 220);
+  const tenta = async (ig: string) => {
+    const u = await get(`${ig}?fields=username`);
+    if (u?.username || u?.id) return { igUserId: String(ig), username: (u.username as string) || null };
+    diag.push(`ig ${ig}: ${resumo(u?.error?.message || u)}`);
+    return null;
+  };
   // 1) pelas permissões granulares (vale também para Facebook Login for Business)
   try {
     const d = await (await fetch(`${IG_GRAPH}/debug_token?input_token=${tk}&access_token=${encodeURIComponent(`${id}|${secret}`)}`)).json();
-    const g = (d?.data?.granular_scopes || []).find((x: { scope: string; target_ids?: string[] }) => x.scope === 'instagram_basic' && x.target_ids?.length);
-    if (g) {
-      const ig = String(g.target_ids[0]);
-      const u = await (await fetch(`${IG_GRAPH}/${ig}?fields=username&access_token=${tk}`)).json();
-      if (u?.username || u?.id) return { igUserId: ig, username: (u.username as string) || null };
-    }
-  } catch { /* tenta o 2) */ }
+    const gs = (d?.data?.granular_scopes || []) as { scope: string; target_ids?: string[] }[];
+    diag.push(`tipo=${d?.data?.type || '?'} escopos=${(d?.data?.scopes || []).join(',')} granulares=${gs.map((g) => `${g.scope}:${(g.target_ids || []).join('/')}`).join(' ')}${d?.error ? ' erro=' + resumo(d.error.message) : ''}`);
+    const ordenados = [...gs].sort((a, b) => Number(/instagram/.test(b.scope)) - Number(/instagram/.test(a.scope)));
+    for (const g of ordenados) for (const alvo of g.target_ids || []) { const r = await tenta(String(alvo)); if (r) return r; }
+  } catch (e) { diag.push('debug_token falhou: ' + (e as Error).message); }
   // 2) pelas Páginas do Facebook ligadas a um Instagram profissional
-  const p = await (await fetch(`${IG_GRAPH}/me/accounts?fields=name,instagram_business_account{id,username}&access_token=${tk}`)).json();
+  const p = await get('me/accounts?fields=name,instagram_business_account{id,username}');
   const pag = (p?.data || []).find((x: { instagram_business_account?: { id: string } }) => x.instagram_business_account?.id);
-  if (!pag) return null;
-  return { igUserId: String(pag.instagram_business_account.id), username: (pag.instagram_business_account.username as string) || null };
+  if (pag) return { igUserId: String(pag.instagram_business_account.id), username: (pag.instagram_business_account.username as string) || null };
+  diag.push(`me/accounts: ${resumo(p?.error?.message || p)}`);
+  // 3) pelos portfólios de negócios que a pessoa liberou
+  const nb = await get('me/businesses?fields=id,name');
+  diag.push(`me/businesses: ${resumo(nb?.error?.message || nb)}`);
+  for (const b of nb?.data || []) {
+    for (const edge of ['instagram_business_accounts', 'owned_instagram_accounts', 'client_instagram_accounts']) {
+      const l = await get(`${b.id}/${edge}?fields=id,username`);
+      const ig = (l?.data || [])[0];
+      if (ig?.id) return { igUserId: String(ig.id), username: (ig.username as string) || null };
+      diag.push(`${edge}: ${resumo(l?.error?.message || l)}`);
+    }
+  }
+  return null;
 }
 
 type ContaIg = { local_id: string; ig_user_id: string; username: string | null; access_token: string; expira_em: string | null; renovado_em: string | null };
