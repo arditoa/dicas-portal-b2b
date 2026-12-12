@@ -2,12 +2,15 @@
 // Usada por: /api/ig/posts (app da casa), /api/admin/ig-fila (Portal ADM) e /api/cron/ig-fila (sincronização diária).
 import { SupabaseClient } from '@supabase/supabase-js';
 import { IG_GRAPH, notaDeFesta, PostIg, sugestoesDaLegenda, tokenIgDaCasa } from './instagram';
+import { AgendaDaSemana, agendaDaSemana } from './igSemana';
 
 type Conta = NonNullable<Awaited<ReturnType<typeof tokenIgDaCasa>>>;
 export type PostPreparado = {
   id: string; tipo: PostIg['media_type']; imagem: string; legenda: string; link: string; quando: string;
   nota: number; parece_festa: boolean; passado: boolean;
   sugestoes: { titulo: string | null; data: string | null; hora: string | null };
+  /** Post de "agenda da semana" (3+ dias na legenda): um bloco por dia, para a casa subir a semana inteira (V1, 12/12). */
+  semana: AgendaDaSemana | null;
   completa: string;
 };
 
@@ -22,12 +25,15 @@ export async function lerPostsDaConta(conta: Conta): Promise<{ ok: true; posts: 
   const hoje = hojeSP();
   const posts = ((j.data || []) as PostIg[]).map((p) => {
     const sg = sugestoesDaLegenda(p.caption, new Date(p.timestamp), true);
-    const nota = notaDeFesta(p.caption, p.media_type, sg);
+    const semana = agendaDaSemana(p.caption, new Date(p.timestamp), hoje);
+    // Agenda da semana vale como "festa" no cartão se ainda tem dia de hoje em diante.
+    const nota = semana ? Math.max(notaDeFesta(p.caption, p.media_type, sg), 6) : notaDeFesta(p.caption, p.media_type, sg);
     return {
       id: p.id, tipo: p.media_type, imagem: (p.media_type === 'VIDEO' ? p.thumbnail_url : p.media_url) || '',
       legenda: (p.caption || '').slice(0, 300), link: p.permalink, quando: p.timestamp,
-      nota, parece_festa: nota >= 4, passado: !!sg.data && sg.data < hoje,
+      nota, parece_festa: nota >= 4, passado: semana ? semana.dias.every((d) => d.passado) : !!sg.data && sg.data < hoje,
       sugestoes: { titulo: sg.titulo, data: sg.data, hora: sg.hora },
+      semana,
       completa: (p.caption || '').slice(0, 1200),
     };
   }).filter((p) => !!p.imagem);

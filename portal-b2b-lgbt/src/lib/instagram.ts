@@ -8,6 +8,7 @@
 // Redirecionamento cadastrado na Meta (Login do Facebook › URIs de redirecionamento OAuth válidos): <PORTAL_URL>/api/ig/callback
 import { SupabaseClient } from '@supabase/supabase-js';
 import { urlBase } from './mercadoPago';
+import { tituloDaLegenda } from './igSemana';
 
 export const FB_VERSAO = 'v24.0';
 export const IG_AUTH = `https://www.facebook.com/${FB_VERSAO}/dialog/oauth`;
@@ -109,7 +110,7 @@ export type PostIg = { id: string; caption?: string; media_type: 'IMAGE' | 'VIDE
 // `relativo` = entende "hoje"/"amanhã" quando o post é recente (usado pela fila do Início).
 export function sugestoesDaLegenda(legenda: string | undefined, base: Date = new Date(), relativo = false) {
   const txt = (legenda || '').trim();
-  const titulo = txt.split('\n').map((l) => l.replace(/[#@][\w.]+/g, '').trim()).find((l) => l.length >= 3)?.slice(0, 90) || null;
+  const titulo = tituloDaLegenda(txt);
   // Faixa "25 a 29/11" ou "25-29/11": vale o primeiro dia (a programação começa nele).
   const faixa = txt.match(/\b(\d{1,2})\s*(?:a|à|ao|-|–|até)\s*\d{1,2}\/(\d{1,2})(?:\/(\d{2,4}))?\b/i);
   const d = faixa || txt.match(/\b(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b/);
@@ -136,7 +137,7 @@ export function sugestoesDaLegenda(legenda: string | undefined, base: Date = new
 
 // "Cara de festa": nota de 0 a ~10 para escolher o post que provavelmente é um evento.
 // Data +3, hora +2, palavras de festa até +3, preço +1, imagem/carrossel +1. 4 ou mais = "parece festa".
-const PALAVRAS_FESTA = /\b(festa|line ?-?up|ingressos?|open ?bar|lista|vip|pista|dj|show|pr[eé]-?venda|lote|entrada|edi[cç][aã]o|anivers[aá]rio|noite|hoje|amanh[ãa]|sexta|s[aá]bado|domingo)\b/gi;
+const PALAVRAS_FESTA = /\b(festa|line ?-?up|ingressos?|open ?bar|lista|vip|pista|dj|show|pr[eé]-?venda|lote|entrada|edi[cç][aã]o|anivers[aá]rio|noite|hoje|amanh[ãa]|sexta|s[aá]bado|domingo|agenda|semana|rol[eê]|programa[cç][aã]o|pagode|samba|karaok[eê]|sapaok[eê])\b/gi;
 export function notaDeFesta(legenda: string | undefined, tipo: string, sg: { data: string | null; hora: string | null }): number {
   const txt = legenda || '';
   let nota = 0;
