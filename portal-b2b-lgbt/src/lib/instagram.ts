@@ -9,7 +9,7 @@
 import { SupabaseClient } from '@supabase/supabase-js';
 import { urlBase } from './mercadoPago';
 
-export const FB_VERSAO = 'v21.0';
+export const FB_VERSAO = 'v24.0';
 export const IG_AUTH = `https://www.facebook.com/${FB_VERSAO}/dialog/oauth`;
 export const IG_TOKEN = `https://graph.facebook.com/${FB_VERSAO}/oauth/access_token`;
 export const IG_GRAPH = `https://graph.facebook.com/${FB_VERSAO}`;
@@ -50,6 +50,11 @@ export async function contaInstagramDoToken(token: string, diag: string[] = []) 
     diag.push(`ig ${ig}: ${resumo(u?.error?.message || u)}`);
     return null;
   };
+  // 0) Login unificado com token de usuário do sistema (casa que entra só com o Instagram, sem Facebook): lista as contas liberadas
+  const asg = await get('me/assigned_instagram_accounts?fields=id,username');
+  const doAsg = (asg?.data || [])[0];
+  if (doAsg?.id) return { igUserId: String(doAsg.id), username: (doAsg.username as string) || null };
+  diag.push(`assigned_instagram_accounts: ${resumo(asg?.error?.message || asg)}`);
   // 1) pelas permissões granulares (vale também para Facebook Login for Business)
   try {
     const d = await (await fetch(`${IG_GRAPH}/debug_token?input_token=${tk}&access_token=${encodeURIComponent(`${id}|${secret}`)}`)).json();
