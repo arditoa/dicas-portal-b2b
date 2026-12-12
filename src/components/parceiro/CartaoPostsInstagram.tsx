@@ -11,13 +11,14 @@ import { ActivityIndicator, Alert, AppState, Image, Modal, ScrollView, StyleShee
 import { useIntegracaoLigada } from '../../lib/integracoes';
 import { destacar, destaquesUsadosNoMes, temDestaqueNoPlano } from '../../lib/parceiro/agenda';
 import {
-  AvisoEquipe, avisosDaEquipe, avisosDaEquipeVistos, candidatosDeFesta, importarDoInstagram, marcarPostIg, PostIg, postsDoInstagram, subirComoAgenda, useStatusInstagram,
+  AvisoEquipe, avisosDaEquipe, avisosDaEquipeVistos, candidatosDeFesta, candidatosDeSemana, importarDoInstagram, marcarPostIg, PostIg, postsDoInstagram, subirComoAgenda, useStatusInstagram,
 } from '../../lib/parceiro/instagram';
 import { recursosDaCategoria } from '../../lib/modoParceiro';
 import { chaveData, CampoData } from './form/CampoData';
 import { CampoHora } from './form/CampoHora';
 import { Campo } from './form/Campo';
 import EscolherDoInstagram from './EscolherDoInstagram';
+import FolhaSemanaInstagram from './FolhaSemanaInstagram';
 import { CP, ESP } from './TelaParceiro';
 import { CoresParceiro, TIPO } from './tema';
 
@@ -44,6 +45,7 @@ export default function CartaoPostsInstagram({ localId, categoria, c }: { localI
   const [erro, setErro] = useState<string | null>(null);
   const [trabalhando, setTrabalhando] = useState<string | null>(null);
   const [folha, setFolha] = useState<PostIg | null>(null);
+  const [folhaSemana, setFolhaSemana] = useState<PostIg | null>(null); // "Subir a semana" (agenda da semana lida da legenda)
   const [escolher, setEscolher] = useState(false);
   const [avisos, setAvisos] = useState<AvisoEquipe[]>([]);
   const vivo = useRef(true);
@@ -84,7 +86,10 @@ export default function CartaoPostsInstagram({ localId, categoria, c }: { localI
   );
 
   const candidatos = candidatosDeFesta(posts);
-  const tirar = (id: string, status: 'subido' | 'ignorado', destino?: Destino, ref?: string) => {
+  // Agenda da semana (post com um bloco por dia): só para quem tem Agenda do bar.
+  const semanas = r.agenda ? candidatosDeSemana(posts) : [];
+  const total = candidatos.length + semanas.length;
+  const tirar = (id: string, status: 'subido' | 'ignorado', destino?: Destino | 'semana', ref?: string) => {
     const novos = posts.map((p) => (p.id === id ? { ...p, status } : p));
     cache.set(localId, { t: Date.now(), posts: novos });
     setPosts(novos);
@@ -157,16 +162,41 @@ export default function CartaoPostsInstagram({ localId, categoria, c }: { localI
           </TouchableOpacity>
         </View>
       )}
-      {candidatos.length > 0 ? (
+      {total > 0 ? (
         <>
           <View style={s.cab}>
             <Feather name="instagram" size={16} color="#C13584" />
-            <Text style={[TIPO.textoForte, { color: c.texto, flex: 1 }]}>Achamos {candidatos.length === 1 ? 'esta festa' : `${candidatos.length} festas`} no seu Instagram</Text>
+            <Text style={[TIPO.textoForte, { color: c.texto, flex: 1 }]}>
+              {candidatos.length === 0 ? (semanas.length === 1 ? 'Achamos a agenda da semana no seu Instagram' : `Achamos ${semanas.length} agendas da semana no seu Instagram`) : semanas.length === 0 ? (candidatos.length === 1 ? 'Achamos esta festa no seu Instagram' : `Achamos ${candidatos.length} festas no seu Instagram`) : `Achamos ${total} posts prontos no seu Instagram`}
+            </Text>
             <TouchableOpacity onPress={() => setEscolher(true)} accessibilityRole="button" accessibilityLabel="Ver todos os posts">
               <Text style={[TIPO.legenda, { color: '#C13584', fontWeight: '700' }]}>Ver posts</Text>
             </TouchableOpacity>
           </View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} snapToInterval={304} decelerationRate="fast" contentContainerStyle={{ gap: 12 }}>
+            {semanas.slice(0, 2).map((p) => {
+              const dias = (p.semana?.dias || []).filter((d) => !d.passado);
+              return (
+                <View key={p.id} style={[s.cartao, { backgroundColor: c.bloco, borderColor: '#C1358466' }]}>
+                  <View style={{ flexDirection: 'row', gap: 12 }}>
+                    <Image source={{ uri: p.imagem }} style={s.flyer} />
+                    <View style={{ flex: 1, gap: 3 }}>
+                      <Text style={[TIPO.textoForte, { color: c.texto }]} numberOfLines={2}>Agenda da semana</Text>
+                      <Text style={[TIPO.detalhe, { color: c.verde, fontWeight: '700' }]}>{dias.length} {dias.length === 1 ? 'dia' : 'dias'} · {quando(dias[0]?.data, null)}{dias.length > 1 ? ` a ${quando(dias[dias.length - 1].data, null)}` : ''}</Text>
+                      <Text style={[TIPO.legenda, { color: c.secundario }]} numberOfLines={2}>Cada dia vai para a Agenda do bar, Eventos e a Home no dia.</Text>
+                    </View>
+                  </View>
+                  <View style={s.botoes}>
+                    <TouchableOpacity style={[s.botao, { backgroundColor: '#C13584' }]} onPress={() => setFolhaSemana(p)} accessibilityRole="button" accessibilityLabel="Revisar e subir a semana">
+                      <Text style={s.botaoTxt}>Revisar e subir a semana</Text>
+                    </TouchableOpacity>
+                  </View>
+                  <TouchableOpacity onPress={() => tirar(p.id, 'ignorado')} style={s.naoFesta} accessibilityRole="button" accessibilityLabel="Não é agenda">
+                    <Text style={[TIPO.legenda, { color: c.secundario }]}>Não é agenda</Text>
+                  </TouchableOpacity>
+                </View>
+              );
+            })}
             {candidatos.slice(0, 5).map((p) => {
               const ocupado = trabalhando === p.id;
               return (
@@ -210,9 +240,11 @@ export default function CartaoPostsInstagram({ localId, categoria, c }: { localI
         visivel={escolher} localId={localId} aoFechar={() => setEscolher(false)}
         aoEscolher={(url, sg, post) => {
           // Já puxou o flyer: sobe pelo mesmo caminho do cartão, mas com tudo editável na folha.
-          if (post) setTimeout(() => setFolha({ ...post, sugestoes: { titulo: sg.titulo, data: sg.data, hora: sg.hora } }), 400);
+          if (post?.semana) setTimeout(() => setFolhaSemana(post), 400);
+          else if (post) setTimeout(() => setFolha({ ...post, sugestoes: { titulo: sg.titulo, data: sg.data, hora: sg.hora } }), 400);
         }}
       />
+      <FolhaSemanaInstagram post={folhaSemana} localId={localId} aoFechar={() => setFolhaSemana(null)} aoSubiu={(id) => tirar(id, 'subido', 'semana')} />
       <FolhaSubir post={folha} destinoPadrao={destinoPadrao} r={r} localId={localId} trabalhando={!!trabalhando} aoFechar={() => setFolha(null)} aoPublicar={publicar} />
     </View>
   );
