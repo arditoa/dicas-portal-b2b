@@ -41,7 +41,7 @@ export default function CartaoPostsInstagram({ localId, categoria, c }: { localI
   const r = recursosDaCategoria(categoria);
   const destinoPadrao: Destino | null = r.agenda ? 'agenda' : r.eventos ? 'festa' : null;
   const [posts, setPosts] = useState<PostIg[] | null>(null);
-  const [erro, setErro] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
   const [trabalhando, setTrabalhando] = useState<string | null>(null);
   const [folha, setFolha] = useState<PostIg | null>(null);
   const [escolher, setEscolher] = useState(false);
@@ -56,8 +56,8 @@ export default function CartaoPostsInstagram({ localId, categoria, c }: { localI
     try {
       const j = await postsDoInstagram(localId);
       cache.set(localId, { t: Date.now(), posts: j.posts });
-      if (vivo.current) { setPosts(j.posts); setErro(false); }
-    } catch { if (vivo.current) { setErro(true); setPosts([]); } }
+      if (vivo.current) { setPosts(j.posts); setErro(null); }
+    } catch (e: any) { if (vivo.current) { setErro(e?.message || 'O Instagram não respondeu.'); setPosts([]); } }
   }, [localId]);
 
   const conectado = !!st?.conectado && !st.vencido;
@@ -71,7 +71,17 @@ export default function CartaoPostsInstagram({ localId, categoria, c }: { localI
 
   if (!localId || ligado === false || !conectado || !destinoPadrao) return null;
   if (posts === null) return null; // carregando: sem barulho
-  if (erro) return null; // erro do Instagram não atrapalha o Início (o status já mostra a validade)
+  // Erro do Instagram: uma linha discreta com o motivo e "Tentar de novo" (antes sumia, e ninguém sabia por quê).
+  if (erro) return (
+    <TouchableOpacity style={[s.vazio, { backgroundColor: c.bloco, borderColor: c.separador, marginBottom: 12 }]} onPress={() => void carregar(true)} accessibilityRole="button" accessibilityLabel="Tentar ler o Instagram de novo">
+      <Feather name="alert-circle" size={18} color="#A86A00" />
+      <View style={{ flex: 1 }}>
+        <Text style={[TIPO.textoForte, { color: c.texto }]}>Não deu para ler seus posts agora</Text>
+        <Text style={[TIPO.legenda, { color: c.secundario }]} numberOfLines={3}>{erro}</Text>
+      </View>
+      <Text style={[TIPO.legenda, { color: '#C13584', fontWeight: '700' }]}>Tentar de novo</Text>
+    </TouchableOpacity>
+  );
 
   const candidatos = candidatosDeFesta(posts);
   const tirar = (id: string, status: 'subido' | 'ignorado', destino?: Destino, ref?: string) => {

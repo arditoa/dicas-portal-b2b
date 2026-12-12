@@ -15,7 +15,10 @@ export async function GET(req: Request) {
   const conta = await tokenIgDaCasa(sb, local);
   if (!conta) return Response.json({ erro: 'Instagram não conectado ou vencido. Conecte de novo em Meu espaço.', conectar: true }, { status: 409 });
   const r = await lerPostsDaConta(conta);
-  if (!r.ok) return Response.json({ erro: r.erro, conectar: r.conectar }, { status: 502 });
+  if (!r.ok) {
+    await sb.from('ig_contas').update({ sincronizado_em: new Date().toISOString(), sincronizado_erro: r.erro.slice(0, 300) }).eq('local_id', local).then(() => null, () => null);
+    return Response.json({ erro: r.erro, conectar: r.conectar }, { status: 502 });
+  }
   const { status } = await gravarNaFila(sb, local, r.posts);
   await sb.from('ig_contas').update({ sincronizado_em: new Date().toISOString(), sincronizado_erro: null }).eq('local_id', local).then(() => null, () => null);
   const posts = r.posts.map(({ completa: _c, ...p }) => ({
