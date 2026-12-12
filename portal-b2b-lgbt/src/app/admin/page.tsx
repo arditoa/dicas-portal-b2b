@@ -1,5 +1,5 @@
 'use client';
-import { BarChart3, Bell, FileSpreadsheet, CalendarDays, Check, ChevronDown, ChevronUp, ClipboardCheck, Compass, LayoutDashboard, LayoutGrid, Loader2, LogOut, Megaphone, Menu, MessageCircle, Route as RouteIcon, Search, ShieldAlert, Sparkles, Star, Store, X } from 'lucide-react';
+import { BarChart3, Bell, Instagram, FileSpreadsheet, CalendarDays, Check, ChevronDown, ChevronUp, ClipboardCheck, Compass, LayoutDashboard, LayoutGrid, Loader2, LogOut, Megaphone, Menu, MessageCircle, Route as RouteIcon, Search, ShieldAlert, Sparkles, Star, Store, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../../lib/supabase';
@@ -30,6 +30,7 @@ import PainelOcorrencias from '../../components/PainelOcorrencias';
 import PainelDenunciasComunidade from '../../components/PainelDenunciasComunidade';
 import PainelRelatorioPublico from '../../components/PainelRelatorioPublico';
 import PainelAcoesMarca from '../../components/PainelAcoesMarca';
+import PainelInstagramCasas from '../../components/PainelInstagramCasas';
 import RelatorioLocais from '../../components/RelatorioLocais';
 import SeletorRelacaoComunidade from '../../components/cadastro/SeletorRelacaoComunidade';
 import { rotuloCategoria } from '../../lib/limitesCategoria';
@@ -506,7 +507,7 @@ type LeadInstitucional = {
 // Rodada 89 — menu lateral do /admin, agrupado por tarefa do dia.
 type SubAprov = 'todas' | 'interesse' | 'locais' | 'eventos' | 'vinculos' | 'leads' | 'hospedagem' | 'acesso';
 type ItemSub = { id: SubAprov; rotulo: string; badge?: number };
-type ItemMenu = { subs?: ItemSub[]; id: 'visao' | 'aprovacoes' | 'locais' | 'eventos' | 'fundador' | 'destinos' | 'roteiros' | 'push' | 'rodizio' | 'banners' | 'vitrine' | 'categorias' | 'denuncias' | 'comunidade' | 'publico' | 'acoes' | 'mapa' | 'relatorio'; rotulo: string; icone: typeof Store; badge?: number; alerta?: boolean };
+type ItemMenu = { subs?: ItemSub[]; id: 'visao' | 'aprovacoes' | 'locais' | 'eventos' | 'fundador' | 'destinos' | 'roteiros' | 'push' | 'rodizio' | 'banners' | 'vitrine' | 'categorias' | 'denuncias' | 'comunidade' | 'publico' | 'acoes' | 'instagram' | 'mapa' | 'relatorio'; rotulo: string; icone: typeof Store; badge?: number; alerta?: boolean };
 function MENU_ADMIN(pendentes: number, locais: number, eventos: number, fundadores: number, filas: { interesse: number; locais: number; eventos: number; vinculos: number; leads: number; acesso: number }): { grupo: string; itens: ItemMenu[] }[] {
   return [
     // Rodada 135 — 5 grupos: o que precisa de resposta, parceiros, vitrine, Trip e comunicação.
@@ -532,6 +533,7 @@ function MENU_ADMIN(pendentes: number, locais: number, eventos: number, fundador
       itens: [
         { id: 'locais', rotulo: 'Locais e marcas', icone: Store, badge: locais },
         { id: 'eventos', rotulo: 'Festas e eventos', icone: CalendarDays, badge: eventos },
+        { id: 'instagram', rotulo: 'Instagram das casas', icone: Instagram },
         { id: 'acoes', rotulo: 'Ações de marca', icone: Megaphone },
       ],
     },
@@ -594,6 +596,7 @@ const TITULO_ABA: Record<ItemMenu['id'], string> = {
   comunidade: 'Denúncias da comunidade',
   publico: 'Relatório de público',
   acoes: 'Ações de marca',
+  instagram: 'Instagram das casas',
   mapa: 'Mapa do app',
   relatorio: 'Locais cadastrados',
 };
@@ -615,6 +618,7 @@ const SUBTITULO_ABA: Record<ItemMenu['id'], string> = {
   comunidade: 'Pessoas denunciadas no "Eu vou" (assédio, foto imprópria, perfil falso, menor de 18…). Mude a situação, anote e, se precisar, tire a pessoa da comunidade.',
   publico: 'Números somados e anônimos de uma casa (período) ou de uma festa, para enviar à marca patrocinadora em PDF. Nunca nomes.',
   acoes: 'Campanhas de patrocinadores: etiquete cupons, festas e banners e gere o relatório com quem foi de verdade.',
+  instagram: 'Posts que as casas publicaram. Marque com o tick e suba no lugar da casa (só quando ela deixou).',
   mapa: 'A Home e a página de categoria do app, de cima para baixo: o que aparece em cada parte, o que está no ar agora e onde edita.',
 };
 
@@ -639,7 +643,7 @@ export default function AdminPage() {
   const [subAprov, setSubAprov] = useState<SubAprov>('todas');
   const ver = (k: SubAprov) => subAprov === 'todas' || subAprov === k;
   const [posicaoLocalId, setPosicaoLocalId] = useState<string | null>(null);
-  const [aba, setAba] = useState<'visao' | 'aprovacoes' | 'locais' | 'eventos' | 'fundador' | 'destinos' | 'roteiros' | 'push' | 'rodizio' | 'banners' | 'vitrine' | 'categorias' | 'denuncias' | 'comunidade' | 'publico' | 'acoes' | 'mapa' | 'relatorio'>('visao');
+  const [aba, setAba] = useState<'visao' | 'aprovacoes' | 'locais' | 'eventos' | 'fundador' | 'destinos' | 'roteiros' | 'push' | 'rodizio' | 'banners' | 'vitrine' | 'categorias' | 'denuncias' | 'comunidade' | 'publico' | 'acoes' | 'instagram' | 'mapa' | 'relatorio'>('visao');
   const [filtroPrincipal, setFiltroPrincipal] = useState<string>('todas');
   // Rodada 46 — filtro só da aba Eventos: "O que Fazer Hoje" (destaque_secoes
   // contém 'hoje', mesmo mecanismo que locais já tinham) vs todos.
@@ -3116,6 +3120,7 @@ Dicas LGBT+`;
       {aba === 'publico' && <PainelRelatorioPublico />}
       {aba === 'relatorio' && <RelatorioLocais onAbrirLocal={abrirFichaLocal} />}
       {aba === 'acoes' && <PainelAcoesMarca />}
+      {aba === 'instagram' && <PainelInstagramCasas />}
 
       {aba === 'fundador' && (
       <>

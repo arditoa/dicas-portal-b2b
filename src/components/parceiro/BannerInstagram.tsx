@@ -8,6 +8,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Alert, Linking, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useIntegracaoLigada } from '../../lib/integracoes';
 import { conectarInstagram, useStatusInstagram, validadeIg } from '../../lib/parceiro/instagram';
+import { EXPLICA_CHAVE_EQUIPE, InterruptorEquipeIg, TEXTO_CHAVE_EQUIPE, useChaveEquipeIg } from './ChaveEquipeIg';
 
 const DIA = 24 * 60 * 60 * 1000;
 // Enquanto o app da Meta está em modo de teste, cada casa precisa aceitar o convite de testador antes de conectar.
@@ -17,7 +18,8 @@ const LINK_CONVITE = 'https://www.instagram.com/accounts/manage_access/';
 
 export default function BannerInstagram({ localId }: { localId?: string }) {
   const ligado = useIntegracaoLigada('ig');
-  const { st } = useStatusInstagram(localId);
+  const { st, ler } = useStatusInstagram(localId);
+  const chave = useChaveEquipeIg(localId, st, ler);
   const [escondido, setEscondido] = useState(true);
   const [conviteOk, setConviteOk] = useState(false);
   const [indo, setIndo] = useState(false);
@@ -48,7 +50,8 @@ export default function BannerInstagram({ localId }: { localId?: string }) {
     const dias = st.expira_em ? Math.ceil((new Date(st.expira_em).getTime() - Date.now()) / DIA) : null;
     const perto = dias !== null && dias <= 7;
     return (
-      <View style={[s.ok, perto && s.okAviso]}>
+      <View style={{ marginBottom: 12 }}>
+      <View style={[s.ok, perto && s.okAviso, { marginBottom: 0 }]}>
         <Feather name={perto ? 'alert-circle' : 'check-circle'} size={18} color={perto ? '#A86A00' : '#248A3D'} />
         <View style={{ flex: 1 }}>
           <Text style={[s.okTit, perto && { color: '#7A4B00' }]}>
@@ -61,6 +64,14 @@ export default function BannerInstagram({ localId }: { localId?: string }) {
             <Text style={s.okBotaoTxt}>{indo ? '…' : 'Reconectar'}</Text>
           </TouchableOpacity>
         )}
+      </View>
+      <View style={s.chave}>
+        <View style={{ flex: 1 }}>
+          <Text style={s.chaveTit}>{TEXTO_CHAVE_EQUIPE}</Text>
+          <Text style={s.chaveTxt}>{EXPLICA_CHAVE_EQUIPE}</Text>
+        </View>
+        <InterruptorEquipeIg valor={chave.valor} mudar={chave.mudar} />
+      </View>
       </View>
     );
   }
@@ -88,7 +99,7 @@ export default function BannerInstagram({ localId }: { localId?: string }) {
   });
   passos.push({
     n: 0, feito: false, tit: 'Escolha um post e suba',
-    txt: 'Os posts aparecem aqui no Início. É só tocar em "Subir": vira festa ou agenda do bar, sem baixar nem subir a arte de novo.',
+    txt: 'Os posts aparecem aqui no Início. É só tocar em "Subir": vira festa ou agenda do bar, sem baixar nem subir a arte de novo. Se você esquecer, a equipe Dicas sobe por você (dá para desligar em Meu espaço).',
   });
   passos.forEach((p, i) => { p.n = i + 1; });
   // O primeiro passo ainda não feito é o "ativo" (botão cheio); os seguintes ficam em cinza.
@@ -162,6 +173,9 @@ const s = StyleSheet.create({
   ok: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#EAF7EE', borderWidth: 1, borderColor: '#248A3D55', borderRadius: 14, paddingVertical: 10, paddingHorizontal: 12, marginBottom: 12 },
   okAviso: { backgroundColor: '#FFF4DC', borderColor: '#A86A0066' },
   okTit: { color: '#1B6B2E', fontSize: 14, fontWeight: '800' },
+  chave: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 6, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 14, backgroundColor: '#F6F6F8' },
+  chaveTit: { color: '#1C1C1E', fontSize: 13, fontWeight: '700' },
+  chaveTxt: { color: '#6C6C70', fontSize: 11.5, lineHeight: 15, marginTop: 1 },
   okTxt: { color: '#3C4A40', fontSize: 12, lineHeight: 16, marginTop: 1 },
   okBotao: { backgroundColor: '#C13584', borderRadius: 999, minHeight: 36, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center' },
   okBotaoTxt: { color: '#FFFFFF', fontSize: 13, fontWeight: '800' },

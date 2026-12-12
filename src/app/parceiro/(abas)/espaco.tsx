@@ -11,6 +11,7 @@ import FundoCaixaDegrade from '../../../components/FundoCaixaDegrade';
 import { BotaoPrincipal } from '../../../components/parceiro/BotaoPrincipal';
 import { conectarMercadoPago, useStatusMercadoPago } from '../../../components/parceiro/CartaoMercadoPago';
 import { LinhaLista } from '../../../components/parceiro/LinhaLista';
+import { InterruptorEquipeIg, useChaveEquipeIg } from '../../../components/parceiro/ChaveEquipeIg';
 import { ListaGrupo } from '../../../components/parceiro/ListaGrupo';
 import { TelaTema } from '../../../components/parceiro/TelaTema';
 import { CoresParceiro, MEDIDA, TIPO, useTelaEscura, useTemaParceiro } from '../../../components/parceiro/tema';
@@ -250,6 +251,7 @@ function Integracoes({ c, localId, dono }: { c: CoresParceiro; localId: string; 
   const mpLigado = useIntegracaoLigada('mp');
   const igLigado = useIntegracaoLigada('ig');
   const { st: ig, ler: lerIg } = useStatusInstagram(localId);
+  const chaveEquipe = useChaveEquipeIg(localId, ig, lerIg);
 
   const igOk = !!ig?.conectado && !ig.vencido;
   const igTexto = igLigado === false && !ig?.conectado ? 'Em breve'
@@ -291,8 +293,9 @@ function Integracoes({ c, localId, dono }: { c: CoresParceiro; localId: string; 
   };
 
   return (
-    <ListaGrupo titulo="Integrações" explicacao="Instagram: puxar o flyer dos posts. Mercado Pago: receber os ingressos vendidos no app.">
+    <ListaGrupo titulo="Integrações" explicacao="Instagram: puxar o flyer dos posts (e, se você deixar, a equipe Dicas sobe o que você esquecer). Mercado Pago: receber os ingressos vendidos no app.">
       {ig !== null ? <LinhaLista icone="instagram" corIcone="#C13584" nome="Instagram da casa" detalhe={igTexto} onPress={tocarIg} /> : null}
+      {igOk ? <LinhaLista icone="users" corIcone="#C13584" nome="Dicas sobe se eu esquecer" detalhe="Posts com cara de festa que você não subiu" acessorio={<InterruptorEquipeIg valor={chaveEquipe.valor} mudar={chaveEquipe.mudar} corLigado={c.verde} />} /> : null}
       <LinhaLista icone="credit-card" corIcone="#009EE3" nome="Mercado Pago" detalhe={mpTexto} onPress={tocarMp} />
     </ListaGrupo>
   );

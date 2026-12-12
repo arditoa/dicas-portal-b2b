@@ -30,7 +30,7 @@ export async function GET(req: Request) {
     const eu = await contaInstagramDoToken(token, diag);
     if (!eu) console.error('IG sem conta:', diag.join(' | '));
     if (!eu) {
-      return paginaSimples('Não achei o Instagram', 'A conta precisa ser profissional (Empresa ou Criador de conteúdo) e estar ligada a uma Página do Facebook. Na tela do Facebook, marque a Página e a conta do Instagram da sua casa.\n\n[diagnóstico] ' + diag.join(' | '), voltar);
+      return paginaSimples('Não achei o Instagram', 'A conta precisa ser profissional (Empresa ou Criador de conteúdo). Na tela da Meta, marque a conta do Instagram da sua casa.', voltar);
     }
     const { error } = await sb.from('ig_contas').upsert({
       local_id: e.local_id, ig_user_id: eu.igUserId, username: eu.username,
