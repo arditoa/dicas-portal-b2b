@@ -110,14 +110,21 @@ export type PostIg = { id: string; caption?: string; media_type: 'IMAGE' | 'VIDE
 export function sugestoesDaLegenda(legenda: string | undefined, base: Date = new Date(), relativo = false) {
   const txt = (legenda || '').trim();
   const titulo = txt.split('\n').map((l) => l.replace(/[#@][\w.]+/g, '').trim()).find((l) => l.length >= 3)?.slice(0, 90) || null;
-  const d = txt.match(/\b(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b/);
+  // Faixa "25 a 29/11" ou "25-29/11": vale o primeiro dia (a programação começa nele).
+  const faixa = txt.match(/\b(\d{1,2})\s*(?:a|à|ao|-|–|até)\s*\d{1,2}\/(\d{1,2})(?:\/(\d{2,4}))?\b/i);
+  const d = faixa || txt.match(/\b(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b/);
   const h = txt.match(/\b(\d{1,2})(?:h|:)(\d{2})?\b/i);
   const iso = (dt: Date) => dt.toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
   let data: string | null = null;
   if (d) {
     const dia = Number(d[1]), mes = Number(d[2]);
     let ano = d[3] ? Number(d[3].length === 2 ? '20' + d[3] : d[3]) : base.getFullYear();
-    if (!d[3] && new Date(ano, mes - 1, dia).getTime() < base.getTime() - 864e5) ano += 1;
+    // Sem ano: só pula para o ano seguinte na virada (post de dez falando de jan/fev). Fora disso, data antes do post
+    // é festa que já passou (antes virava "ano que vem" e post velho aparecia como festa nova).
+    if (!d[3] && new Date(ano, mes - 1, dia).getTime() < base.getTime() - 864e5) {
+      const proxima = new Date(ano + 1, mes - 1, dia).getTime();
+      if (proxima - base.getTime() <= 75 * 864e5) ano += 1;
+    }
     if (dia >= 1 && dia <= 31 && mes >= 1 && mes <= 12) data = `${ano}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
   } else if (relativo && Date.now() - base.getTime() < 36 * 36e5) {
     if (/\bhoje\b/i.test(txt)) data = iso(base);
