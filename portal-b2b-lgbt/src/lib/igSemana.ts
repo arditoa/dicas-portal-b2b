@@ -16,13 +16,14 @@ export type AgendaDaSemana = { dias: DiaDaSemana[]; segunda: string };
 
 const DIAS = [
   ['domingo', 0], ['segunda', 1], ['terca', 2], ['terça', 2], ['quarta', 3], ['quinta', 4], ['sexta', 5], ['sabado', 6], ['sábado', 6],
+  ['dom', 0], ['seg', 1], ['ter', 2], ['qua', 3], ['qui', 4], ['sex', 5], ['sab', 6], ['sáb', 6],
 ] as const;
-const NOME_DIA = '(domingo|segunda|ter[cç]a|quarta|quinta|sexta|s[aá]bado)(?:-feira)?';
+const NOME_DIA = '(domingo|segunda|ter[cç]a|quarta|quinta|sexta|s[aá]bado|dom|seg|ter|qua|qui|sex|s[aá]b)(?:-feira)?\\.?';
 const EMOJI = /[\p{Extended_Pictographic}‍️⃣]/gu;
 const PEQUENAS = new Set(['de', 'da', 'do', 'das', 'dos', 'na', 'no', 'nas', 'nos', 'e', 'com', 'a', 'o', 'em', 'para', 'por', 'pra']);
 
 const numDia = (nome: string) => {
-  const n = nome.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  const n = nome.toLowerCase().replace(/(-feira|\.)$/, '').normalize('NFD').replace(/[̀-ͯ]/g, '');
   return (DIAS.find(([d]) => d.normalize('NFD').replace(/[̀-ͯ]/g, '') === n)?.[1] ?? 0) as number;
 };
 const pad = (n: number) => String(n).padStart(2, '0');
