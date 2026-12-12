@@ -17,7 +17,7 @@ import {
 import { DestaqueFestaPrevia, LinhaFestaPrevia, TopoFestaPrevia, VisualNovoPrevia } from '../../components/parceiro/PreviaFesta';
 import { CP, ESP, RAIO, TelaParceiro, TituloSecao } from '../../components/parceiro/TelaParceiro';
 import EscolherDoInstagram from '../../components/parceiro/EscolherDoInstagram';
-import type { Sugestoes } from '../../lib/parceiro/instagram';
+import { marcarPostIg, Sugestoes } from '../../lib/parceiro/instagram';
 import { useAuth } from '../../lib/authContext';
 import { CLASSIFICACOES_LGBT } from '../../lib/classificacaoLgbt';
 import { DEGRADES_BANNER } from '../../lib/estiloBanner';
@@ -42,7 +42,7 @@ const GRUPOS_OPCIONAIS = GRUPOS_EVENTO.filter((g) => ['ingresso', 'estrutura', '
 
 export default function FestaEditar() {
   const router = useRouter();
-  const { id, repetir } = useLocalSearchParams<{ id?: string; repetir?: string }>();
+  const { id, repetir, igFoto, igTitulo, igDesc, igData, igHora, igPost } = useLocalSearchParams<{ id?: string; repetir?: string; igFoto?: string; igTitulo?: string; igDesc?: string; igData?: string; igHora?: string; igPost?: string }>();
   const { user } = useAuth();
   const { localAtivo, pode } = useModoParceiro();
   const localId = localAtivo?.local_id || '';
@@ -74,6 +74,14 @@ export default function FestaEditar() {
     mudar(p);
     Alert.alert('Flyer puxado', preenchidos.length ? `Também preenchemos ${preenchidos.join(', ')} pela legenda. Confira antes de enviar.` : 'Confira os dados antes de enviar.');
   };
+
+  // 12/12/2026 — veio do cartão "Achamos no seu Instagram" (Início): já abre com flyer, nome, descrição, data e hora do post.
+  const [igPreenchido, setIgPreenchido] = useState(false);
+  useEffect(() => {
+    if (igPreenchido || !igFoto || id || repetir) return;
+    setIgPreenchido(true);
+    setForm((x) => ({ ...x, foto: igFoto, titulo: x.titulo || igTitulo || '', descricao: x.descricao || igDesc || '', inicioData: x.inicioData || igData || '', inicioHora: x.inicioHora || igHora || '' }));
+  }, [igFoto, igTitulo, igDesc, igData, igHora, id, repetir, igPreenchido]);
 
   const sujo = JSON.stringify(form) !== base;
   const voltar = useAvisoSairSemSalvar(sujo && !salvando);
@@ -151,6 +159,7 @@ export default function FestaEditar() {
       const contato = form.id ? { nome: null, whatsapp: null } : await contatoDoParceiro(localId, user?.email, localAtivo?.nome || '');
       const { id: salvoId, aviso } = await salvarFesta(localId, form, contato, podeLista);
       if (!form.id) {
+        if (igPost) void marcarPostIg(localId, String(igPost), 'subido', 'festa', salvoId).catch(() => {}); // o post não volta como "novo" no Início
         setBase(JSON.stringify(form)); // não perguntar "sair sem salvar"
         // 162: casa aprovada publica direto; casa ainda em análise fica esperando a equipe Dicas.
         const criada = await obterFesta(salvoId).catch(() => null);

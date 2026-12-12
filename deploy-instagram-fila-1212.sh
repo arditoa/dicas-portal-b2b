@@ -16,11 +16,11 @@ if [ -n "$ERROS" ]; then echo "$ERROS"; echo "Erro no app. Nada foi enviado. Me 
 echo "App ok."
 
 echo "=== 3/4 Guardando e enviando (a Vercel publica o portal sozinha) ==="
-git add portal-b2b-lgbt/vercel.json portal-b2b-lgbt/src/lib/igFila.ts portal-b2b-lgbt/src/app/api/ig \
+git add portal-b2b-lgbt/vercel.json portal-b2b-lgbt/src/lib/instagram.ts portal-b2b-lgbt/src/lib/igFila.ts supabase-migration/188_ig_fila_de_posts.sql portal-b2b-lgbt/src/app/api/ig \
   portal-b2b-lgbt/src/app/api/admin/ig-fila portal-b2b-lgbt/src/app/api/cron portal-b2b-lgbt/src/components/PainelInstagramCasas.tsx \
   portal-b2b-lgbt/src/app/admin/page.tsx supabase-migration/189_ig_fila_equipe_e_avisos.sql \
   src/lib/parceiro/instagram.ts src/components/parceiro/ChaveEquipeIg.tsx src/components/parceiro/BannerInstagram.tsx \
-  src/components/parceiro/CartaoPostsInstagram.tsx "src/app/parceiro/(abas)/espaco.tsx" deploy-instagram-fila-1212.sh docs/COMPLIANCE_INSTAGRAM_EQUIPE_12-12.md
+  src/components/parceiro/CartaoPostsInstagram.tsx "src/app/parceiro/(abas)/espaco.tsx" "src/app/parceiro/(abas)/index.tsx" src/app/parceiro/festa-editar.tsx src/components/parceiro/EscolherDoInstagram.tsx deploy-instagram-fila-1212.sh docs/COMPLIANCE_INSTAGRAM_EQUIPE_12-12.md
 git commit -q -m "Instagram das casas: fila no Portal ADM, chave da equipe no app, aviso de subido pela equipe, leitura diária" && echo "Guardado." || echo "Nada novo para guardar."
 git push origin HEAD:main || { echo "Não consegui enviar. Rode 'git pull --rebase origin main' e tente de novo."; exit 1; }
 

@@ -104,20 +104,39 @@ export async function tokenIgDaCasa(sb: SupabaseClient, localId: string): Promis
 
 export type PostIg = { id: string; caption?: string; media_type: 'IMAGE' | 'VIDEO' | 'CAROUSEL_ALBUM'; media_url?: string; thumbnail_url?: string; permalink: string; timestamp: string };
 
-// Sugestões a partir da legenda: título (1ª linha), data (dd/mm) e hora (23h, 23:30)
-export function sugestoesDaLegenda(legenda: string | undefined) {
+// Sugestões a partir da legenda: título (1ª linha), data (dd/mm) e hora (23h, 23:30).
+// `base` = data do post: a data sem ano é lida a partir dela (post antigo continua no passado, não vira "ano que vem").
+// `relativo` = entende "hoje"/"amanhã" quando o post é recente (usado pela fila do Início).
+export function sugestoesDaLegenda(legenda: string | undefined, base: Date = new Date(), relativo = false) {
   const txt = (legenda || '').trim();
   const titulo = txt.split('\n').map((l) => l.replace(/[#@][\w.]+/g, '').trim()).find((l) => l.length >= 3)?.slice(0, 90) || null;
   const d = txt.match(/\b(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b/);
   const h = txt.match(/\b(\d{1,2})(?:h|:)(\d{2})?\b/i);
+  const iso = (dt: Date) => dt.toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
   let data: string | null = null;
   if (d) {
     const dia = Number(d[1]), mes = Number(d[2]);
-    const hoje = new Date();
-    let ano = d[3] ? Number(d[3].length === 2 ? '20' + d[3] : d[3]) : hoje.getFullYear();
-    if (!d[3] && new Date(ano, mes - 1, dia).getTime() < hoje.getTime() - 864e5) ano += 1;
+    let ano = d[3] ? Number(d[3].length === 2 ? '20' + d[3] : d[3]) : base.getFullYear();
+    if (!d[3] && new Date(ano, mes - 1, dia).getTime() < base.getTime() - 864e5) ano += 1;
     if (dia >= 1 && dia <= 31 && mes >= 1 && mes <= 12) data = `${ano}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
+  } else if (relativo && Date.now() - base.getTime() < 36 * 36e5) {
+    if (/\bhoje\b/i.test(txt)) data = iso(base);
+    else if (/\bamanh[ãa]\b/i.test(txt)) data = iso(new Date(base.getTime() + 864e5));
   }
   const hora = h && Number(h[1]) <= 23 ? `${String(Number(h[1])).padStart(2, '0')}:${h[2] || '00'}` : null;
   return { titulo, descricao: txt.slice(0, 1200) || null, data, hora };
+}
+
+// "Cara de festa": nota de 0 a ~10 para escolher o post que provavelmente é um evento.
+// Data +3, hora +2, palavras de festa até +3, preço +1, imagem/carrossel +1. 4 ou mais = "parece festa".
+const PALAVRAS_FESTA = /\b(festa|line ?-?up|ingressos?|open ?bar|lista|vip|pista|dj|show|pr[eé]-?venda|lote|entrada|edi[cç][aã]o|anivers[aá]rio|noite|hoje|amanh[ãa]|sexta|s[aá]bado|domingo)\b/gi;
+export function notaDeFesta(legenda: string | undefined, tipo: string, sg: { data: string | null; hora: string | null }): number {
+  const txt = legenda || '';
+  let nota = 0;
+  if (sg.data) nota += 3;
+  if (sg.hora) nota += 2;
+  nota += Math.min(3, new Set((txt.match(PALAVRAS_FESTA) || []).map((x) => x.toLowerCase())).size);
+  if (/R\$\s?\d/.test(txt)) nota += 1;
+  if (tipo !== 'VIDEO') nota += 1;
+  return nota;
 }

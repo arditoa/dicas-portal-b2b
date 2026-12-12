@@ -50,8 +50,8 @@ export default function BannerInstagram({ localId }: { localId?: string }) {
     const dias = st.expira_em ? Math.ceil((new Date(st.expira_em).getTime() - Date.now()) / DIA) : null;
     const perto = dias !== null && dias <= 7;
     return (
-      <View style={{ marginBottom: 12 }}>
-      <View style={[s.ok, perto && s.okAviso, { marginBottom: 0 }]}>
+      <View style={[s.okCaixa, perto && s.okAviso]}>
+      <View style={s.okLinha}>
         <Feather name={perto ? 'alert-circle' : 'check-circle'} size={18} color={perto ? '#A86A00' : '#248A3D'} />
         <View style={{ flex: 1 }}>
           <Text style={[s.okTit, perto && { color: '#7A4B00' }]}>
@@ -65,11 +65,13 @@ export default function BannerInstagram({ localId }: { localId?: string }) {
           </TouchableOpacity>
         )}
       </View>
+      {/* Chave da equipe na mesma caixa, numa linha curta; o "?" explica sem assustar. */}
       <View style={s.chave}>
-        <View style={{ flex: 1 }}>
-          <Text style={s.chaveTit}>{TEXTO_CHAVE_EQUIPE}</Text>
-          <Text style={s.chaveTxt}>{EXPLICA_CHAVE_EQUIPE}</Text>
-        </View>
+        <Text style={s.chaveTit}>Dicas sobe se eu esquecer</Text>
+        <TouchableOpacity onPress={() => Alert.alert(TEXTO_CHAVE_EQUIPE, EXPLICA_CHAVE_EQUIPE)} hitSlop={10} accessibilityRole="button" accessibilityLabel="O que é isso?">
+          <Feather name="help-circle" size={15} color="#6C6C70" />
+        </TouchableOpacity>
+        <View style={{ flex: 1 }} />
         <InterruptorEquipeIg valor={chave.valor} mudar={chave.mudar} />
       </View>
       </View>
@@ -173,9 +175,10 @@ const s = StyleSheet.create({
   ok: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#EAF7EE', borderWidth: 1, borderColor: '#248A3D55', borderRadius: 14, paddingVertical: 10, paddingHorizontal: 12, marginBottom: 12 },
   okAviso: { backgroundColor: '#FFF4DC', borderColor: '#A86A0066' },
   okTit: { color: '#1B6B2E', fontSize: 14, fontWeight: '800' },
-  chave: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 6, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 14, backgroundColor: '#F6F6F8' },
-  chaveTit: { color: '#1C1C1E', fontSize: 13, fontWeight: '700' },
-  chaveTxt: { color: '#6C6C70', fontSize: 11.5, lineHeight: 15, marginTop: 1 },
+  okCaixa: { backgroundColor: '#EAF7EE', borderWidth: 1, borderColor: '#248A3D55', borderRadius: 14, paddingVertical: 10, paddingHorizontal: 12, marginBottom: 12, gap: 8 },
+  okLinha: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  chave: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingTop: 8, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#248A3D44' },
+  chaveTit: { color: '#1B6B2E', fontSize: 13, fontWeight: '700' },
   okTxt: { color: '#3C4A40', fontSize: 12, lineHeight: 16, marginTop: 1 },
   okBotao: { backgroundColor: '#C13584', borderRadius: 999, minHeight: 36, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center' },
   okBotaoTxt: { color: '#FFFFFF', fontSize: 13, fontWeight: '800' },

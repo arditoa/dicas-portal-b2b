@@ -7,7 +7,7 @@ import { conectarInstagram, importarDoInstagram, PostIg, postsDoInstagram, Suges
 import { CP } from './TelaParceiro';
 
 export default function EscolherDoInstagram({ visivel, localId, aoFechar, aoEscolher }: {
-  visivel: boolean; localId: string; aoFechar: () => void; aoEscolher: (url: string, s: Sugestoes) => void;
+  visivel: boolean; localId: string; aoFechar: () => void; aoEscolher: (url: string, s: Sugestoes, post?: PostIg) => void;
 }) {
   const [posts, setPosts] = useState<PostIg[] | null>(null);
   const [usuario, setUsuario] = useState<string | null>(null);
@@ -23,7 +23,7 @@ export default function EscolherDoInstagram({ visivel, localId, aoFechar, aoEsco
 
   const escolher = async (p: PostIg) => {
     setPuxando(p.id);
-    try { const r = await importarDoInstagram(localId, p.id); aoEscolher(r.url, r.sugestoes); aoFechar(); }
+    try { const r = await importarDoInstagram(localId, p.id); aoEscolher(r.url, r.sugestoes, p); aoFechar(); }
     catch (e: any) { Alert.alert('Instagram', e?.message || 'Não deu.'); }
     finally { setPuxando(null); }
   };

@@ -10,6 +10,7 @@
 import LembretesDoInicio from '../../../components/parceiro/LembretesDoInicio';
 import AlertasDeAjuda from '../../../components/parceiro/AlertasDeAjuda';
 import BannerInstagram from '../../../components/parceiro/BannerInstagram';
+import CartaoPostsInstagram from '../../../components/parceiro/CartaoPostsInstagram';
 import AvisosNoCelular from '../../../components/AvisosNoCelular';
 import { Feather } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -399,6 +400,7 @@ export default function InicioParceiro() {
       {/* Acima de tudo, quando existirem: "Me ajuda aqui" (migração 136), convite do plano, lembretes e "Ligue os avisos" */}
       <AlertasDeAjuda localId={localId} />
       {localAtivo.papel !== 'porta_pin' && <BannerInstagram localId={localId} />}
+      {localAtivo.papel !== 'porta_pin' && pode('festa') && <CartaoPostsInstagram localId={localId} categoria={categoria} c={c} />}
       <ConviteCrescer local={localAtivo} />
       <LembretesDoInicio />
       {localAtivo.papel !== 'porta_pin' && (
