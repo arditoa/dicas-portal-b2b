@@ -6,6 +6,7 @@ import { supabase } from '../../lib/supabase';
 import { normalizarTelefoneBR } from '../../lib/parceiroAuth';
 import { erroFotoNaoSuportada } from '../../lib/validarFoto';
 import PainelPontosProximos from '../../components/PainelPontosProximos';
+import NovaFestaAdm from '../../components/NovaFestaAdm';
 import PainelValidacaoHospedagem from '../../components/PainelValidacaoHospedagem';
 import PainelDestinos from '../../components/PainelDestinos';
 import PainelRoteiros from '../../components/PainelRoteiros';
@@ -649,6 +650,7 @@ export default function AdminPage() {
   // 14/12/2026: "Tudo" mostra só o que é aprovação de verdade; contatos e acessos têm a própria entrada no menu.
   const ver = (k: SubAprov) => subAprov === k || (subAprov === 'todas' && k !== 'leads' && k !== 'acesso');
   const [buscaAcesso, setBuscaAcesso] = useState('');
+  const [novaFesta, setNovaFesta] = useState(false); // 14/12/2026: "+ Nova festa" no topo de todas as abas
   const [posicaoLocalId, setPosicaoLocalId] = useState<string | null>(null);
   const [aba, setAba] = useState<'visao' | 'aprovacoes' | 'locais' | 'eventos' | 'fundador' | 'destinos' | 'roteiros' | 'push' | 'rodizio' | 'banners' | 'vitrine' | 'categorias' | 'denuncias' | 'comunidade' | 'publico' | 'acoes' | 'instagram' | 'mapa' | 'relatorio'>('visao');
   const [filtroPrincipal, setFiltroPrincipal] = useState<string>('todas');
@@ -1953,9 +1955,17 @@ Dicas LGBT+`;
           setPedidoRoteiro((p) => ({ id, n: (p?.n ?? 0) + 1 }));
         }}
       />
+      <div className="flex items-start justify-between gap-3">
+      <div className="min-w-0">
       <p className="text-[10px] font-bold uppercase tracking-wider text-[#626274] mb-1">{GRUPO_DA_ABA[aba]}</p>
       <h1 className="text-2xl font-black mb-1">{aba === 'aprovacoes' && (subAprov === 'leads' || subAprov === 'acesso') ? TITULO_SUB[subAprov] : aba === 'aprovacoes' && subAprov !== 'todas' ? `Aprovações · ${TITULO_SUB[subAprov]}` : TITULO_ABA[aba]}</h1>
       <p className="text-[#A0A0B2] text-xs mb-6">{aba === 'aprovacoes' && subAprov === 'leads' ? SUBTITULO_ABA.contatos : aba === 'aprovacoes' && subAprov === 'acesso' ? SUBTITULO_ABA.acessos : aba === 'aprovacoes' && subAprov !== 'todas' ? 'Use o menu à esquerda, embaixo de Aprovações, para trocar de fila. Clique em "Aprovações" para ver tudo junto.' : SUBTITULO_ABA[aba]}</p>
+      </div>
+      <button onClick={() => setNovaFesta(true)} className="shrink-0 bg-[#E1306C] hover:bg-[#c92a60] text-white text-sm font-bold px-4 py-2.5 rounded-xl flex items-center gap-2 shadow-lg shadow-[#E1306C]/20">
+        <CalendarDays size={16} /> Nova festa
+      </button>
+      </div>
+      {novaFesta && <NovaFestaAdm aoFechar={() => setNovaFesta(false)} aoPublicar={() => void carregarFilas()} />}
 
       {aba === 'visao' && <PainelVisaoGeral pendencias={totalPendente} onIrPara={(a) => setAba(a as typeof aba)} />}
 
