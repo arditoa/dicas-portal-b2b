@@ -9,6 +9,7 @@ import { useCallback, useState } from 'react';
 import { ActivityIndicator, Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COR, RAIO } from '../components/publico/tema';
+import { GostosRapidos } from '../components/CadastroExtras';
 import { useAuth } from '../lib/authContext';
 import { useI18n } from '../lib/i18n';
 import { BENEFICIOS_VAZIO, contarLigados, EstadoBeneficios, ITENS_BENEFICIOS, ligarTodosBeneficios, lerBeneficios, marcarBeneficiosVistos } from '../lib/beneficios';
@@ -91,6 +92,11 @@ export default function Beneficios() {
           })}
         </View>
 
+        {/* 14/12/2026 — depois de ligar: os gostos em 1 tela, para as dicas e os avisos virem do jeito da pessoa */}
+        {todos && !!user?.id && (
+          <View style={s.gostos}><GostosRapidos userId={user.id} /></View>
+        )}
+
         <View style={s.confianca}>
           <Feather name="lock" size={13} color={COR.detalhe} style={{ marginTop: 2 }} />
           <Text style={s.confiancaTxt}>
@@ -149,6 +155,7 @@ const s = StyleSheet.create({
   itemTitulo: { color: COR.texto, fontSize: 16, fontWeight: '700' },
   itemTexto: { color: COR.detalhe, fontSize: 14, lineHeight: 19, marginTop: 2 },
   confianca: { flexDirection: 'row', gap: 8, marginTop: 18, paddingHorizontal: 6 },
+  gostos: { backgroundColor: COR.cartao, borderRadius: 18, padding: 16, marginTop: 16 },
   confiancaTxt: { flex: 1, color: COR.detalhe, fontSize: 12.5, lineHeight: 18 },
   rodape: { paddingHorizontal: 20, paddingTop: 12, backgroundColor: COR.fundo, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.08)' },
   botao: { height: 48, borderRadius: 12, backgroundColor: '#E1306C2E', borderWidth: 1, borderColor: '#E1306C99', flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12 },

@@ -3,6 +3,7 @@
 import { Feather } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 import { GRUPOS_EVENTO } from '../lib/taxonomia';
@@ -149,6 +150,43 @@ export function PassoGostos({ valor, onMudar, semTitulo }: PassoProps & { semTit
 
       <Text style={s.rotulo}>Público que você curte encontrar</Text>
       <ChipsMulti opcoes={GRUPO('publico')} valores={g.publico} onMudar={(v) => onMudar({ ...valor, gostos: { ...g, publico: v } })} />
+    </View>
+  );
+}
+
+// 14/12/2026 — "O que você curte?" em 1 tela (aparece em Benefícios logo depois de "Ligar todos").
+// Público e estilo de festa: é o que usamos para recomendar e para avisos por gosto (migração 193).
+// Grava sozinho a cada toque, em perfil_privado.gostos, sem apagar o que a pessoa já tinha escolhido.
+export function GostosRapidos({ userId }: { userId: string }) {
+  const [g, setG] = useState<ExtrasCadastro['gostos']>({ musica: [], experiencia: [], publico: [] });
+  const [salvo, setSalvo] = useState(false);
+  const pronto = useRef(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    void supabase.from('perfil_privado').select('gostos').eq('user_id', userId).maybeSingle().then(({ data }) => {
+      const x = (data?.gostos || {}) as Partial<ExtrasCadastro['gostos']>;
+      setG({ musica: x.musica || [], experiencia: x.experiencia || [], publico: x.publico || [] });
+      pronto.current = true;
+    });
+  }, [userId]);
+  const mudar = (novo: ExtrasCadastro['gostos']) => {
+    setG(novo); setSalvo(false);
+    if (!pronto.current) return;
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(async () => {
+      const { error } = await supabase.from('perfil_privado').upsert({ user_id: userId, gostos: novo, atualizado_em: new Date().toISOString() });
+      if (!error) setSalvo(true);
+    }, 600);
+  };
+  return (
+    <View>
+      <Text style={s.titulo}>O que você curte?</Text>
+      <Text style={s.sub}>Toque no que combina com você. A gente acerta as dicas e só avisa das festas do seu jeito.</Text>
+      <Text style={s.rotulo}>Público</Text>
+      <ChipsMulti opcoes={GRUPO('publico')} valores={g.publico} onMudar={(v) => mudar({ ...g, publico: v })} />
+      <Text style={s.rotulo}>Som</Text>
+      <ChipsMulti opcoes={GRUPO('musica').slice(0, 10)} valores={g.musica} onMudar={(v) => mudar({ ...g, musica: v })} />
+      {salvo && <Text style={[s.sub, { color: '#4CAF7D', marginTop: 10 }]}>Salvo. Dá para mudar quando quiser em Meu perfil.</Text>}
     </View>
   );
 }

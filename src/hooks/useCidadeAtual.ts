@@ -9,6 +9,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCallback, useEffect, useState } from 'react';
 import { Platform } from 'react-native';
 import { cidadeMaisProxima } from '../lib/cidadeMaisProxima';
+import { informarCidadePush } from '../lib/push';
 
 // 02/12/2026 — cidade escolhida à mão ("vou para SP e quero ver o que vai rolar").
 // Guardada só no aparelho. Enquanto houver uma, o app inteiro (Home, categorias,
@@ -97,6 +98,10 @@ export function useCidadeAtual() {
       return false;
     }
   }, []);
+
+  // 14/12/2026 — avisos por cidade: conta ao servidor a cidade que o app está mostrando (só quando muda).
+  const cidadeMostrada = escolhida || estado.cidade;
+  useEffect(() => { void informarCidadePush(cidadeMostrada); }, [cidadeMostrada]);
 
   return {
     ...estado,

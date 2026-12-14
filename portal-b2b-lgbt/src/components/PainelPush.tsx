@@ -32,6 +32,8 @@ type Envio = {
   aceitos: number;
   erros: number;
   criado_em: string;
+  cidade?: string | null;
+  gostos?: string[] | null;
 };
 
 export default function PainelPush() {
@@ -44,11 +46,26 @@ export default function PainelPush() {
   const [msg, setMsg] = useState<{ ok: boolean; texto: string } | null>(null);
   const [resumo, setResumo] = useState<Record<string, number>>({});
   const [historico, setHistorico] = useState<Envio[]>([]);
+  // 14/12/2026 (migração 192) — aviso só para uma cidade.
+  const [cidade, setCidade] = useState('');
+  const [cidades, setCidades] = useState<{ cidade: string; aparelhos: number }[]>([]);
+  useEffect(() => {
+    void supabase.rpc('push_cidades', { p_tipo: tipo }).then(({ data }) => setCidades((data as { cidade: string; aparelhos: number }[]) || []));
+  }, [tipo]);
+  const comCidade = cidades.filter((c) => c.cidade !== 'Sem cidade');
+  // 14/12/2026 (migração 193) — por gosto de festa (público e som que a pessoa marcou; nunca orientação ou gênero).
+  const [gostos, setGostos] = useState<string[]>([]);
+  const [opcoesGosto, setOpcoesGosto] = useState<{ grupo: string; gosto: string; aparelhos: number }[]>([]);
+  useEffect(() => {
+    void supabase.rpc('push_gostos', { p_tipo: tipo, p_cidade: cidade || null })
+      .then(({ data }) => setOpcoesGosto((data as { grupo: string; gosto: string; aparelhos: number }[]) || []));
+  }, [tipo, cidade]);
+  const qtdAlvo = cidade ? (comCidade.find((c) => c.cidade === cidade)?.aparelhos ?? 0) : (resumo[tipo] ?? 0);
 
   const carregar = useCallback(async () => {
     const [r, h] = await Promise.all([
       supabase.rpc('push_resumo'),
-      supabase.from('push_envios').select('id,tipo,titulo,corpo,so_teste,total,aceitos,erros,criado_em').order('criado_em', { ascending: false }).limit(15),
+      supabase.from('push_envios').select('id,tipo,titulo,corpo,so_teste,total,aceitos,erros,criado_em,cidade,gostos').order('criado_em', { ascending: false }).limit(15),
     ]);
     const mapa: Record<string, number> = {};
     (r.data ?? []).forEach((x: { tipo: string; aparelhos: number }) => { mapa[x.tipo] = Number(x.aparelhos); });
@@ -65,15 +82,14 @@ export default function PainelPush() {
       return;
     }
     if (!soTeste) {
-      const n = resumo[tipo] ?? 0;
       const ok = window.confirm(
-        `Enviar para ${n} aparelho(s) que aceitaram "${TIPOS.find((t) => t.v === tipo)?.rotulo}"?\n\n${titulo}\n${corpo}\n\nNão dá para desfazer.`
+        `Enviar para ${gostos.length ? 'quem curte ' + gostos.join(' ou ') + ' entre os ' : ''}${qtdAlvo} aparelho(s) que aceitaram "${TIPOS.find((t) => t.v === tipo)?.rotulo}"${cidade ? ` em ${cidade}` : ' (todas as cidades)'}?\n\n${titulo}\n${corpo}\n\nNão dá para desfazer.`
       );
       if (!ok) return;
     }
     setEnviando(true);
     const { data, error } = await supabase.functions.invoke('enviar-push', {
-      body: { tipo, titulo: titulo.trim(), corpo: corpo.trim(), rota: rota || undefined, so_teste: soTeste },
+      body: { tipo, titulo: titulo.trim(), corpo: corpo.trim(), rota: rota || undefined, so_teste: soTeste, cidade: cidade || undefined, gostos: gostos.length ? gostos : undefined },
     });
     setEnviando(false);
     if (error || !data?.ok) {
@@ -113,6 +129,55 @@ export default function PainelPush() {
         </div>
 
         <div>
+          <label className="text-xs font-bold text-[#A0A0B2]">Para quem</label>
+          <div className="flex flex-wrap gap-2 mt-2">
+            <button type="button" onClick={() => setCidade('')}
+              className={`text-sm rounded-full border px-3 py-1.5 transition ${!cidade ? 'border-[#E1306C] bg-[#E1306C]/10 text-white font-bold' : 'border-[#232230] text-[#A0A0B2] hover:border-[#3a3950]'}`}>
+              Todas as cidades · {resumo[tipo] ?? 0}
+            </button>
+            {comCidade.map((c) => (
+              <button key={c.cidade} type="button" onClick={() => setCidade(c.cidade)}
+                className={`text-sm rounded-full border px-3 py-1.5 transition ${cidade === c.cidade ? 'border-[#E1306C] bg-[#E1306C]/10 text-white font-bold' : 'border-[#232230] text-[#A0A0B2] hover:border-[#3a3950]'}`}>
+                {c.cidade} · {c.aparelhos}
+              </button>
+            ))}
+          </div>
+          <p className="text-[11px] text-[#626274] mt-2">
+            A cidade é a que o app está mostrando no celular (a escolhida pela pessoa ou a da localização).
+            {cidades.some((c) => c.cidade === 'Sem cidade') ? ` ${cidades.find((c) => c.cidade === 'Sem cidade')?.aparelhos} aparelho(s) ainda sem cidade só recebem em "Todas as cidades".` : ''}
+          </p>
+        </div>
+
+        <div>
+          <label className="text-xs font-bold text-[#A0A0B2]">Só quem curte (opcional)</label>
+          {opcoesGosto.length === 0 ? (
+            <p className="text-[11px] text-[#626274] mt-2">Ninguém com gostos marcados neste filtro ainda. Os gostos aparecem aqui conforme as pessoas ligam "Dicas do seu jeito" e escolhem o que curtem.</p>
+          ) : (
+            <div className="flex flex-col gap-2 mt-2">
+              {(['publico', 'musica'] as const).map((grupo) => {
+                const lista = opcoesGosto.filter((o) => o.grupo === grupo);
+                if (!lista.length) return null;
+                return (
+                  <div key={grupo} className="flex flex-wrap items-center gap-2">
+                    <span className="text-[11px] text-[#8888A0] w-14">{grupo === 'publico' ? 'Público' : 'Som'}</span>
+                    {lista.map((o) => {
+                      const ativo = gostos.includes(o.gosto);
+                      return (
+                        <button key={o.grupo + o.gosto} type="button" onClick={() => setGostos(ativo ? gostos.filter((x) => x !== o.gosto) : [...gostos, o.gosto])}
+                          className={`text-xs rounded-full border px-2.5 py-1 transition ${ativo ? 'border-[#E1306C] bg-[#E1306C]/10 text-white font-bold' : 'border-[#232230] text-[#A0A0B2] hover:border-[#3a3950]'}`}>
+                          {o.gosto} · {o.aparelhos}
+                        </button>
+                      );
+                    })}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+          <p className="text-[11px] text-[#626274] mt-2">Usa só os gostos de festa de quem ligou "Dicas do seu jeito". Nunca orientação sexual nem identidade de gênero.</p>
+        </div>
+
+        <div>
           <label className="text-xs font-bold text-[#A0A0B2]">Título ({titulo.length}/60)</label>
           <input className={`${campo} mt-1.5`} maxLength={60} value={titulo} onChange={(e) => setTitulo(e.target.value)} placeholder="Ex.: Sábado tem festa!" />
         </div>
@@ -144,7 +209,7 @@ export default function PainelPush() {
           className="inline-flex items-center justify-center gap-2 bg-[#E1306C] hover:opacity-90 disabled:opacity-60 text-white font-bold text-sm px-4 py-3 rounded-xl transition"
         >
           {enviando ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-          {soTeste ? 'Enviar teste' : 'Enviar para todos que aceitaram'}
+          {soTeste ? 'Enviar teste' : gostos.length ? `Enviar para quem curte ${gostos.join(' ou ')}${cidade ? ` em ${cidade}` : ''}` : cidade ? `Enviar para ${qtdAlvo} em ${cidade}` : 'Enviar para todos que aceitaram'}
         </button>
       </div>
 
@@ -157,7 +222,7 @@ export default function PainelPush() {
               <p className="font-bold text-white">{e.titulo}</p>
               <p className="text-[#A0A0B2]">{e.corpo}</p>
               <p className="text-[#626274] mt-1">
-                {new Date(e.criado_em).toLocaleString('pt-BR')} · {e.so_teste ? 'teste' : e.tipo} · {e.aceitos}/{e.total} aceitos{e.erros ? ` · ${e.erros} erros` : ''}
+                {new Date(e.criado_em).toLocaleString('pt-BR')} · {e.so_teste ? 'teste' : e.tipo}{e.cidade ? ` · ${e.cidade}` : ''}{e.gostos?.length ? ` · ${e.gostos.join(', ')}` : ''} · {e.aceitos}/{e.total} aceitos{e.erros ? ` · ${e.erros} erros` : ''}
               </p>
             </li>
           ))}

@@ -85,6 +85,7 @@ export async function ativarPushNesteAparelho(): Promise<ResultadoAtivar> {
       p_token: token,
       p_plataforma: Platform.OS === 'ios' ? 'ios' : 'android',
     });
+    if (!error && cidadeConhecida) { ultimaCidadeInformada = undefined; void informarCidadePush(cidadeConhecida); }
     return error ? 'indisponivel' : 'ok';
   } catch {
     // simulador, sem Play Services, sem credencial de push no build, etc.
@@ -109,6 +110,26 @@ export async function desativarPushNesteAparelho(): Promise<void> {
     await supabase.from('push_dispositivos').update({ ativo: false }).eq('token', token);
   } catch {
     /* sem token neste aparelho: nada a desativar */
+  }
+}
+
+// 14/12/2026 (migração 192) — o aparelho diz em que CIDADE o app está (a escolhida ou a da localização),
+// para a equipe mandar aviso só para quem está naquela cidade. Nunca envia a posição. Só roda se os avisos
+// já estão permitidos (não pede nada) e só quando a cidade muda.
+let ultimaCidadeInformada: string | null | undefined;
+let cidadeConhecida: string | null = null; // para mandar logo depois que a pessoa liga os avisos
+export async function informarCidadePush(cidade: string | null): Promise<void> {
+  if (cidade) cidadeConhecida = cidade;
+  if (!cidade || cidade === ultimaCidadeInformada) return;
+  try {
+    const { status } = await Notifications.getPermissionsAsync();
+    if (status !== 'granted') return;
+    const projectId = (Constants.expoConfig?.extra as any)?.eas?.projectId ?? (Constants as any).easConfig?.projectId;
+    const { data: token } = await Notifications.getExpoPushTokenAsync(projectId ? { projectId } : undefined);
+    const { error } = await supabase.rpc('push_definir_cidade', { p_token: token, p_cidade: cidade });
+    if (!error) ultimaCidadeInformada = cidade;
+  } catch {
+    /* sem push neste aparelho: nada a informar */
   }
 }
 
