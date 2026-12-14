@@ -7,7 +7,8 @@
 //                   gostos?: string[] (só quem marcou um desses gostos e ligou "Dicas do seu jeito" — migração 193),
 //                   titulo: string, corpo: string, rota?: string,
 //                   so_teste?: boolean }
-// so_teste = true → envia só para os aparelhos de quem está chamando.
+// so_teste = true → envia só para os aparelhos de quem está chamando, ou para teste_ids (aparelhos da equipe ou de
+//                   donos de casa, escolhidos em "Testar em" — migração 194).
 //
 // Variáveis: SUPABASE_URL, SUPABASE_ANON_KEY e SUPABASE_SERVICE_ROLE_KEY já
 // existem sozinhas nas Edge Functions. EXPO_ACCESS_TOKEN é opcional (só se
@@ -48,6 +49,7 @@ Deno.serve(async (req) => {
   const soTeste = b?.so_teste === true;
   const localId = b?.local_id && /^[0-9a-f-]{36}$/i.test(String(b.local_id)) ? String(b.local_id) : null;
   const cidade = b?.cidade ? String(b.cidade).trim().slice(0, 80) : '';
+  const testeIds: string[] = Array.isArray(b?.teste_ids) ? b.teste_ids.map(String).filter((x: string) => /^[0-9a-f-]{36}$/i.test(x)).slice(0, 10) : [];
   const gostos: string[] = Array.isArray(b?.gostos) ? b.gostos.map((x: unknown) => String(x).trim().slice(0, 60)).filter(Boolean).slice(0, 10) : [];
   if (!TIPOS.includes(tipo)) return json({ erro: 'Tipo de aviso inválido.' }, 400);
   if (titulo.length < 2 || titulo.length > 60) return json({ erro: 'O título precisa ter de 2 a 60 caracteres.' }, 400);
@@ -58,7 +60,11 @@ Deno.serve(async (req) => {
 
   // 1) quem recebe
   let tokens: string[] = [];
-  if (soTeste) {
+  if (soTeste && testeIds.length) {
+    const { data } = await admin.rpc('push_tokens_teste', { p_ids: testeIds });
+    tokens = (data ?? []).map((x: any) => x.token);
+    if (!tokens.length) return json({ erro: 'Esse aparelho não está mais com os avisos ligados.' }, 400);
+  } else if (soTeste) {
     const { data } = await admin.from('push_dispositivos').select('token').eq('user_id', u.user.id).eq('ativo', true);
     tokens = (data ?? []).map((x: any) => x.token);
     if (!tokens.length) return json({ erro: 'Nenhum aparelho seu está com os avisos ativados. Ative em Conta > Notificações no app.' }, 400);

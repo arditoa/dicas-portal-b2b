@@ -42,6 +42,10 @@ export default function PainelPush() {
   const [corpo, setCorpo] = useState('');
   const [rota, setRota] = useState('');
   const [soTeste, setSoTeste] = useState(true);
+  // 14/12/2026 (migração 194) — "Testar em": qualquer aparelho da equipe ou de dono de casa (ex.: o celular logado como Vezpa).
+  const [aparelhosTeste, setAparelhosTeste] = useState<{ id: string; rotulo: string }[]>([]);
+  const [testeEm, setTesteEm] = useState('');
+  useEffect(() => { void supabase.rpc('push_aparelhos_teste').then(({ data }) => setAparelhosTeste((data as { id: string; rotulo: string }[]) || [])); }, []);
   const [enviando, setEnviando] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; texto: string } | null>(null);
   const [resumo, setResumo] = useState<Record<string, number>>({});
@@ -89,7 +93,7 @@ export default function PainelPush() {
     }
     setEnviando(true);
     const { data, error } = await supabase.functions.invoke('enviar-push', {
-      body: { tipo, titulo: titulo.trim(), corpo: corpo.trim(), rota: rota || undefined, so_teste: soTeste, cidade: cidade || undefined, gostos: gostos.length ? gostos : undefined },
+      body: { tipo, titulo: titulo.trim(), corpo: corpo.trim(), rota: rota || undefined, so_teste: soTeste, teste_ids: soTeste && testeEm ? [testeEm] : undefined, cidade: cidade || undefined, gostos: gostos.length ? gostos : undefined },
     });
     setEnviando(false);
     if (error || !data?.ok) {
@@ -199,6 +203,16 @@ export default function PainelPush() {
             <span className="block text-[11px] text-[#A0A0B2]">Deixe marcado para ver como chega no seu celular. Desmarque para enviar de verdade.</span>
           </span>
         </label>
+        {soTeste && (
+          <div className="-mt-2 ml-6">
+            <label className="text-xs font-bold text-[#A0A0B2]">Testar em</label>
+            <select className={`${campo} mt-1.5`} value={testeEm} onChange={(e) => setTesteEm(e.target.value)}>
+              <option value="">Os aparelhos da minha conta do portal</option>
+              {aparelhosTeste.map((a) => <option key={a.id} value={a.id}>{a.rotulo}</option>)}
+            </select>
+            <p className="text-[11px] text-[#626274] mt-1">Aparelhos com avisos ligados da equipe Dicas e de donos de casa. A data é a última vez que o app abriu.</p>
+          </div>
+        )}
 
         {msg && <p role="alert" className={`text-sm ${msg.ok ? 'text-[#4CAF7D]' : 'text-red-400'}`}>{msg.texto}</p>}
 
