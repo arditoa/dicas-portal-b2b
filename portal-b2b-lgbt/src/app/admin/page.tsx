@@ -1,5 +1,5 @@
 'use client';
-import { BarChart3, Bell, Instagram, FileSpreadsheet, CalendarDays, Check, ChevronDown, ChevronUp, ClipboardCheck, Compass, LayoutDashboard, LayoutGrid, Loader2, LogOut, Megaphone, Menu, MessageCircle, Route as RouteIcon, Search, ShieldAlert, Sparkles, Star, Store, X } from 'lucide-react';
+import { BarChart3, Bell, Instagram, FileSpreadsheet, CalendarDays, Check, ChevronDown, ChevronUp, ClipboardCheck, Compass, LayoutDashboard, LayoutGrid, Loader2, LogOut, Megaphone, Menu, MessageCircle, KeyRound, Inbox, Route as RouteIcon, Search, ShieldAlert, Sparkles, Star, Store, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../../lib/supabase';
@@ -507,7 +507,7 @@ type LeadInstitucional = {
 // Rodada 89 — menu lateral do /admin, agrupado por tarefa do dia.
 type SubAprov = 'todas' | 'interesse' | 'locais' | 'eventos' | 'vinculos' | 'leads' | 'hospedagem' | 'acesso';
 type ItemSub = { id: SubAprov; rotulo: string; badge?: number };
-type ItemMenu = { subs?: ItemSub[]; id: 'visao' | 'aprovacoes' | 'locais' | 'eventos' | 'fundador' | 'destinos' | 'roteiros' | 'push' | 'rodizio' | 'banners' | 'vitrine' | 'categorias' | 'denuncias' | 'comunidade' | 'publico' | 'acoes' | 'instagram' | 'mapa' | 'relatorio'; rotulo: string; icone: typeof Store; badge?: number; alerta?: boolean };
+type ItemMenu = { subs?: ItemSub[]; irPara?: SubAprov; id: 'contatos' | 'acessos' | 'visao' | 'aprovacoes' | 'locais' | 'eventos' | 'fundador' | 'destinos' | 'roteiros' | 'push' | 'rodizio' | 'banners' | 'vitrine' | 'categorias' | 'denuncias' | 'comunidade' | 'publico' | 'acoes' | 'instagram' | 'mapa' | 'relatorio'; rotulo: string; icone: typeof Store; badge?: number; alerta?: boolean };
 function MENU_ADMIN(pendentes: number, locais: number, eventos: number, fundadores: number, filas: { interesse: number; locais: number; eventos: number; vinculos: number; leads: number; acesso: number }): { grupo: string; itens: ItemMenu[] }[] {
   return [
     // Rodada 135 — 5 grupos: o que precisa de resposta, parceiros, vitrine, Trip e comunicação.
@@ -520,9 +520,7 @@ function MENU_ADMIN(pendentes: number, locais: number, eventos: number, fundador
           { id: 'locais', rotulo: 'Locais novos', badge: filas.locais },
           { id: 'eventos', rotulo: 'Festas e eventos novos', badge: filas.eventos },
           { id: 'vinculos', rotulo: 'Pedidos de vínculo', badge: filas.vinculos },
-          { id: 'leads', rotulo: 'Contatos institucionais', badge: filas.leads },
           { id: 'hospedagem', rotulo: 'Hospedagens e pontos' },
-          { id: 'acesso', rotulo: 'Enviar acesso ao portal', badge: filas.acesso },
         ],
       },
       { id: 'denuncias', rotulo: 'Denúncias', icone: ShieldAlert },
@@ -533,6 +531,9 @@ function MENU_ADMIN(pendentes: number, locais: number, eventos: number, fundador
       itens: [
         { id: 'locais', rotulo: 'Locais e marcas', icone: Store, badge: locais },
         { id: 'eventos', rotulo: 'Festas e eventos', icone: CalendarDays, badge: eventos },
+        // 14/12/2026 — saíram de Aprovações: não são aprovação, e o número vermelho confundia.
+        { id: 'contatos', rotulo: 'Contatos do site', icone: Inbox, badge: filas.leads, irPara: 'leads' },
+        { id: 'acessos', rotulo: 'Acessos ao portal', icone: KeyRound, badge: filas.acesso, irPara: 'acesso' },
         { id: 'instagram', rotulo: 'Instagram das casas', icone: Instagram },
         { id: 'acoes', rotulo: 'Ações de marca', icone: Megaphone },
       ],
@@ -575,12 +576,14 @@ const TITULO_SUB: Record<SubAprov, string> = {
   locais: 'Locais novos',
   eventos: 'Festas e eventos novos',
   vinculos: 'Pedidos de vínculo',
-  leads: 'Contatos institucionais',
+  leads: 'Contatos do site',
   hospedagem: 'Hospedagens e pontos',
-  acesso: 'Enviar acesso ao portal',
+  acesso: 'Acessos ao portal',
 };
 const TITULO_ABA: Record<ItemMenu['id'], string> = {
   visao: 'Visão geral',
+  contatos: 'Contatos do site',
+  acessos: 'Acessos ao portal',
   aprovacoes: 'Aprovações',
   locais: 'Locais e marcas',
   eventos: 'Festas e eventos',
@@ -603,7 +606,9 @@ const TITULO_ABA: Record<ItemMenu['id'], string> = {
 const SUBTITULO_ABA: Record<ItemMenu['id'], string> = {
   relatorio: 'Todos os locais em uma lista: números, filtros, o que precisa de atenção e exportação para Excel. Toque num local para abrir a ficha.',
   visao: 'Como o app e a carteira de parceiros estão indo: cadastros, uso das telas e desempenho dos locais.',
-  aprovacoes: 'Aprovações manuais — cadastros, vínculos de conta e leads institucionais.',
+  contatos: 'Mensagens do formulário de contato do site (empresas, ONGs, imprensa).',
+  acessos: 'Login das casas no app e no portal: quem ainda não tem e reenvio de senha.',
+  aprovacoes: 'O que espera a equipe aprovar: casas novas, festas novas, pedidos de plano e de vínculo.',
   locais: 'Cada parceiro em uma ficha: identidade, fotos (com o lugar onde cada uma aparece), festas da marca e ajustes da equipe. Plano e vaga ficam em "Posição no app".',
   eventos: 'Cada festa: flier, tipo, público e estilo (os mesmos do app) e a divulgação paga.',
   fundador: 'Quem aparece no topo e no pé da Home como Membro Fundador. O plano Fundador ativo liga o selo sozinho; aqui você também pode conceder de cortesia. Logo e arte do banner ficam abaixo.',
@@ -641,7 +646,9 @@ export default function AdminPage() {
   // pra aba própria, no mesmo nível de "Locais". `subAbaCategorias` saiu
   // de existir; `aba` agora cobre os três níveis direto.
   const [subAprov, setSubAprov] = useState<SubAprov>('todas');
-  const ver = (k: SubAprov) => subAprov === 'todas' || subAprov === k;
+  // 14/12/2026: "Tudo" mostra só o que é aprovação de verdade; contatos e acessos têm a própria entrada no menu.
+  const ver = (k: SubAprov) => subAprov === k || (subAprov === 'todas' && k !== 'leads' && k !== 'acesso');
+  const [buscaAcesso, setBuscaAcesso] = useState('');
   const [posicaoLocalId, setPosicaoLocalId] = useState<string | null>(null);
   const [aba, setAba] = useState<'visao' | 'aprovacoes' | 'locais' | 'eventos' | 'fundador' | 'destinos' | 'roteiros' | 'push' | 'rodizio' | 'banners' | 'vitrine' | 'categorias' | 'denuncias' | 'comunidade' | 'publico' | 'acoes' | 'instagram' | 'mapa' | 'relatorio'>('visao');
   const [filtroPrincipal, setFiltroPrincipal] = useState<string>('todas');
@@ -1708,7 +1715,6 @@ Dicas LGBT+`;
     { id: 'fila-locais', label: 'locais pendentes', total: locaisPendentes.length, cor: 'text-white' },
     { id: 'fila-eventos', label: 'eventos pendentes', total: eventosPendentes.length, cor: 'text-white' },
     { id: 'fila-vinculos', label: 'vínculos pendentes', total: vinculosPendentes.length, cor: 'text-white' },
-    { id: 'fila-leads', label: 'leads novos', total: leads.length, cor: 'text-white' },
   ];
   const totalPendente = resumoFilas.reduce((soma, f) => soma + f.total, 0);
 
@@ -1842,7 +1848,7 @@ Dicas LGBT+`;
           </button>
         </div>
         <nav className={`${menuAberto ? 'block' : 'hidden'} md:block px-3 pb-4`}>
-          {MENU_ADMIN(totalPendente, locaisDestaque.length, eventosDestaque.length, locaisDestaque.filter((l) => l.fundador).length, { interesse: interessesPlano.length, locais: locaisPendentes.length, eventos: eventosPendentes.length, vinculos: vinculosPendentes.length, leads: leads.length, acesso: aprovadosSemConta.length }).map((g) => (
+          {MENU_ADMIN(totalPendente, locaisDestaque.length, eventosDestaque.length, locaisDestaque.filter((l) => l.fundador).length, { interesse: interessesPlano.length, locais: locaisPendentes.length, eventos: eventosPendentes.length, vinculos: vinculosPendentes.length, leads: leads.length, acesso: aprovadosSemConta.filter((l) => !l.owner_id).length }).map((g) => (
             <div key={g.grupo} className="mb-4">
               <button
                 type="button"
@@ -1855,12 +1861,16 @@ Dicas LGBT+`;
               </button>
               {!gruposFechados[g.grupo] && g.itens.map((it) => {
                 const Icone = it.icone;
-                const ativo = aba === it.id && (it.id !== 'aprovacoes' || subAprov === 'todas');
+                const ativo = it.irPara ? (aba === 'aprovacoes' && subAprov === it.irPara) : aba === it.id && (it.id !== 'aprovacoes' || subAprov === 'todas');
                 return (
                   <div key={it.id}>
                   <div className="flex items-center gap-1">
                   <button
-                    onClick={() => { setAba(it.id); if (it.id === 'aprovacoes') setSubAprov('todas'); setMenuAberto(false); }}
+                    onClick={() => {
+                      if (it.irPara) { setAba('aprovacoes'); setSubAprov(it.irPara); }
+                      else { setAba(it.id as typeof aba); if (it.id === 'aprovacoes') setSubAprov('todas'); }
+                      setMenuAberto(false);
+                    }}
                     aria-current={ativo ? 'page' : undefined}
                     className={`flex-1 min-w-0 flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-sm font-semibold transition ${ativo ? 'bg-[#E1306C]/15 text-white' : 'text-[#A0A0B2] hover:bg-[#1D1C29] hover:text-white'}`}
                   >
@@ -1944,8 +1954,8 @@ Dicas LGBT+`;
         }}
       />
       <p className="text-[10px] font-bold uppercase tracking-wider text-[#626274] mb-1">{GRUPO_DA_ABA[aba]}</p>
-      <h1 className="text-2xl font-black mb-1">{aba === 'aprovacoes' && subAprov !== 'todas' ? `Aprovações · ${TITULO_SUB[subAprov]}` : TITULO_ABA[aba]}</h1>
-      <p className="text-[#A0A0B2] text-xs mb-6">{aba === 'aprovacoes' && subAprov !== 'todas' ? 'Use o menu à esquerda, embaixo de Aprovações, para trocar de fila. Clique em "Aprovações" para ver tudo junto.' : SUBTITULO_ABA[aba]}</p>
+      <h1 className="text-2xl font-black mb-1">{aba === 'aprovacoes' && (subAprov === 'leads' || subAprov === 'acesso') ? TITULO_SUB[subAprov] : aba === 'aprovacoes' && subAprov !== 'todas' ? `Aprovações · ${TITULO_SUB[subAprov]}` : TITULO_ABA[aba]}</h1>
+      <p className="text-[#A0A0B2] text-xs mb-6">{aba === 'aprovacoes' && subAprov === 'leads' ? SUBTITULO_ABA.contatos : aba === 'aprovacoes' && subAprov === 'acesso' ? SUBTITULO_ABA.acessos : aba === 'aprovacoes' && subAprov !== 'todas' ? 'Use o menu à esquerda, embaixo de Aprovações, para trocar de fila. Clique em "Aprovações" para ver tudo junto.' : SUBTITULO_ABA[aba]}</p>
 
       {aba === 'visao' && <PainelVisaoGeral pendencias={totalPendente} onIrPara={(a) => setAba(a as typeof aba)} />}
 
@@ -2226,23 +2236,35 @@ Dicas LGBT+`;
 
       {ver('acesso') && (
       <section className="mb-10">
-        <h2 className="text-base font-bold mb-3">
-          Locais aprovados — enviar/reenviar acesso ao portal ({aprovadosSemConta.length})
-        </h2>
+        {/* 14/12/2026 — só a casa SEM login é pendência. As demais já têm acesso: aqui é só para reenviar senha. */}
+        <div className="flex flex-wrap gap-2 mb-4">
+          <span className={`text-xs font-bold px-3 py-1.5 rounded-full border ${aprovadosSemConta.some((l) => !l.owner_id) ? 'bg-[#F2C94C]/10 text-[#F2C94C] border-[#F2C94C]/30' : 'bg-[#4CAF7D]/10 text-[#4CAF7D] border-[#4CAF7D]/30'}`}>
+            {aprovadosSemConta.filter((l) => !l.owner_id).length === 0 ? 'Todas as casas aprovadas já têm login' : `${aprovadosSemConta.filter((l) => !l.owner_id).length} casa(s) aprovada(s) ainda sem login`}
+          </span>
+          <span className="text-xs font-bold px-3 py-1.5 rounded-full border bg-[#232230] text-[#A0A0B2] border-[#232230]">
+            {aprovadosSemConta.filter((l) => !!l.owner_id).length} com login
+          </span>
+        </div>
+        <h2 className="text-base font-bold mb-1">Reenviar senha para uma casa</h2>
         <p className="text-xs text-[#626274] mb-3">
-          Já estão no app. Use "Enviar acesso" pra criar a conta de login (se ainda não tiver),
-          reparar uma conta antiga que ficou sem jeito de entrar, ou só gerar e mandar uma senha
-          temporária nova de novo pelo WhatsApp.
+          Use quando a casa esqueceu a senha ou nunca entrou. Gera uma senha provisória nova e abre o WhatsApp com a mensagem pronta.
+          A senha antiga para de funcionar.
         </p>
+        <input value={buscaAcesso} onChange={(e) => setBuscaAcesso(e.target.value)} placeholder="Buscar casa pelo nome"
+          className="w-full max-w-md bg-[#0F0E15] border border-[#232230] rounded-lg px-3 py-2 text-sm mb-3 focus:outline-none focus:border-[#E1306C]" />
         <div className="space-y-3">
-          {aprovadosSemConta.length === 0 && <p className="text-xs text-[#626274]">Nenhum aprovado ainda.</p>}
-          {aprovadosSemConta.map((l) => (
+          {aprovadosSemConta.length === 0 && <p className="text-xs text-[#626274]">Nenhuma casa aprovada ainda.</p>}
+          {aprovadosSemConta
+            .filter((l) => !buscaAcesso.trim() || l.nome.toLowerCase().includes(buscaAcesso.trim().toLowerCase()))
+            .sort((a, b) => Number(!!a.owner_id) - Number(!!b.owner_id) || a.nome.localeCompare(b.nome))
+            .slice(0, buscaAcesso.trim() ? 50 : 12)
+            .map((l) => (
             <div key={l.id} className="bg-[#161520] border border-[#232230] rounded-xl p-4 flex justify-between items-center gap-4">
               <div>
                 <h3 className="font-bold text-sm">{l.nome}</h3>
                 <p className="text-xs text-[#626274] mt-1">
                   {l.contato_nome || '—'} · {l.contato_telefone || 'sem telefone cadastrado'} · {l.contato_email || '—'}
-                  {l.owner_id ? ' · já tem conta' : ' · sem conta ainda'}
+                  {l.owner_id ? ' · já tem login' : <span className="text-[#F2C94C]"> · ainda sem login</span>}
                 </p>
               </div>
               <button
@@ -2251,14 +2273,18 @@ Dicas LGBT+`;
                 className="bg-[#25D366]/10 text-[#25D366] border border-[#25D366]/30 text-xs font-bold px-3 py-2 rounded-lg hover:bg-[#25D366]/20 flex items-center gap-1.5 shrink-0 disabled:opacity-40"
                 title={!l.contato_telefone ? 'Sem WhatsApp cadastrado' : 'Enviar acesso'}
               >
-                <MessageCircle size={14} /> Enviar acesso
+                <MessageCircle size={14} /> {l.owner_id ? 'Reenviar senha' : 'Enviar acesso'}
               </button>
             </div>
           ))}
+          {!buscaAcesso.trim() && aprovadosSemConta.length > 12 && (
+            <p className="text-xs text-[#626274]">Mostrando 12 de {aprovadosSemConta.length}. Busque pelo nome para achar outra casa.</p>
+          )}
         </div>
       </section>
       )}
 
+      {ver('acesso') && (
       <section className="mb-10">
         <h2 className="text-base font-bold mb-3">
           Organizadores de evento — reenviar acesso ({eventosComOrganizador.length})
@@ -2292,6 +2318,7 @@ Dicas LGBT+`;
           ))}
         </div>
       </section>
+      )}
 
       {ver('vinculos') && (
       <section className="mb-10" id="fila-vinculos">
@@ -2334,7 +2361,7 @@ Dicas LGBT+`;
 
       {ver('leads') && (
       <section id="fila-leads">
-        <h2 className="text-base font-bold mb-3">Leads institucionais novos ({leads.length})</h2>
+        <h2 className="text-base font-bold mb-3">Mensagens novas ({leads.length})</h2>
         <div className="space-y-3">
           {leads.length === 0 && <p className="text-xs text-[#626274]">Nenhum novo.</p>}
           {leads.map((lead) => (
