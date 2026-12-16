@@ -84,10 +84,23 @@ export function emailSinteticoParceiro(telefoneNormalizado: string): string {
 // 08/12/2026 — SEGURANÇA: a senha provisória deixou de ser "dica" + 4 últimos números do WhatsApp
 // (quem soubesse o WhatsApp da casa, que muitas vezes é público, entrava antes do dono).
 // Agora é "dica" + 6 caracteres sorteados, sem letras/números que se confundem (0/o, 1/l/i).
-// O parâmetro fica só para não mudar quem chama.
-const ALFABETO_SENHA = 'abcdefghjkmnpqrstuvwxyz23456789';
-export function gerarSenhaInicial(_telefoneOuWhatsapp?: string): string {
-  const bytes = new Uint8Array(6);
-  globalThis.crypto.getRandomValues(bytes);
-  return `dica${Array.from(bytes, (b) => ALFABETO_SENHA[b % ALFABETO_SENHA.length]).join('')}`;
+// 16/12/2026 — decisão da Andrea: mais fácil de digitar, "dicas" + 4 números (ex.: dicas4827). Os 4 números são
+// SORTEADOS, não os do telefone (o telefone é o login e costuma ser público). Vale só até o primeiro acesso,
+// quando o app obriga a criar outra.
+export function gerarSenhaInicial(): string {
+  const n = new Uint32Array(1);
+  globalThis.crypto.getRandomValues(n);
+  return `dicas${String(n[0] % 10000).padStart(4, '0')}`;
+}
+
+// O Supabase recusa senhas que já vazaram na internet, e algumas "dicas + 4 números" podem estar nessa lista:
+// nesse caso sorteia outra e tenta de novo.
+export async function comSenhaInicial<R extends { error: { message: string; code?: string } | null }>(
+  gravar: (senha: string) => Promise<R>
+): Promise<R & { senha: string }> {
+  for (let i = 1; ; i++) {
+    const senha = gerarSenhaInicial();
+    const r = await gravar(senha);
+    if (r.error?.code !== 'weak_password' || i >= 10) return { ...r, senha };
+  }
 }

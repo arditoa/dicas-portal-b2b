@@ -194,7 +194,7 @@ export function ModoParceiroProvider({ children }: { children: React.ReactNode }
     modo,
     definirModo,
     ehParceiro: locais.length > 0,
-    // Conta criada pelo portal com a senha "dica + 4 últimos números": precisa trocar antes de usar o Modo parceiro.
+    // Conta criada pelo portal com a senha provisória ("dicas" + 4 números sorteados): precisa trocar antes de usar o Modo parceiro.
     senhaProvisoria: ehContaWhatsApp(user?.email) && user?.user_metadata?.senha_trocada !== true,
     pode,
     recarregar,

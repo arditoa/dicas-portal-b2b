@@ -1,4 +1,4 @@
-// Rodada 145 — troca obrigatória da senha provisória ("dica" + 4 últimos números do WhatsApp)
+// Rodada 145 — troca obrigatória da senha provisória ("dicas" + 4 números sorteados)
 // antes de abrir o Modo parceiro. Grava senha_trocada = true, a mesma marca que o portal usa.
 import { Feather } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
@@ -34,8 +34,8 @@ export default function TrocarSenha() {
     try {
       const { error } = await supabase.auth.updateUser({ password: nova, data: { senha_trocada: true } });
       if (error) throw error;
-      Alert.alert('Pronto!', 'Senha trocada. Use a nova senha no app e no portal.');
-      router.replace('/parceiro');
+      // 16/12/2026: no primeiro acesso, o passo seguinte é ligar os avisos (quem já permitiu passa direto).
+      router.replace('/parceiro/ligar-avisos');
     } catch (e: any) {
       Alert.alert('Não foi possível trocar', traduzErroAuth(e));
     } finally {

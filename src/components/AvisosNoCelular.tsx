@@ -8,15 +8,17 @@ import { Feather } from '@expo/vector-icons';
 import * as Notifications from 'expo-notifications';
 import { useEffect, useState } from 'react';
 import { Alert, Platform, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { ativarPushNesteAparelho } from '../lib/push';
+import { useAuth } from '../lib/authContext';
+import { ativarAvisosDoParceiro, ativarPushNesteAparelho } from '../lib/push';
 
 const CHAVE = 'avisos_no_celular_adiado_ate';
 const TEXTO = {
-  casa: { tit: 'Ligue os avisos da casa', sub: 'A gente te avisa quando uma festa estiver sem flyer, um cupom for vencer ou tiver gente esperando na Lista VIP.' },
+  casa: { tit: 'Ligue os avisos da casa', sub: 'A gente te avisa quando uma festa estiver sem flyer, um cupom for vencer ou tiver gente esperando na Lista VIP. Também chegam as novidades do app.' },
   equipe: { tit: 'Receba o resumo do dia', sub: 'Todo dia às 9h: o que espera a equipe e como foi o dia anterior no app.' },
 };
 
 export default function AvisosNoCelular({ para, cores }: { para: 'casa' | 'equipe'; cores: { card: string; borda: string; texto: string; dim: string; destaque: string } }) {
+  const { user } = useAuth();
   const [mostrar, setMostrar] = useState(false);
   const [ligando, setLigando] = useState(false);
 
@@ -39,7 +41,7 @@ export default function AvisosNoCelular({ para, cores }: { para: 'casa' | 'equip
 
   const ligar = async () => {
     setLigando(true);
-    const r = await ativarPushNesteAparelho();
+    const r = para === 'casa' && user ? await ativarAvisosDoParceiro(user.id) : await ativarPushNesteAparelho();
     setLigando(false);
     if (r === 'ok') { setMostrar(false); Alert.alert('Avisos ligados', 'Pronto! Este celular vai receber os avisos.'); }
     else if (r === 'negado') Alert.alert('Notificações bloqueadas', 'Libere as notificações do Dicas LGBT+ nos Ajustes do celular e tente de novo.');

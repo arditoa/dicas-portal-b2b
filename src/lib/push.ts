@@ -102,6 +102,17 @@ export async function ativarTodosAvisos(userId: string, marcas = false): Promise
   return ok ? 'ok' : 'indisponivel';
 }
 
+/** Parceiro (primeiro acesso e cartão do Início): pede a permissão e liga Novidades e Lembretes.
+ *  Os outros tipos ficam como a pessoa deixou; cupons e marcas são outra escolha. */
+export async function ativarAvisosDoParceiro(userId: string): Promise<ResultadoAtivar> {
+  const r = await ativarPushNesteAparelho();
+  if (r !== 'ok') return r;
+  const agora = new Date().toISOString();
+  const { error } = await supabase.from('push_preferencias')
+    .upsert({ user_id: userId, novidades: true, lembretes: true, consentido_em: agora, atualizado_em: agora }, { onConflict: 'user_id' });
+  return error ? 'indisponivel' : 'ok';
+}
+
 /** Para de receber neste aparelho (usado quando todos os tipos ficam desligados). */
 export async function desativarPushNesteAparelho(): Promise<void> {
   try {

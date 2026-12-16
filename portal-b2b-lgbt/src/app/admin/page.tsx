@@ -24,6 +24,7 @@ import DestaqueFestaPlano from '../../components/DestaqueFestaPlano';
 import SubcategoriaAdmin from '../../components/SubcategoriaAdmin';
 import { SUBCATEGORIAS_APP } from '../../lib/subcategoriasApp';
 import PainelPush from '../../components/PainelPush';
+import PainelWhatsappParceiros from '../../components/PainelWhatsappParceiros';
 import PainelDestaqueHora from '../../components/PainelDestaqueHora';
 import PainelVisaoGeral from '../../components/PainelVisaoGeral';
 import { deveIncluirEm, estaFixadoEm, estaFixadoParaHoje, pagaPlanoComDireitoADestaque } from '../../lib/destaque';
@@ -508,7 +509,7 @@ type LeadInstitucional = {
 // Rodada 89 — menu lateral do /admin, agrupado por tarefa do dia.
 type SubAprov = 'todas' | 'interesse' | 'locais' | 'eventos' | 'vinculos' | 'leads' | 'hospedagem' | 'acesso';
 type ItemSub = { id: SubAprov; rotulo: string; badge?: number };
-type ItemMenu = { subs?: ItemSub[]; irPara?: SubAprov; id: 'contatos' | 'acessos' | 'visao' | 'aprovacoes' | 'locais' | 'eventos' | 'fundador' | 'destinos' | 'roteiros' | 'push' | 'rodizio' | 'banners' | 'vitrine' | 'categorias' | 'denuncias' | 'comunidade' | 'publico' | 'acoes' | 'instagram' | 'mapa' | 'relatorio'; rotulo: string; icone: typeof Store; badge?: number; alerta?: boolean };
+type ItemMenu = { subs?: ItemSub[]; irPara?: SubAprov; id: 'contatos' | 'acessos' | 'visao' | 'aprovacoes' | 'locais' | 'eventos' | 'fundador' | 'destinos' | 'roteiros' | 'push' | 'whatsapp' | 'rodizio' | 'banners' | 'vitrine' | 'categorias' | 'denuncias' | 'comunidade' | 'publico' | 'acoes' | 'instagram' | 'mapa' | 'relatorio'; rotulo: string; icone: typeof Store; badge?: number; alerta?: boolean };
 function MENU_ADMIN(pendentes: number, locais: number, eventos: number, fundadores: number, filas: { interesse: number; locais: number; eventos: number; vinculos: number; leads: number; acesso: number }): { grupo: string; itens: ItemMenu[] }[] {
   return [
     // Rodada 135 — 5 grupos: o que precisa de resposta, parceiros, vitrine, Trip e comunicação.
@@ -564,7 +565,10 @@ function MENU_ADMIN(pendentes: number, locais: number, eventos: number, fundador
         { id: 'roteiros', rotulo: 'Roteiros', icone: RouteIcon },
       ],
     },
-    { grupo: 'Comunicação', itens: [{ id: 'push', rotulo: 'Avisos (push)', icone: Bell }] },
+    { grupo: 'Comunicação', itens: [
+      { id: 'whatsapp', rotulo: 'WhatsApp dos parceiros', icone: MessageCircle },
+      { id: 'push', rotulo: 'Avisos (push)', icone: Bell },
+    ] },
   ];
 }
 // Grupo do menu de cada aba (aparece pequeno acima do título, para a pessoa saber onde está).
@@ -592,6 +596,7 @@ const TITULO_ABA: Record<ItemMenu['id'], string> = {
   destinos: 'Destinos (Dicas Trip)',
   roteiros: 'Roteiros',
   push: 'Avisos (push)',
+  whatsapp: 'WhatsApp dos parceiros',
   rodizio: 'Caixas da Home e Destaques',
   banners: 'Banners e parceiros',
   vitrine: 'Frases dos Fundadores e desempenho',
@@ -615,6 +620,7 @@ const SUBTITULO_ABA: Record<ItemMenu['id'], string> = {
   fundador: 'Quem aparece no topo e no pé da Home como Membro Fundador. O plano Fundador ativo liga o selo sozinho; aqui você também pode conceder de cortesia. Logo e arte do banner ficam abaixo.',
   destinos: 'Cidades do Dicas Trip: foto de capa, frase, tags, melhor época e roteiro em destaque.',
   roteiros: 'Roteiros e experiências do Dicas Trip: foto, tags (até 8 principais), paradas e publicação.',
+  whatsapp: 'Um clique monta a mensagem certa para cada parceiro, com a senha, e abre o WhatsApp. Você só aperta enviar.',
   push: 'Notificações push: escreva o aviso, teste no seu celular e envie para quem aceitou.',
   rodizio: 'As caixas da Home, uma por aba: o que está dentro de cada uma, quem a equipe escolheu e a regra. Em Alta tem o rodízio por horário; o bloco Destaques tem a oferta.',
   banners: 'Cartões que giram na tela inicial e na aba Trip (Copa, Embratur, Câmara LGBT, patrocinadores): textos, onde aparecem, peso, período e relatório de exibições e cliques.',
@@ -652,7 +658,7 @@ export default function AdminPage() {
   const [buscaAcesso, setBuscaAcesso] = useState('');
   const [novaFesta, setNovaFesta] = useState(false); // 14/12/2026: "+ Nova festa" no topo de todas as abas
   const [posicaoLocalId, setPosicaoLocalId] = useState<string | null>(null);
-  const [aba, setAba] = useState<'visao' | 'aprovacoes' | 'locais' | 'eventos' | 'fundador' | 'destinos' | 'roteiros' | 'push' | 'rodizio' | 'banners' | 'vitrine' | 'categorias' | 'denuncias' | 'comunidade' | 'publico' | 'acoes' | 'instagram' | 'mapa' | 'relatorio'>('visao');
+  const [aba, setAba] = useState<'visao' | 'aprovacoes' | 'locais' | 'eventos' | 'fundador' | 'destinos' | 'roteiros' | 'push' | 'whatsapp' | 'rodizio' | 'banners' | 'vitrine' | 'categorias' | 'denuncias' | 'comunidade' | 'publico' | 'acoes' | 'instagram' | 'mapa' | 'relatorio'>('visao');
   const [filtroPrincipal, setFiltroPrincipal] = useState<string>('todas');
   // Rodada 46 — filtro só da aba Eventos: "O que Fazer Hoje" (destaque_secoes
   // contém 'hoje', mesmo mecanismo que locais já tinham) vs todos.
@@ -1001,7 +1007,7 @@ export default function AdminPage() {
       if (!resp.ok) throw new Error(resultado.error || 'Erro ao aprovar.');
 
       if (resultado.senha) {
-        const mensagem = `TÁ SABENDO? DEU CERTO! Seu cadastro foi efetivado! 🎉\n\nTudo bem? Aqui é o Emerson, do Dicas LGBT+ 🏳️‍🌈\n\nPassando para te parabenizar por decidir fazer do Futuro das Conexões *com* a Comunidade LGBT+ através da parceria com o Dicas LGBT+ App.\n\nO cadastro de "${resultado.nomeLocal}" foi aprovado. 🏳️‍🌈\n\nJá criamos seu acesso ao Portal de Parceiros (fotos, cupons, lista VIP, plano):\n\nLink: ${URL_PORTAL}/login\nLogin (seu WhatsApp): ${resultado.telefone}\nSenha ${resultado.contaNova ? '' : 'nova '}temporária: ${resultado.senha}\n\nDepois de entrar, troque a senha em "Minha Página".\n\nO app será lançado no dia 03/12 para o público, e seu espaço já estará lá para a comunidade encontrar.\n\nConte com a gente: pode me chamar aqui no WhatsApp sempre que precisar, seja dúvida, ajuste de foto ou horário, ideia ou qualquer outra coisa.\n\nUm abraço,\nEmerson\nDicas LGBT+`;
+        const mensagem = `TÁ SABENDO? DEU CERTO! Seu cadastro foi efetivado! 🎉\n\nTudo bem? Aqui é o Emerson, do Dicas LGBT+ 🏳️‍🌈\n\nPassando para te parabenizar por decidir fazer do Futuro das Conexões *com* a Comunidade LGBT+ através da parceria com o Dicas LGBT+ App.\n\nO cadastro de "${resultado.nomeLocal}" foi aprovado. 🏳️‍🌈\n\nJá criamos seu acesso ao Portal de Parceiros (fotos, cupons, lista VIP, plano):\n\nLink: ${URL_PORTAL}/login\nLogin (seu WhatsApp): ${resultado.telefone}\nSenha ${resultado.contaNova ? '' : 'nova '}temporária: ${resultado.senha}\n\nDepois de entrar, troque a senha em "Minha Página".\n\nO app já está na App Store e no Google Play, com lançamento oficial para o público em 01/01, e seu espaço já estará lá para a comunidade encontrar.\n\nConte com a gente: pode me chamar aqui no WhatsApp sempre que precisar, seja dúvida, ajuste de foto ou horário, ideia ou qualquer outra coisa.\n\nUm abraço,\nEmerson\nDicas LGBT+`;
         setContaCriada({
           nomeLocal: resultado.nomeLocal,
           telefone: resultado.telefone,
@@ -1010,7 +1016,7 @@ export default function AdminPage() {
         });
       } else if (resultado.outraMarca) {
         // Dono que já tem acesso: nova marca na mesma conta. Não vai senha; ele troca de marca no topo do portal.
-        const mensagem = `TÁ SABENDO? DEU CERTO! 🎉\n\nTudo bem? Aqui é o Emerson, do Dicas LGBT+ 🏳️‍🌈\n\nO cadastro de "${resultado.nomeLocal}" foi aprovado e já está no seu Portal de Parceiros, na mesma conta que você já usa. No topo da tela você troca entre as suas marcas.\n\nLink: ${URL_PORTAL}/login\nLogin: o seu WhatsApp, com a sua senha de sempre. Se esqueceu a senha, me avise por aqui que eu envio uma nova.\n\nO app será lançado no dia 03/12 para o público, e seu espaço já estará lá para a comunidade encontrar.\n\nConte com a gente: pode me chamar aqui no WhatsApp sempre que precisar.\n\nUm abraço,\nEmerson\nDicas LGBT+`;
+        const mensagem = `TÁ SABENDO? DEU CERTO! 🎉\n\nTudo bem? Aqui é o Emerson, do Dicas LGBT+ 🏳️‍🌈\n\nO cadastro de "${resultado.nomeLocal}" foi aprovado e já está no seu Portal de Parceiros, na mesma conta que você já usa. No topo da tela você troca entre as suas marcas.\n\nLink: ${URL_PORTAL}/login\nLogin: o seu WhatsApp, com a sua senha de sempre. Se esqueceu a senha, me avise por aqui que eu envio uma nova.\n\nO app já está na App Store e no Google Play, com lançamento oficial para o público em 01/01, e seu espaço já estará lá para a comunidade encontrar.\n\nConte com a gente: pode me chamar aqui no WhatsApp sempre que precisar.\n\nUm abraço,\nEmerson\nDicas LGBT+`;
         setContaCriada({
           nomeLocal: resultado.nomeLocal,
           telefone: resultado.telefone,
@@ -1070,7 +1076,7 @@ Senha ${resultado.contaNova ? '' : 'nova '}temporária: ${resultado.senha}
 
 Depois de entrar, troque a senha em "Minha Página".
 
-O app será lançado no dia 03/12, e seu evento já estará lá para a comunidade encontrar.
+O app já está na App Store e no Google Play, com lançamento oficial para o público em 01/01, e seu evento já estará lá para a comunidade encontrar.
 
 Conte com a gente: pode me chamar aqui no WhatsApp sempre que precisar.
 
@@ -1096,7 +1102,7 @@ Dicas LGBT+`;
           const trechoMarca = resultado.outraMarca && resultado.marcaNome
             ? `\n\nSua festa já está no mesmo portal que você usa: no topo da tela, escolha "${resultado.marcaNome}" na lista de marcas para ver e editar os dados dela.`
             : '';
-          const mensagem = `Boas notícias${nomeContato ? `, ${nomeContato}` : ''}! Seu evento "${ev.titulo}" foi aprovado no Dicas LGBT+ 🏳️‍🌈.\n\nO app será lançado no dia 03/12 para o público, e seu evento já estará lá.${trechoMarca}\n\nPara editar data, descrição, foto, Lista VIP e cupons, use o Portal de Parceiros: ${URL_PORTAL}/login\nSeu login é o seu WhatsApp. Se esqueceu a senha, me avise por aqui que eu envio uma nova.\n\nConte com a gente: pode me chamar aqui no WhatsApp sempre que precisar.\n\nUm abraço,\nEmerson\nDicas LGBT+`;
+          const mensagem = `Boas notícias${nomeContato ? `, ${nomeContato}` : ''}! Seu evento "${ev.titulo}" foi aprovado no Dicas LGBT+ 🏳️‍🌈.\n\nO app já está na App Store e no Google Play, com lançamento oficial para o público em 01/01, e seu evento já estará lá.${trechoMarca}\n\nPara editar data, descrição, foto, Lista VIP e cupons, use o Portal de Parceiros: ${URL_PORTAL}/login\nSeu login é o seu WhatsApp. Se esqueceu a senha, me avise por aqui que eu envio uma nova.\n\nConte com a gente: pode me chamar aqui no WhatsApp sempre que precisar.\n\nUm abraço,\nEmerson\nDicas LGBT+`;
           setEventoAprovado({
             titulo: ev.titulo,
             telefone,
@@ -3141,6 +3147,7 @@ Dicas LGBT+`;
       {aba === 'destinos' && <PainelDestinos abrir={pedidoDestino} />}
       {aba === 'roteiros' && <PainelRoteiros abrir={pedidoRoteiro} />}
       {aba === 'push' && <PainelPush />}
+      {aba === 'whatsapp' && <PainelWhatsappParceiros onAprovacoes={() => { setAba('aprovacoes'); setSubAprov('locais'); }} />}
       {aba === 'mapa' && <PainelMapaApp onIrPara={(a) => setAba(a as typeof aba)} />}
       {aba === 'banners' && <PainelBanners onIrPara={(a) => setAba(a as typeof aba)} />}
       {aba === 'vitrine' && <PainelVitrine />}

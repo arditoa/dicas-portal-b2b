@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
-import { normalizarTelefoneBR, emailSinteticoParceiro, gerarSenhaInicial } from '../../../lib/parceiroAuth';
+import { normalizarTelefoneBR, emailSinteticoParceiro, comSenhaInicial } from '../../../lib/parceiroAuth';
 
 // Rodada 36 — pedido direto da Andrea: organizador de evento/festa também
 // deve poder editar horário/layout/fotos depois de aprovado, igual o dono
@@ -124,12 +124,9 @@ export async function POST(req: NextRequest) {
 
   if (precisaDeLogin) {
     telefone = normalizarTelefoneBR(evento.contato_whatsapp as string);
-    const senhaNova = gerarSenhaInicial(telefone);
-    const { data: criado, error: criarErr } = await admin.auth.admin.createUser({
-      email: emailSinteticoParceiro(telefone),
-      password: senhaNova,
-      email_confirm: true,
-    });
+    const emailDaConta = emailSinteticoParceiro(telefone);
+    const { data: criado, error: criarErr, senha: senhaNova } = await comSenhaInicial((password) =>
+      admin.auth.admin.createUser({ email: emailDaConta, password, email_confirm: true }));
 
     if (criado?.user) {
       userId = criado.user.id;
@@ -186,15 +183,15 @@ export async function POST(req: NextRequest) {
         // uma conta antiga também garante que ela não esteja bloqueada por
         // confirmação pendente ou ban antigo (de anos de teste manual no
         // painel do Supabase), não só a senha nova.
-        const { error: senhaErr } = await admin.auth.admin.updateUserById(userId, {
-          password: senhaNova,
-          email_confirm: true,
-          ban_duration: 'none',
-        });
+        const idAchado = achou.id;
+        const { error: senhaErr, senha: senhaReaproveitada } = await comSenhaInicial((password) =>
+          admin.auth.admin.updateUserById(idAchado, {
+            password, email_confirm: true, ban_duration: 'none', user_metadata: { senha_trocada: false },
+          }));
         if (senhaErr) {
           return NextResponse.json({ error: senhaErr.message }, { status: 500 });
         }
-        senhaGerada = senhaNova;
+        senhaGerada = senhaReaproveitada;
       }
       contaNova = false;
     }

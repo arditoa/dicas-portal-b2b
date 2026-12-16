@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
-import { normalizarTelefoneBR, emailSinteticoParceiro, gerarSenhaInicial } from '../../../lib/parceiroAuth';
+import { normalizarTelefoneBR, emailSinteticoParceiro, comSenhaInicial } from '../../../lib/parceiroAuth';
 
 // Rota nova da Rodada 22 — pedido direto da Andrea depois de testar o
 // fluxo antigo (cadastro sem login -> parceiro cria conta com e-mail ->
@@ -121,28 +121,26 @@ export async function POST(req: NextRequest) {
     // ficou sem confirmação ou banida por engano, só trocar a senha não
     // desbloqueava o login, e o erro pro parceiro era só "credenciais
     // inválidas", sem dizer o motivo real.
-    const senhaNova = gerarSenhaInicial(telefone);
-    const atualizacaoConta: { password: string; email_confirm: true; ban_duration: string; email?: string } = {
-      password: senhaNova,
+    // 16/12/2026: senha_trocada volta a false, para o app pedir uma senha própria de novo no próximo acesso.
+    const atualizacaoConta: { email_confirm: true; ban_duration: string; email?: string; user_metadata: { senha_trocada: false } } = {
       email_confirm: true,
       ban_duration: 'none',
+      user_metadata: { senha_trocada: false },
     };
     if (!usuarioExistente.user.email) {
       atualizacaoConta.email = emailSinteticoParceiro(telefone);
     }
-    const { error: senhaErr } = await admin.auth.admin.updateUserById(userId, atualizacaoConta);
+    const idDaConta = userId;
+    const { error: senhaErr, senha: senhaNova } = await comSenhaInicial((password) =>
+      admin.auth.admin.updateUserById(idDaConta, { ...atualizacaoConta, password }));
     if (senhaErr) {
       return NextResponse.json({ error: senhaErr.message }, { status: 500 });
     }
     senhaGerada = senhaNova;
     contaNova = false;
   } else {
-    const senhaNova = gerarSenhaInicial(telefone);
-    const { data: criado, error: criarErr } = await admin.auth.admin.createUser({
-      email: emailSinteticoParceiro(telefone),
-      password: senhaNova,
-      email_confirm: true,
-    });
+    const { data: criado, error: criarErr, senha: senhaNova } = await comSenhaInicial((password) =>
+      admin.auth.admin.createUser({ email: emailSinteticoParceiro(telefone), password, email_confirm: true }));
 
     if (criado?.user) {
       userId = criado.user.id;
@@ -188,15 +186,15 @@ export async function POST(req: NextRequest) {
         // Rodada 54 — mesmo motivo do comentário acima: reaproveitar uma
         // conta antiga também garante que ela não esteja bloqueada por
         // confirmação pendente ou ban antigo, não só a senha nova.
-        const { error: senhaErr } = await admin.auth.admin.updateUserById(userId, {
-          password: senhaNova,
-          email_confirm: true,
-          ban_duration: 'none',
-        });
+        const idAchado = achou.id;
+        const { error: senhaErr, senha: senhaReaproveitada } = await comSenhaInicial((password) =>
+          admin.auth.admin.updateUserById(idAchado, {
+            password, email_confirm: true, ban_duration: 'none', user_metadata: { senha_trocada: false },
+          }));
         if (senhaErr) {
           return NextResponse.json({ error: senhaErr.message }, { status: 500 });
         }
-        senhaGerada = senhaNova;
+        senhaGerada = senhaReaproveitada;
       }
       contaNova = false;
     }
