@@ -297,14 +297,17 @@ function FaixaBlocos({ itens, parado }: { itens: string[]; parado: boolean }) {
 }
 
 // 09/12/2026 — compacto (aba Trip): mesma altura dos outros banners — título em 2 linhas e sem o botão (o toque no cartão abre a janela, que tem o "Avise-me").
-export default function CartaoCarnaval({ onToque, compacto }: { onToque?: () => void; compacto?: boolean }) {
+// 14/12/2026 — `soJanela`: só a janela "O que vem por aí" (aberta por fora, ex.: FaixaCarnaval da Home nova), sem o cartão.
+export default function CartaoCarnaval({ onToque, compacto, soJanela, abertaFora, aoFechar }: { onToque?: () => void; compacto?: boolean; soJanela?: boolean; abertaFora?: boolean; aoFechar?: () => void }) {
   const router = useRouter();
   const { user } = useAuth();
   const { t, idioma } = useI18n();
   const tx = TX[(idioma as Idioma) in TX ? (idioma as Idioma) : 'pt'];
   const [avisado, setAvisado] = useState(false);
   const [salvando, setSalvando] = useState(false);
-  const [aberta, setAberta] = useState(false);
+  const [abertaDentro, setAbertaDentro] = useState(false);
+  const aberta = soJanela ? !!abertaFora || abertaDentro : abertaDentro;
+  const setAberta = (v: boolean) => { setAbertaDentro(v); if (!v && soJanela) aoFechar?.(); };
   const parado = useReduzirMovimento();
   const [tam, setTam] = useState({ w: 0, h: 0 });
   const pulso = useRef(new Animated.Value(1)).current;
@@ -362,7 +365,7 @@ export default function CartaoCarnaval({ onToque, compacto }: { onToque?: () => 
 
   return (
     <>
-      <View style={s.card} onLayout={(e) => setTam({ w: Math.round(e.nativeEvent.layout.width), h: Math.round(e.nativeEvent.layout.height) })}>
+      {!soJanela && <View style={s.card} onLayout={(e) => setTam({ w: Math.round(e.nativeEvent.layout.width), h: Math.round(e.nativeEvent.layout.height) })}>
         <Pressable style={[s.palco, compacto && s.palcoCompacto]} onPress={() => { onToque?.(); setAberta(true); }} accessibilityRole="button" accessibilityLabel={`${tx.tag}. ${tx.titulo}`}>
           <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" preserveAspectRatio="none">
             <Defs>
@@ -417,7 +420,7 @@ export default function CartaoCarnaval({ onToque, compacto }: { onToque?: () => 
           </View>
         </Pressable>
         <FaixaBlocos itens={itensFaixa} parado={parado} />
-      </View>
+      </View>}
 
       <Modal visible={aberta} transparent animationType="slide" onRequestClose={() => setAberta(false)}>
         <Pressable style={s.overlay} onPress={() => setAberta(false)}>

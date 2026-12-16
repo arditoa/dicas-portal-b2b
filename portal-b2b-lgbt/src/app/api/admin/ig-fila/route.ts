@@ -9,6 +9,7 @@
 import { admin, tokenDoPedido } from '../../../../lib/mercadoPago';
 import { tokenIgDaCasa } from '../../../../lib/instagram';
 import { hojeSP, puxarFlyer, sincronizarCasa } from '../../../../lib/igFila';
+import { ehIdDeFonte, flyerDaFonte, sincronizarFontes } from '../../../../lib/fontesIngresso';
 import { recursosDaLocal } from '../../../../lib/parceiro';
 import { SupabaseClient } from '@supabase/supabase-js';
 
@@ -43,7 +44,12 @@ export async function GET(req: Request) {
 
   const { data: contas, error: eC } = await sb.from('ig_contas').select('local_id, username, expira_em, equipe_pode_subir, sincronizado_em, sincronizado_erro');
   if (eC) return Response.json({ erro: 'Rode as migrações 188 e 189 no Supabase.' }, { status: 500 });
-  const ids = (contas || []).map((c) => c.local_id as string);
+  // 14/12/2026: casas que só conectaram Shotgun/Sympla (sem Instagram) também entram na fila da equipe.
+  const { data: fontes } = await sb.from('fontes_ingresso').select('local_id, plataforma, sincronizado_em, sincronizado_erro');
+  const soFonte = Array.from(new Set((fontes || []).map((f) => f.local_id as string))).filter((id) => !(contas || []).some((c) => c.local_id === id));
+  const contasTodas = [...(contas || []), ...soFonte.map((id) => ({ local_id: id, username: null, expira_em: null, equipe_pode_subir: false, sincronizado_em: null, sincronizado_erro: null }))];
+  const plataformasDa = (id: string) => (fontes || []).filter((f) => f.local_id === id).map((f) => f.plataforma as string);
+  const ids = contasTodas.map((c) => c.local_id as string);
   if (!ids.length) return Response.json({ casas: [], cidades: [] });
 
   const { data: locais } = await sb.from('locais').select('id, nome, cidade, categoria, subcategoria, status, plano_comercial, plano_comercial_status').in('id', ids);
@@ -66,7 +72,7 @@ export async function GET(req: Request) {
     postsPorCasa.set(r.local_id, l);
   }
 
-  const casas = (contas || []).map((c) => {
+  const casas = contasTodas.map((c) => {
     const l = porLocal.get(c.local_id as string);
     const posts = postsPorCasa.get(c.local_id as string) || [];
     const recursos = l ? recursosDaLocal({ categoria: l.categoria as string, subcategoria: l.subcategoria as string | null }) : null;
@@ -75,7 +81,7 @@ export async function GET(req: Request) {
     return {
       local_id: c.local_id, nome: (l?.nome as string) || '(casa sem nome)', cidade: (l?.cidade as string) || 'Sem cidade',
       categoria: (l?.categoria as string) || '', plano: (l?.plano_comercial as string) || 'freemium', aprovada: l?.status === 'aprovado',
-      username: c.username, equipe_pode_subir: c.equipe_pode_subir !== false,
+      username: c.username, fontes: plataformasDa(c.local_id as string), equipe_pode_subir: c.equipe_pode_subir !== false,
       vencido: !!c.expira_em && new Date(c.expira_em as string).getTime() < Date.now(),
       sincronizado_em: c.sincronizado_em, sincronizado_erro: c.sincronizado_erro,
       pode_agenda: !!recursos?.agenda, pode_festa: !!recursos?.eventos, destino_sugerido: destinoSugerido, esperando,
@@ -95,19 +101,28 @@ const dataOk = (d?: string) => !!d && /^\d{4}-\d{2}-\d{2}$/.test(d);
 const horaOk = (h?: string | null) => !h || /^\d{2}:\d{2}$/.test(h);
 
 async function subirUm(sb: SupabaseClient, it: Item): Promise<{ ok: true; ref: string; destino: string; aviso?: string } | { ok: false; erro: string }> {
-  if (!it.local || !/^\d+$/.test(it.post || '')) return { ok: false, erro: 'Post inválido.' };
+  const deFonte = ehIdDeFonte(it.post || '');
+  if (!it.local || !(deFonte || /^\d+$/.test(it.post || ''))) return { ok: false, erro: 'Post inválido.' };
   if (it.destino !== 'agenda' && it.destino !== 'festa') return { ok: false, erro: 'Escolha Agenda ou Festa.' };
   if (!dataOk(it.data)) return { ok: false, erro: 'Falta a data.' };
   if (!horaOk(it.hora)) return { ok: false, erro: 'Hora no formato 23:00.' };
   const { data: c } = await sb.from('ig_contas').select('equipe_pode_subir').eq('local_id', it.local).maybeSingle();
-  if (!c) return { ok: false, erro: 'Instagram desconectado.' };
+  if (!c) return { ok: false, erro: deFonte ? 'Sem autorização da casa: só sobe por ela quem conectou o Instagram e deixou "Dicas sobe se eu esquecer".' : 'Instagram desconectado.' };
   if (c.equipe_pode_subir === false) return { ok: false, erro: 'A casa desligou "Deixar o Dicas subir".' };
   const { data: fila } = await sb.from('ig_posts_fila').select('status, link, legenda, titulo').eq('local_id', it.local).eq('post_id', it.post).maybeSingle();
   if (fila?.status === 'subido') return { ok: false, erro: 'Já foi subido.' };
-  const conta = await tokenIgDaCasa(sb, it.local);
-  if (!conta) return { ok: false, erro: 'Conexão vencida: a casa precisa reconectar.' };
-  const f = await puxarFlyer(sb, conta, it.local, it.post);
-  if ('erro' in f) return { ok: false, erro: f.erro };
+  let f: { url: string; legenda: string };
+  if (deFonte) {
+    const ff = await flyerDaFonte(sb, it.local, it.post);
+    if ('erro' in ff) return { ok: false, erro: ff.erro };
+    f = ff;
+  } else {
+    const conta = await tokenIgDaCasa(sb, it.local);
+    if (!conta) return { ok: false, erro: 'Conexão vencida: a casa precisa reconectar.' };
+    const pf = await puxarFlyer(sb, conta, it.local, it.post);
+    if ('erro' in pf) return { ok: false, erro: pf.erro };
+    f = pf;
+  }
 
   const titulo = (it.titulo || fila?.titulo || '').trim().slice(0, 90) || 'Programação do dia';
   const descricao = ((fila?.legenda as string) || f.legenda || '').slice(0, 1200) || null;
@@ -139,7 +154,7 @@ async function subirUm(sb: SupabaseClient, it: Item): Promise<{ ok: true; ref: s
     const aprovada = l?.status === 'aprovado';
     const { data, error } = await sb.from('eventos').insert({
       local_id: it.local, titulo, descricao, data_inicio: inicio.toISOString(), data_fim: fim.toISOString(),
-      foto_capa_url: f.url, link_ingresso: null, classificacao_lgbt: l?.classificacao_lgbt || null,
+      foto_capa_url: f.url, link_ingresso: deFonte ? ((fila?.link as string) || null) : null, classificacao_lgbt: l?.classificacao_lgbt || null,
       status: aprovada ? 'aprovado' : 'pendente',
     }).select('id').single();
     if (error || !data) return { ok: false, erro: error?.message || 'Não subiu a festa.' };
@@ -174,9 +189,17 @@ export async function POST(req: Request) {
   }
   if (corpo.acao === 'sincronizar') {
     let alvos = corpo.locais || [];
-    if (!alvos.length) { const { data } = await sb.from('ig_contas').select('local_id'); alvos = (data || []).map((d) => d.local_id as string); }
+    if (!alvos.length) {
+      const { data } = await sb.from('ig_contas').select('local_id');
+      const { data: fs } = await sb.from('fontes_ingresso').select('local_id');
+      alvos = Array.from(new Set([...(data || []), ...(fs || [])].map((d) => d.local_id as string)));
+    }
     const resultados = [];
-    for (const local of alvos.slice(0, 40)) resultados.push({ local, ...(await sincronizarCasa(sb, local).catch((e) => ({ ok: false, erro: (e as Error).message }))) });
+    for (const local of alvos.slice(0, 40)) {
+      const r = await sincronizarCasa(sb, local).catch((e) => ({ ok: false, erro: (e as Error).message }));
+      await sincronizarFontes(sb, local).catch(() => null); // Shotgun/Sympla da casa, se houver
+      resultados.push({ local, ...r });
+    }
     return Response.json({ resultados });
   }
   return Response.json({ erro: 'Ação desconhecida.' }, { status: 400 });

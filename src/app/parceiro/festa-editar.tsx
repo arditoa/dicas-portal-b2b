@@ -42,7 +42,7 @@ const GRUPOS_OPCIONAIS = GRUPOS_EVENTO.filter((g) => ['ingresso', 'estrutura', '
 
 export default function FestaEditar() {
   const router = useRouter();
-  const { id, repetir, igFoto, igTitulo, igDesc, igData, igHora, igPost } = useLocalSearchParams<{ id?: string; repetir?: string; igFoto?: string; igTitulo?: string; igDesc?: string; igData?: string; igHora?: string; igPost?: string }>();
+  const { id, repetir, igFoto, igTitulo, igDesc, igData, igHora, igPost, igLink, data: dataParam } = useLocalSearchParams<{ id?: string; repetir?: string; data?: string; igFoto?: string; igTitulo?: string; igDesc?: string; igData?: string; igHora?: string; igPost?: string; igLink?: string }>();
   const { user } = useAuth();
   const { localAtivo, pode } = useModoParceiro();
   const localId = localAtivo?.local_id || '';
@@ -75,13 +75,19 @@ export default function FestaEditar() {
     Alert.alert('Flyer puxado', preenchidos.length ? `Também preenchemos ${preenchidos.join(', ')} pela legenda. Confira antes de enviar.` : 'Confira os dados antes de enviar.');
   };
 
+  // 14/12/2026 — veio de um dia vazio da aba Agenda: já abre com a data.
+  useEffect(() => {
+    if (id || repetir || igFoto || !dataParam || !/^\d{4}-\d{2}-\d{2}$/.test(String(dataParam))) return;
+    setForm((x) => ({ ...x, inicioData: x.inicioData || String(dataParam) }));
+  }, [dataParam, id, repetir, igFoto]);
+
   // 12/12/2026 — veio do cartão "Achamos no seu Instagram" (Início): já abre com flyer, nome, descrição, data e hora do post.
   const [igPreenchido, setIgPreenchido] = useState(false);
   useEffect(() => {
     if (igPreenchido || !igFoto || id || repetir) return;
     setIgPreenchido(true);
-    setForm((x) => ({ ...x, foto: igFoto, titulo: x.titulo || igTitulo || '', descricao: x.descricao || igDesc || '', inicioData: x.inicioData || igData || '', inicioHora: x.inicioHora || igHora || '' }));
-  }, [igFoto, igTitulo, igDesc, igData, igHora, id, repetir, igPreenchido]);
+    setForm((x) => ({ ...x, foto: igFoto, titulo: x.titulo || igTitulo || '', descricao: x.descricao || igDesc || '', inicioData: x.inicioData || igData || '', inicioHora: x.inicioHora || igHora || '', linkIngresso: x.linkIngresso || (igPost && /^(shotgun|sympla):/.test(String(igPost)) ? igLink || '' : '') }));
+  }, [igFoto, igTitulo, igDesc, igData, igHora, igLink, igPost, id, repetir, igPreenchido]);
 
   const sujo = JSON.stringify(form) !== base;
   const voltar = useAvisoSairSemSalvar(sujo && !salvando);

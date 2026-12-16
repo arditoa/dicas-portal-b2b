@@ -53,7 +53,7 @@ export default function CartaoSuaSemana({ localId, categoria, c }: { localId?: s
         </Text>
       </View>
       <Text style={[TIPO.detalhe, { color: c.secundario }]}>
-        {vazios.slice(0, 5).map(rotulo).join(' · ')}{vazios.length > 5 ? ' …' : ''}. Quem abre o app procura o que fazer hoje.
+        {/* 14/12: lista só os dias que o título conta (antes listava 5 e o título dizia 4) */}{urgentes.map(rotulo).join(' · ')}. Quem abre o app procura o que fazer hoje.
       </Text>
       <View style={s.botoes}>
         {copiaveis.length > 0 && (

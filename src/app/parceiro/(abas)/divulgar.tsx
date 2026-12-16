@@ -10,6 +10,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { LinhaLista } from '../../../components/parceiro/LinhaLista';
+import SemanaAgenda from '../../../components/parceiro/SemanaAgenda';
 import { ListaGrupo } from '../../../components/parceiro/ListaGrupo';
 import { TelaTema } from '../../../components/parceiro/TelaTema';
 import { CoresParceiro, MEDIDA, TIPO, useTemaParceiro } from '../../../components/parceiro/tema';
@@ -76,11 +77,14 @@ export default function Divulgar() {
 
   return (
     <TelaTema>
-      <TituloGrande titulo="Divulgar" complemento={`Plano ${nomePlano}`} />
+      <TituloGrande titulo="Agenda" complemento={`Plano ${nomePlano}`} />
+
+      {/* 14/12/2026 — a semana numa faixa + o dia a dia (festas e agenda do bar juntas), com "Subir festa" grande */}
+      {(festa || agenda) && <SemanaAgenda localId={localAtivo.local_id} categoria={localAtivo.categoria} c={c} />}
 
       {temEventos && (
-        <ListaGrupo titulo="Eventos" explicacao="Aparece na aba Eventos, onde o público procura o que fazer hoje e na semana.">
-          {festa ? <LinhaLista icone="plus" corIcone={c.rosa} nome="Subir festa" onPress={() => abrir(festa)} /> : null}
+        <ListaGrupo titulo="Festas e agenda" explicacao="Aparece na aba Eventos, onde o público procura o que fazer hoje e na semana.">
+          {festa && !agenda && !eventos ? <LinhaLista icone="plus" corIcone={c.rosa} nome="Subir festa" onPress={() => abrir(festa)} /> : null}
           {eventos ? (
             <LinhaLista
               icone="music"

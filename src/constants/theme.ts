@@ -46,7 +46,7 @@ export const BADGES = {
 // Usado em "Festas em destaque", "Agenda de hoje", "Roteiros e experiências" e "Dicas úteis sobre o Brasil".
 // 09/12/2026 (Andrea): agora no estilo "Últimas lojas" do iFood — frase normal (sem maiúsculas), 20/600, sem espaçamento.
 export const TITULO_SECAO = {
-  fontSize: 16, // 09/12 (Andrea): 20 ficou grande demais; 16 = um pouco acima do texto das linhas (15)
+  fontSize: 18, // 16/12 (Andrea): 16 ficava quase igual ao "Ver tudo"; 20 tinha ficado grande demais. "Ver tudo" = 14
   fontWeight: '700' as const,
   letterSpacing: -0.1,
   textTransform: 'none' as const,

@@ -21,6 +21,8 @@ import { useIntegracaoLigada } from '../../../lib/integracoes';
 import { LocalDoParceiro, NOME_PAPEL, recursosDaCategoria, useModoParceiro } from '../../../lib/modoParceiro';
 import { listarEquipe } from '../../../lib/parceiro/equipe';
 import { conectarInstagram, desconectarInstagram, useStatusInstagram, validadeIg } from '../../../lib/parceiro/instagram';
+import ConectarIngresso from '../../../components/parceiro/ConectarIngresso';
+import { FonteStatus, fontesDaCasa, NOME_PLATAFORMA } from '../../../lib/parceiro/fontesIngresso';
 import { abrirItem, falarComEquipe, ItemParceiro, itensDaAba, nivelDoPlano, URL_PORTAL } from '../../../lib/parceiroMenu';
 import { supabase } from '../../../lib/supabase';
 
@@ -94,6 +96,9 @@ export default function MeuEspaco() {
 
       <CartaoDaCasa c={c} local={localAtivo} dono={dono} />
 
+      {/* 14/12/2026 — Conexões no topo: é o que faz a agenda se preencher sozinha */}
+      {temIntegracoes && <Integracoes c={c} localId={localAtivo.local_id} dono={dono} />}
+
       {temCasa && (
         <ListaGrupo titulo="Sua casa no app">
           {pagina ? <LinhaLista icone="eye" corIcone={c.rosa} nome={pagina.titulo} onPress={() => abrir(pagina)} /> : null}
@@ -114,8 +119,6 @@ export default function MeuEspaco() {
           {hospedagem ? <LinhaLista icone="home" corIcone="#5856D6" nome={hospedagem.titulo} onPress={() => abrir(hospedagem)} /> : null}
         </ListaGrupo>
       )}
-
-      {temIntegracoes && <Integracoes c={c} localId={localAtivo.local_id} dono={dono} />}
 
       {(equipe || senha || treinamento) && (
         <ListaGrupo titulo="Equipe">
@@ -247,6 +250,11 @@ function CartaoDaCasa({ c, local, dono }: { c: CoresParceiro; local: LocalDoParc
 
 // Mercado Pago (ingressos) e Instagram (flyers): mesmas ações dos cartões antigos, em forma de linha.
 function Integracoes({ c, localId, dono }: { c: CoresParceiro; localId: string; dono: boolean }) {
+  const [fontes, setFontes] = useState<FonteStatus[]>([]);
+  const [abrirIngresso, setAbrirIngresso] = useState(false);
+  const lerFontes = useCallback(async () => { setFontes(await fontesDaCasa(localId)); }, [localId]);
+  useEffect(() => { void lerFontes(); }, [lerFontes]);
+  const ingressoTexto = fontes.length ? fontes.map((f) => NOME_PLATAFORMA[f.plataforma]).join(' e ') : 'Shotgun, Sympla';
   const { mp, recarregar: lerMp } = useStatusMercadoPago(localId);
   const mpLigado = useIntegracaoLigada('mp');
   const igLigado = useIntegracaoLigada('ig');
@@ -255,7 +263,7 @@ function Integracoes({ c, localId, dono }: { c: CoresParceiro; localId: string; 
 
   const igOk = !!ig?.conectado && !ig.vencido;
   const igTexto = igLigado === false && !ig?.conectado ? 'Em breve'
-    : ig === undefined ? '…' : igOk ? `Conectado${ig?.username ? ` · @${ig.username}` : ''}${validadeIg(ig) ? ` · até ${validadeIg(ig)}` : ''}` : ig?.vencido ? 'Vencida' : 'Conectar';
+    : ig === undefined ? '…' : igOk ? (ig?.username ? `@${ig.username}` : 'Conectado') /* 14/12: curto, para caber na linha; a validade aparece ao tocar e no Início */ : ig?.vencido ? 'Vencida' : 'Conectar';
   const tocarIg = () => {
     if (igLigado === false && !ig?.conectado) {
       return Alert.alert('Instagram da casa', 'Em breve você conecta o Instagram e puxa o flyer direto dos seus posts. Por enquanto, suba a arte pela galeria.');
@@ -293,11 +301,15 @@ function Integracoes({ c, localId, dono }: { c: CoresParceiro; localId: string; 
   };
 
   return (
-    <ListaGrupo titulo="Integrações" explicacao="Instagram: puxar o flyer dos posts (e, se você deixar, a equipe Dicas sobe o que você esquecer). Mercado Pago: receber os ingressos vendidos no app.">
-      {ig !== null ? <LinhaLista icone="instagram" corIcone="#C13584" nome="Instagram da casa" detalhe={igTexto} onPress={tocarIg} /> : null}
-      {igOk ? <LinhaLista icone="users" corIcone="#C13584" nome="Dicas sobe se eu esquecer" detalhe="Posts com cara de festa que você não subiu" acessorio={<InterruptorEquipeIg valor={chaveEquipe.valor} mudar={chaveEquipe.mudar} corLigado={c.verde} />} /> : null}
+    <>
+    <ListaGrupo titulo="Conexões" explicacao="Conecte uma vez e suas festas e flyers entram sozinhos para você confirmar no Início. Mercado Pago: receber os ingressos vendidos no app.">
+      {ig !== null ? <LinhaLista icone="instagram" corIcone="#C13584" nome="Instagram" detalhe={igTexto} onPress={tocarIg} /> : null}
+      {igOk ? <LinhaLista icone="users" corIcone="#C13584" nome="Dicas sobe se eu esquecer" acessorio={<InterruptorEquipeIg valor={chaveEquipe.valor} mudar={chaveEquipe.mudar} corLigado={c.verde} />} /> : null}
+      <LinhaLista icone="tag" corIcone="#C13584" nome="Ingressos" detalhe={ingressoTexto} onPress={() => setAbrirIngresso(true)} />
       <LinhaLista icone="credit-card" corIcone="#009EE3" nome="Mercado Pago" detalhe={mpTexto} onPress={tocarMp} />
     </ListaGrupo>
+      <ConectarIngresso visivel={abrirIngresso} localId={localId} aoFechar={() => setAbrirIngresso(false)} aoMudar={() => void lerFontes()} />
+    </>
   );
 }
 

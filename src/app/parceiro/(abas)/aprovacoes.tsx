@@ -203,7 +203,7 @@ export default function Aprovacoes() {
 
   return (
     <TelaTema atualizando={atualizando} aoAtualizar={atualizar}>
-      <TituloGrande titulo="Aprovações" complemento="hoje" />
+      <TituloGrande titulo="Porta" complemento="hoje" />
 
       {/* Validar: um lugar só para QR da Lista VIP, código de check-in/cupom e nome */}
       {temValidar && (

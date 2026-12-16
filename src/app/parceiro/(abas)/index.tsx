@@ -12,6 +12,8 @@ import AlertasDeAjuda from '../../../components/parceiro/AlertasDeAjuda';
 import BannerInstagram from '../../../components/parceiro/BannerInstagram';
 import CartaoPostsInstagram from '../../../components/parceiro/CartaoPostsInstagram';
 import CartaoSuaSemana from '../../../components/parceiro/CartaoSuaSemana';
+import CartaoConexoes from '../../../components/parceiro/CartaoConexoes';
+import CartaoFestasDosIngressos from '../../../components/parceiro/CartaoFestasDosIngressos';
 import AvisosNoCelular from '../../../components/AvisosNoCelular';
 import { Feather } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -398,18 +400,11 @@ export default function InicioParceiro() {
         }
       />
 
-      {/* Acima de tudo, quando existirem: "Me ajuda aqui" (migração 136), convite do plano, lembretes e "Ligue os avisos" */}
+      {/* 14/12/2026 — Início = fila do dia ("Conecte uma vez, o Dicas trabalha por você"):
+          1) ajuda urgente; 2) resumo da semana; 3) conexões (Instagram · Shotgun · Sympla) até a casa resolver;
+          4) "Para resolver hoje": o que precisa de um toque. "Subir festa", banner e cupom ficam na aba Agenda. */}
       <AlertasDeAjuda localId={localId} />
-      {localAtivo.papel !== 'porta_pin' && <BannerInstagram localId={localId} />}
-      {localAtivo.papel !== 'porta_pin' && pode('festa') && <CartaoSuaSemana localId={localId} categoria={categoria} c={c} />}
-      {localAtivo.papel !== 'porta_pin' && pode('festa') && <CartaoPostsInstagram localId={localId} categoria={categoria} c={c} />}
-      <ConviteCrescer local={localAtivo} />
-      <LembretesDoInicio />
-      {localAtivo.papel !== 'porta_pin' && (
-        <AvisosNoCelular para="casa" cores={{ card: c.bloco, borda: c.separador, texto: c.texto, dim: c.secundario, destaque: c.rosa }} />
-      )}
 
-      {/* Resumo: visitas na página (quem vê os resultados) e o que espera resposta (leva a Aprovações) */}
       <View style={{ marginTop: 8 }}>
         <CartaoResumo
           legenda={podeRes ? `Últimos ${periodo} dias` : 'Agora'}
@@ -422,21 +417,31 @@ export default function InicioParceiro() {
       {localAtivo.papel === 'porta_pin' && !!localAtivo.expira_em && (
         <Text style={[TIPO.legenda, i.nota, { color: c.secundario }]}>Acesso da porta até {hora(localAtivo.expira_em)}.</Text>
       )}
+
+      {localAtivo.papel !== 'porta_pin' && pode('festa') && (
+        <View style={{ marginTop: 12 }}><CartaoConexoes localId={localId} c={c} /></View>
+      )}
+
+      {localAtivo.papel !== 'porta_pin' && (pode('festa') || pend.total > 0) && (
+        <Text style={[i.secao, { color: c.texto }]}>Para resolver hoje</Text>
+      )}
+      {pend.total > 0 && (
+        <ListaGrupo titulo="">
+          <LinhaLista icone="check-square" corIcone="#5856D6" nome={`${pend.total} ${pend.total > 1 ? 'pedidos esperando' : 'pedido esperando'}`} detalhe="Aprovar" onPress={() => router.push('/parceiro/aprovacoes')} />
+        </ListaGrupo>
+      )}
+      {localAtivo.papel !== 'porta_pin' && pode('festa') && <CartaoFestasDosIngressos localId={localId} c={c} />}
+      {localAtivo.papel !== 'porta_pin' && pode('festa') && <CartaoPostsInstagram localId={localId} categoria={categoria} c={c} />}
+      {localAtivo.papel !== 'porta_pin' && pode('festa') && <CartaoSuaSemana localId={localId} categoria={categoria} c={c} />}
+      <LembretesDoInicio />
+      <ConviteCrescer local={localAtivo} />
+      {localAtivo.papel !== 'porta_pin' && (
+        <AvisosNoCelular para="casa" cores={{ card: c.bloco, borda: c.separador, texto: c.texto, dim: c.secundario, destaque: c.rosa }} />
+      )}
       {localAtivo.papel === 'dono' && nivel !== 'premium' && pend.total === 0 && (
         <Pressable onPress={() => router.push('/parceiro/divulgar')} accessibilityRole="link" style={i.dica}>
           <Text style={[TIPO.legenda, { color: c.rosa }]}>Apareça na Home com banner e cupons ›</Text>
         </Pressable>
-      )}
-
-      {/* Esta semana: o que a casa sobe (regras e cadeados de sempre) */}
-      {(lFesta || lAgenda || lBanner || lCupom || lReservas) && (
-        <ListaGrupo titulo="Esta semana">
-          {lFesta ? <LinhaLista icone="plus" corIcone={c.rosa} nome="Subir festa" detalhe={lFesta.situacao} bloqueado={lFesta.item.bloqueado} onPress={() => abrirItem(router, lFesta.item, localAtivo.nome)} /> : null}
-          {lAgenda ? <LinhaLista icone="calendar" corIcone="#FF2D55" nome="Agenda da semana" detalhe={detalheAgenda} bloqueado={lAgenda.item.bloqueado} onPress={() => tocarLinha(lAgenda)} /> : null}
-          {lBanner ? <LinhaLista icone="image" corIcone="#AF52DE" nome="Mudar banner" detalhe={lBanner.situacao} bloqueado={lBanner.item.bloqueado} onPress={() => tocarLinha(lBanner)} /> : null}
-          {lCupom ? <LinhaLista icone="tag" corIcone="#34C759" nome="Novo cupom" detalhe={lCupom.situacao} bloqueado={lCupom.item.bloqueado} onPress={() => tocarLinha(lCupom)} /> : null}
-          {lReservas ? <LinhaLista icone="bookmark" corIcone="#5856D6" nome={lReservas.titulo} detalhe={lReservas.situacao} bloqueado={lReservas.item.bloqueado} onPress={() => tocarLinha(lReservas)} /> : null}
-        </ListaGrupo>
       )}
 
       {/* Hoje na casa */}
@@ -491,6 +496,7 @@ const i = StyleSheet.create({
   sino: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   nota: { marginTop: 7, marginHorizontal: 16 },
   dica: { minHeight: 44, justifyContent: 'center', marginHorizontal: 16 },
+  secao: { fontSize: 20, lineHeight: 25, fontWeight: '700', marginTop: 18, marginBottom: 8, marginHorizontal: 4 },
 });
 
 // Faixa de mensagem quando não há pendências. Hoje mostra a saudação; é aqui que entram as

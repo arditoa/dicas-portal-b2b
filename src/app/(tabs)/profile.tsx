@@ -104,7 +104,7 @@ function GrupoRecolhivel({ chave, titulo, resumo, icone, cor, abertoInicial = tr
     <>
       <Pressable
         onPress={alternar}
-        style={({ pressed }) => [styles.grupoCabeca, { backgroundColor: `${cor}24`, borderColor: `${cor}55` }, aberto && { marginBottom: 8 }, pressed && { opacity: 0.8 }]}
+        style={({ pressed }) => [styles.grupoCabeca, { backgroundColor: `${cor}24`, borderColor: `${cor}55` }, aberto && { marginBottom: 10 }, pressed && { opacity: 0.8 }]}
         accessibilityRole="button"
         accessibilityState={{ expanded: aberto }}
         accessibilityLabel={`${titulo}, ${aberto ? 'recolher' : 'expandir'}`}
@@ -831,7 +831,7 @@ export default function ProfileScreen() {
                     título em negrito, nome da casa como subtítulo, borda e fundo suaves na cor do modo, seta. */}
                 {ehParceiro && localParceiro && (
                   <Pressable
-                    style={({ pressed }) => [styles.grupoCabeca, { marginTop: 0, backgroundColor: `${COR_MODO_PARCEIRO}24`, borderColor: `${COR_MODO_PARCEIRO}55` }, ehEquipeDicas && { marginBottom: 8 }, pressed && { opacity: 0.8 }]}
+                    style={({ pressed }) => [styles.grupoCabeca, { marginTop: 0, backgroundColor: `${COR_MODO_PARCEIRO}24`, borderColor: `${COR_MODO_PARCEIRO}55` }, ehEquipeDicas && { marginBottom: 10 }, pressed && { opacity: 0.8 }]}
                     onPress={() => { definirModo('parceiro'); router.push('/parceiro' as any); }}
                     accessibilityRole="button"
                     accessibilityLabel={`${t('conta.modoParceiro')}, ${localParceiro.nome}`}
@@ -928,7 +928,8 @@ const styles = StyleSheet.create({
   atalhoTxt: { color: '#DCD5E8', fontSize: 12, fontWeight: '600' },
   // 02/12/2026: mesmo título de seção do app todo e espaçamento igual entre os grupos (28 antes, 10 depois)
   grupoTituloNovo: { ...TITULO_SECAO, marginTop: 28, marginBottom: 10, marginHorizontal: 4 },
-  grupoCabeca: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, marginTop: 14, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 18, borderWidth: 1 },
+  grupoCabeca: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, marginTop: 10, // 14/12: mesmo espaço (10) entre todas as caixas
+    paddingHorizontal: 14, paddingVertical: 10, borderRadius: 18, borderWidth: 1 },
   grupoCabecaTxt: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
   grupoResumo: { color: '#CFC6E4', fontSize: 12, marginTop: 2 },
   grupoNovo: { backgroundColor: '#1C1530', borderRadius: 18, overflow: 'hidden' },

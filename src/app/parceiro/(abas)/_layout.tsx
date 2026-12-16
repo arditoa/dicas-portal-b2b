@@ -35,16 +35,18 @@ export default function AbasDoParceiro() {
           // Etapa 6 — aparelho da porta (código + senha) não tem Início: fica em Aprovações (GuardaDoAcesso leva para lá).
           options={{ title: 'Início', href: localAtivo.papel === 'porta_pin' ? null : undefined }}
         />
-        <Tabs.Screen name="divulgar" options={{ title: 'Divulgar', href: tem('divulgar') ? undefined : null }} />
-        <Tabs.Screen name="fidelizar" options={{ title: 'Fidelizar', href: tem('fidelizar') ? undefined : null }} />
+        {/* 14/12/2026 — nomes que a equipe do bar fala: Agenda (era Divulgar), Porta (era Aprovações), Clientes (era Fidelizar).
+            As rotas continuam as mesmas (divulgar, aprovacoes, fidelizar), então links e avisos antigos seguem funcionando. */}
+        <Tabs.Screen name="divulgar" options={{ title: 'Agenda', href: tem('divulgar') ? undefined : null }} />
         <Tabs.Screen
           name="aprovacoes"
           options={{
-            title: 'Aprovações',
+            title: 'Porta',
             href: tem('operacao') ? undefined : null,
             tabBarBadge: pend.total > 0 ? (pend.total > 99 ? '99+' : pend.total) : undefined,
           }}
         />
+        <Tabs.Screen name="fidelizar" options={{ title: 'Clientes', href: tem('fidelizar') ? undefined : null }} />
         <Tabs.Screen name="espaco" options={{ title: 'Meu espaço' }} />
       </Tabs>
     </EspacoDaBarra.Provider>

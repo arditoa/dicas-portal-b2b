@@ -12,7 +12,7 @@ export default function NotFoundScreen() {
         <Text style={styles.title}>Esta tela não existe.</Text>
         <Text style={styles.subtitle}>O link que você seguiu pode estar quebrado ou a tela foi movida.</Text>
 
-        <Link href="/(tabs)/" asChild>
+        <Link href="/(tabs)" asChild>
           <TouchableOpacity style={styles.button}>
             <Text style={styles.buttonText}>Voltar para o Início</Text>
           </TouchableOpacity>

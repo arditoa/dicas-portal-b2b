@@ -8,6 +8,7 @@ import { createElement, useCallback, useEffect, useMemo, useRef, useState } from
 import { Linking } from 'react-native';
 
 import CartaoCarnaval from '../components/CartaoCarnaval';
+import { FaixaCarnavalComJanela } from '../components/publico/FaixaCarnaval';
 import type { Anuncio } from '../components/CarrosselAnuncios';
 import { useAuth } from './authContext';
 import { registrarAviso } from './avisos';
@@ -160,7 +161,10 @@ export function useAnunciosApp(
         rotulo,
         // 09/12/2026 — o banner do Carnaval usa cartão próprio: contagem regressiva + "Avise-me" que grava + janela "O que vem por aí".
         custom: b.chave === 'carnaval2027'
-          ? createElement(CartaoCarnaval, { onToque: () => registrar(b.id, 'clique'), compacto: tela === 'trip' })
+          // 14/12/2026 — na Trip, a mesma faixa fina da Home nova (por enquanto só no Expo Go, como a Home nova).
+          ? (tela === 'trip'
+            ? createElement(FaixaCarnavalComJanela, { semMargem: true, onToque: () => registrar(b.id, 'clique') })
+            : createElement(CartaoCarnaval, { onToque: () => registrar(b.id, 'clique'), compacto: tela === 'trip' }))
           : b.chave ? extras?.custom?.[b.chave] : undefined,
         onPress: () => {
           registrar(b.id, 'clique');

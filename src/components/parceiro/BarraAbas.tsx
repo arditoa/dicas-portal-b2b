@@ -12,9 +12,9 @@ type NomeIcone = React.ComponentProps<typeof Ionicons>['name'];
 /** Ícone de cada aba (parado / ativa), pelo nome do arquivo da rota. */
 export const ICONES_ABAS: Record<string, [NomeIcone, NomeIcone]> = {
   index: ['home-outline', 'home'],
-  divulgar: ['paper-plane-outline', 'paper-plane'],
-  fidelizar: ['heart-outline', 'heart'],
-  aprovacoes: ['checkbox-outline', 'checkbox'],
+  divulgar: ['calendar-outline', 'calendar'], // 14/12: aba Agenda
+  fidelizar: ['people-outline', 'people'], // 14/12: aba Clientes
+  aprovacoes: ['qr-code-outline', 'qr-code'], // 14/12: aba Porta
   espaco: ['storefront-outline', 'storefront'],
 };
 

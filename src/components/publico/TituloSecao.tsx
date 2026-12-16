@@ -35,7 +35,7 @@ const s = StyleSheet.create({
   // 02/12/2026: mesmo título discreto da Home e das categorias (antes 20 negrito).
   texto: { ...TITULO_SECAO, color: COR.texto, flexShrink: 1 },
   link: { minHeight: 44, justifyContent: 'center' },
-  linkTxt: { color: COR.rosa, fontSize: 15, fontWeight: '500' },
+  linkTxt: { color: COR.rosa, fontSize: 14, fontWeight: '500' },
   // 02/12/2026: "Ver tudo" numa pílula discreta com seta (mesmo da Home)
   // 09/12/2026: link só em texto rosa, sem pílula (estilo iFood).
   linkPilula: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingVertical: 4 },

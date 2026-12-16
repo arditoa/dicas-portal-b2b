@@ -4,7 +4,7 @@
 // cadastro), agrupadas sem diferenciar maiúscula/minúscula; quem não informou cai em "Outros".
 import { Feather } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { useRef, useState } from 'react';
+import { type ComponentRef, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 
 import { useAuth } from '../lib/authContext';
@@ -91,7 +91,7 @@ export default function SubcategoriaBanners({ grupos, onAbrir, defs, selecionada
     return !(estado?.breve.has(g.chave) ? true : estado?.ativas.has(g.chave) ? false : !!d?.breve || g.qtd === 0);
   });
   const larg = largura ? largura : compacto ? Math.max(64, Math.min(84, Math.floor((width - 32) / Math.max(abertas.length, 1)))) : Math.floor((width - 32) / 4); // 02/12/2026: mesma grade de 4 da Home
-  const refRolagem = useRef<ScrollView>(null);
+  const refRolagem = useRef<ComponentRef<typeof ScrollView>>(null);
   const [rol, setRol] = useState({ x: 0, conteudo: 0, visivel: 0 });
   const temMais = rol.conteudo > rol.visivel + 8 && rol.x + rol.visivel < rol.conteudo - 8;
   if (abertas.length === 0) return null;

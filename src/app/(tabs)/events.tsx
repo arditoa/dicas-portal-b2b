@@ -41,6 +41,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../../lib/authContext';
 import { CATEGORIAS, SUBTITULO_CATEGORIA } from '../../lib/categorias';
 import { deveExibirGlow, estaFixadoEm } from '../../lib/destaque';
+import { festasEmDestaque } from '../../lib/eventosRecomendados';
 import { supabase } from '../../lib/supabase';
 import { ESTILO_ALIAS, GRUPOS_EVENTO, LEGADO_EVENTO, PUBLICO_FESTA_CADASTRO, TAGS_EVENTO_AUTOMATICAS, rotuloTag, slugTag } from '../../lib/taxonomia';
 import { useRastrearTela } from '../../lib/usoTelas';
@@ -77,8 +78,6 @@ const TIPOS_EVENTO_CHIPS: { id: string; rotulo: string; tags: string[]; musica: 
   { id: 'cultura', rotulo: 'Cultura e encontros', tags: ['exposicao', 'cinema', 'feira', 'parada', 'encontro', 'networking', 'congresso', 'conferencia', 'gastronomia'], musica: false },
 ];
 
-// 23/11: no carrossel "Em destaque" de Eventos, eventos do plano de casas de outras categorias (bares etc.) ocupam no máximo 4 vagas.
-const MAX_OUTRAS_CATEGORIAS = 4;
 // 23/11: agenda dos bares fica numa faixa separada, depois das festas, com 6 por vez e "Ver mais".
 const AGENDA_POR_VEZ = 6;
 
@@ -292,7 +291,7 @@ export default function EventsScreen() {
   useEffect(() => { if (agendaParam === '1') { setSoAgenda(true); setVerTodaAgenda(true); } }, [agendaParam]);
   // 03/12/2026 — Termômetro › "Ver o que tem hoje": abre a aba já em "Hoje" (t muda a cada toque, para valer de novo)
   const { quando: quandoParam, t: toqueParam } = useLocalSearchParams<{ quando?: string; t?: string }>();
-  useEffect(() => { if (quandoParam === 'hoje') { setDateFilter('hoje'); setVerTodaAgenda(false); } }, [quandoParam, toqueParam]);
+  useEffect(() => { if (quandoParam === 'hoje' || quandoParam === 'semana') { setDateFilter(quandoParam); setSoAgenda(false); setVerTodaAgenda(false); } }, [quandoParam, toqueParam]);
   const [selectedTipo, setSelectedTipo] = useState<string | null>(null);
   const [selectedMusic, setSelectedMusic] = useState<string | null>(null);
   // Entrada: 'gratis' | 'ate30' | 'vip' (filtro do topo)
@@ -606,37 +605,8 @@ export default function EventsScreen() {
     return () => { vivo = false; };
   }, []);
 
-  const festasPagas = useMemo(() => {
-    const agora = Date.now();
-    const fimDe = (ev: EventItem) => new Date(ev.data_fim || ev.data_inicio).getTime() + 6 * 3600 * 1000;
-    const porData = (a: EventItem, b: EventItem) => new Date(a.data_inicio).getTime() - new Date(b.data_inicio).getTime();
-    const marcaComPlano = (ev: EventItem) =>
-      (!!ev.local_id && idsFundadorEv.has(ev.local_id)) ||
-      ((ev.locais?.plano_comercial === 'fundador' || ev.locais?.plano_comercial === 'premium') && (ev.locais?.plano_comercial_status ?? 'ativo') === 'ativo');
-    // 157 (18/11) — cada destaque tem uma janela: de destaque_inicio até o dia do evento (7, 15 ou 21 dias).
-    // Sem destaque_inicio (antigos): o do plano fica até o dia; Intermediário e avulso, véspera e dia.
-    const vespera = (ev: EventItem) => { const ini = new Date(ev.data_inicio); return new Date(ini.getFullYear(), ini.getMonth(), ini.getDate() - 1).getTime(); };
-    const abre = (ev: EventItem, padrao: number) => (ev.destaque_inicio ? new Date(`${ev.destaque_inicio.slice(0, 10)}T00:00:00`).getTime() : padrao);
-    const noAr = (ev: EventItem, padrao: number) => agora >= abre(ev, padrao) && agora <= fimDe(ev);
-    const rank = (ev: EventItem) => (ev.locais?.plano_comercial === 'fundador' || (!!ev.local_id && idsFundadorEv.has(ev.local_id)) ? 0 : 1);
-    const doPlano = events
-      .filter((ev) => (ev.destaque_secoes || []).includes('plano_festa') && marcaComPlano(ev) && noAr(ev, 0))
-      .sort((x, y) => rank(x) - rank(y) || porData(x, y));
-    const doIntermediario = events
-      .filter((ev) => (ev.destaque_secoes || []).includes('plano_festa') && !marcaComPlano(ev) && ev.locais?.plano_comercial === 'intermediario' && noAr(ev, vespera(ev)))
-      .sort(porData);
-    const idsPlano = new Set([...doPlano, ...doIntermediario].map((ev) => ev.id));
-    const avulsas = events
-      .filter((ev) => !idsPlano.has(ev.id) && (ev.destaque_secoes || []).includes('patrocinado') && noAr(ev, vespera(ev)))
-      .sort(porData)
-      .slice(0, 24);
-    // 23/11: quem paga para aparecer em Festas vem antes. Eventos que vêm de graça no plano de bares e outras
-    // categorias entram por último, no máximo 4 por vez, e nunca passam do total de 24.
-    const ehDeFestas = (ev: EventItem) => !ev.locais?.categoria || ev.locais.categoria === 'eventos';
-    const planoFestas = doPlano.filter(ehDeFestas);
-    const planoOutras = doPlano.filter((ev) => !ehDeFestas(ev)).slice(0, MAX_OUTRAS_CATEGORIAS);
-    return [...planoFestas, ...doIntermediario, ...avulsas, ...planoOutras].slice(0, 24);
-  }, [events, idsFundadorEv]);
+  // 16/12/2026: regra movida para lib/eventosRecomendados.ts (a Home usa a mesma em "Eventos Recomendados").
+  const festasPagas = useMemo(() => festasEmDestaque(events, idsFundadorEv), [events, idsFundadorEv]);
 
   // A faixa de festas pagas acompanha o ícone escolhido (só as desse tipo).
   const festasPaginadas = selectedSub ? festasPagas.filter((ev) => subsDoEvento(ev).includes(selectedSub)) : festasPagas;
@@ -1193,7 +1163,8 @@ export default function EventsScreen() {
   );
   return (
     <View style={styles.container}>
-      <FundoCidadeHome cidade={cidadeAtual.cidade} scrollY={scrollYTela} />
+      {/* 16/12/2026 (Andrea): degradê roxo da Home no lugar da foto da cidade. */}
+      <FundoCidadeHome cidade={cidadeAtual.cidade} scrollY={scrollYTela} suave />
       {/* 01/12/2026 — aba Eventos com o cabeçalho único das abas (logo igual à Home) + título e cidade.
           A página do tipo (/eventos/[tipo]) é tela interna: voltar + cidade. */}
       {modoTipo ? (

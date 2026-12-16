@@ -68,7 +68,7 @@ export default function Fidelizar() {
 
   return (
     <TelaTema atualizando={podeVer && carregando && clientes.length > 0} aoAtualizar={() => void atualizar()}>
-      <TituloGrande titulo="Fidelizar" complemento={podeVer ? 'últimos 90 dias' : undefined} />
+      <TituloGrande titulo="Clientes" complemento={podeVer ? 'últimos 90 dias' : undefined} />
 
       {podeVer && (erro === 'atualizar' ? (
         <Text style={[TIPO.detalhe, st.aviso, { color: c.secundario, backgroundColor: c.bloco }]}>A lista de clientes chega com a próxima atualização do sistema.</Text>

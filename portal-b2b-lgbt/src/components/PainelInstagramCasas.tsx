@@ -3,9 +3,10 @@
 // Fila imediata dos posts que as casas conectadas publicaram. A equipe Dicas marca com o tick e sobe no lugar da casa
 // (Agenda do bar ou Festa), só quando a casa deixou ("Deixar o Dicas subir meus eventos se eu esquecer").
 // A casa vê no Início do app o aviso "A equipe Dicas subiu…".
-import { AlertTriangle, Check, ExternalLink, Instagram, Loader2, RefreshCw, Upload, X } from 'lucide-react';
+import { AlertTriangle, Check, ExternalLink, Instagram, Link2, Loader2, RefreshCw, Upload, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
+import ConectarCasaAdm from './ConectarCasaAdm';
 
 type Post = {
   local_id: string; post_id: string; link: string | null; imagem: string | null; legenda: string | null; tipo: string | null;
@@ -14,7 +15,7 @@ type Post = {
 };
 type Casa = {
   local_id: string; nome: string; cidade: string; categoria: string; plano: string; aprovada: boolean; username: string | null;
-  equipe_pode_subir: boolean; vencido: boolean; sincronizado_em: string | null; sincronizado_erro: string | null;
+  fontes?: string[]; equipe_pode_subir: boolean; vencido: boolean; sincronizado_em: string | null; sincronizado_erro: string | null;
   pode_agenda: boolean; pode_festa: boolean; destino_sugerido: 'agenda' | 'festa'; esperando: number; posts: Post[];
 };
 type Edicao = { destino: 'agenda' | 'festa'; titulo: string; data: string; hora: string };
@@ -55,6 +56,7 @@ export default function PainelInstagramCasas() {
   const [edicoes, setEdicoes] = useState<Record<string, Edicao>>({});
   const [ocupado, setOcupado] = useState<'' | 'subir' | 'ignorar' | 'sinc'>('');
   const [resultados, setResultados] = useState<Resultado[]>([]);
+  const [conectando, setConectando] = useState(false);
 
   const carregar = useCallback(async () => {
     setCarregando(true); setErro('');
@@ -113,6 +115,7 @@ export default function PainelInstagramCasas() {
 
   return (
     <div className="flex flex-col gap-4 max-w-6xl">
+      {conectando && <ConectarCasaAdm aoFechar={() => setConectando(false)} aoMudar={() => void carregar()} />}
       {/* Filtros e ações */}
       <section className="bg-[#161520] border border-[#232230] rounded-2xl p-4 flex flex-wrap items-center gap-3 sticky top-0 z-10">
         <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={soFesta} onChange={(e) => setSoFesta(e.target.checked)} /> Só “parece festa”</label>
@@ -123,6 +126,9 @@ export default function PainelInstagramCasas() {
           {cidades.map((c) => <option key={c} value={c}>{c}</option>)}
         </select>
         <div className="flex-1" />
+        <button onClick={() => setConectando(true)} className="flex items-center gap-1.5 text-xs px-3 py-2 rounded-lg border border-[#2A2937] hover:border-[#E1306C]">
+          <Link2 size={14} /> Conectar casa
+        </button>
         <button onClick={() => sincronizar()} disabled={!!ocupado} className="flex items-center gap-1.5 text-xs px-3 py-2 rounded-lg border border-[#2A2937] hover:border-[#E1306C] disabled:opacity-50">
           {ocupado === 'sinc' ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />} Ler Instagram de todas
         </button>
@@ -162,7 +168,8 @@ export default function PainelInstagramCasas() {
                     {c.username && <a href={`https://instagram.com/${c.username}`} target="_blank" rel="noreferrer" className="text-xs text-[#A0A0B2] hover:text-white">@{c.username}</a>}
                     <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#232230]">{PLANO[c.plano] || c.plano}</span>
                     {c.esperando > 0 && <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#E1306C33] text-[#FF8FB8]">{c.esperando} festa(s) esperando</span>}
-                    {!c.equipe_pode_subir && <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#F2C94C22] text-[#F2C94C]">Casa desligou “Deixar o Dicas subir”</span>}
+                    {(c.fontes || []).map((f) => <span key={f} className="text-[10px] px-2 py-0.5 rounded-full bg-[#C1358422] text-[#E1306C] capitalize">{f}</span>)}
+                    {!c.equipe_pode_subir && <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#F2C94C22] text-[#F2C94C]">{c.username ? 'Casa desligou “Deixar o Dicas subir”' : 'Sem autorização da casa para a equipe subir'}</span>}
                     {c.vencido && <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#FF6B6B22] text-[#FF6B6B]">Conexão vencida</span>}
                     <div className="flex-1" />
                     <span className="text-[11px] text-[#626274]" title={c.sincronizado_erro || ''}>

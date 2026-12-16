@@ -506,7 +506,7 @@ export default function ExploreScreen() {
 
         {/* 12/12/2026 — UMA fileira só (rola para o lado): "Aberto agora", "Festas hoje", um separador fino e as categorias.
             Os outros filtros rápidos (Lugar seguro, Com cupom, Prove grátis) ficam dentro de Filtros. */}
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rapidosLinha} style={{ marginTop: 6 }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rapidosLinha} style={{ marginTop: 10 }}>
           {RAPIDOS.filter((r) => r.k === 'aberto' || r.k === 'festa').map((r) => {
             const on = rapidos.includes(r.k);
             return (
@@ -826,11 +826,11 @@ const styles = StyleSheet.create({
   badgeFiltro: { position: 'absolute', top: -2, right: -2, backgroundColor: COLORS.pink, borderRadius: 9, minWidth: 18, height: 18, paddingHorizontal: 4, justifyContent: 'center', alignItems: 'center' },
   badgeFiltroText: { color: COR.textoSobreRosa, fontSize: 10, fontWeight: '800' },
 
-  rapidosLinha: { gap: 5, paddingHorizontal: 12, alignItems: 'center' },
+  rapidosLinha: { gap: 8, paddingHorizontal: 12, paddingVertical: 4, alignItems: 'center' }, // 14/12: mais respiro entre a busca e as pílulas, e entre elas
   rapido: { height: 30, paddingHorizontal: 11, borderRadius: 999, backgroundColor: '#161520', borderWidth: 1, borderColor: '#232230', justifyContent: 'center', boxShadow: '0px 4px 12px rgba(0,0,0,0.35)' },
   rapidoOn: { backgroundColor: COLORS.pink, borderColor: COLORS.pink },
   rapidoTxt: { color: COLORS.textPrimary, fontSize: 12, fontWeight: '700' },
-  chipSeparador: { width: 1, height: 18, backgroundColor: 'rgba(255,255,255,0.22)', marginHorizontal: 2 },
+  chipSeparador: { width: 1, height: 18, backgroundColor: 'rgba(255,255,255,0.22)', marginHorizontal: 0 },
 
   coresLinha: { alignItems: 'flex-end', marginTop: 8, marginHorizontal: 16 },
   coresTopo: { flexDirection: 'row', justifyContent: 'space-between', alignSelf: 'stretch', alignItems: 'center' },

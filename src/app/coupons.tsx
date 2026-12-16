@@ -16,6 +16,8 @@ import {
 import { useAuth } from '../lib/authContext';
 import { supabase } from '../lib/supabase';
 import { TITULO_SECAO } from '../constants/theme';
+import { useCidadeAtual } from '../hooks/useCidadeAtual';
+import { dentroDaJanela, textoJanela } from '../lib/janelaCupom';
 
 // Rodada 59 (parte 8) — mesmo bug de favorites.tsx (Meus Locais Salvos):
 // esta tela inteira era MOCK_COUPONS, nunca ligada em nada real. Andrea
@@ -49,6 +51,27 @@ interface CupomResgatado {
   cupons: { titulo: string; locais: { nome: string } | null } | null;
 }
 
+// 16/12/2026 — "Cupons para usar agora": cupons ativos das casas da cidade do usuário (antes a tela só mostrava histórico
+// e ficava vazia). Toque abre a página do local, onde está o check-in. Premium/Fundador primeiro.
+interface CupomDisponivel {
+  id: string;
+  titulo: string;
+  vitrine_oferta: string | null;
+  valido_ate: string | null;
+  dias_semana: number[] | null;
+  hora_inicio: string | null;
+  hora_fim: string | null;
+  locais: { id: string; nome: string; cidade: string | null; bairro: string | null; plano_comercial: string | null; plano_comercial_status: string | null } | null;
+}
+
+const semAcento = (c?: string | null) => (c || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+function ordemPlano(l: CupomDisponivel['locais']): number {
+  if (!l || (l.plano_comercial_status ?? 'ativo') !== 'ativo') return 3;
+  if (l.plano_comercial === 'fundador' || l.plano_comercial === 'premium') return 0;
+  if (l.plano_comercial === 'intermediario') return 1;
+  return 2;
+}
+
 export default function CouponsScreen() {
   const router = useRouter();
   const { user, session } = useAuth();
@@ -56,6 +79,31 @@ export default function CouponsScreen() {
   const [resgatados, setResgatados] = useState<CupomResgatado[]>([]);
   const [confirmados, setConfirmados] = useState<CheckinConfirmado[]>([]);
   const [loading, setLoading] = useState(true);
+  const cidadeAtual = useCidadeAtual();
+  const [disponiveis, setDisponiveis] = useState<CupomDisponivel[]>([]);
+
+  useEffect(() => {
+    let vivo = true;
+    (async () => {
+      const agora = new Date().toISOString();
+      const { data, error } = await supabase
+        .from('cupons')
+        .select('id, titulo, vitrine_oferta, valido_ate, dias_semana, hora_inicio, hora_fim, locais!inner(id, nome, cidade, bairro, status, plano_comercial, plano_comercial_status)')
+        .eq('ativo', true)
+        .eq('locais.status', 'aprovado')
+        .or(`valido_de.is.null,valido_de.lte.${agora}`)
+        .or(`valido_ate.is.null,valido_ate.gte.${agora}`)
+        .limit(120);
+      if (!vivo || error) return;
+      const alvo = semAcento(cidadeAtual.cidade);
+      const lista = ((data as any[]) || []) as CupomDisponivel[];
+      const daCidade = alvo ? lista.filter((c) => semAcento(c.locais?.cidade) === alvo) : lista;
+      daCidade.sort((a, b) => ordemPlano(a.locais) - ordemPlano(b.locais)
+        || Number(dentroDaJanela(b.dias_semana, b.hora_inicio, b.hora_fim)) - Number(dentroDaJanela(a.dias_semana, a.hora_inicio, a.hora_fim)));
+      setDisponiveis(daCidade);
+    })();
+    return () => { vivo = false; };
+  }, [cidadeAtual.cidade]);
 
   const carregar = useCallback(async () => {
     if (!user?.id) {
@@ -112,12 +160,41 @@ export default function CouponsScreen() {
 
   const semNada = pendentes.length === 0 && resgatados.length === 0 && confirmados.length === 0;
 
+  const blocoDisponiveis = disponiveis.length > 0 ? (
+    <>
+      <Text style={styles.sectionLabel}>Para usar agora{cidadeAtual.cidade ? ` em ${cidadeAtual.cidade}` : ''}</Text>
+      {disponiveis.map((c) => {
+        const vale = dentroDaJanela(c.dias_semana, c.hora_inicio, c.hora_fim);
+        const janela = textoJanela(c.dias_semana, c.hora_inicio, c.hora_fim);
+        const extra = [janela, c.valido_ate ? `até ${new Date(c.valido_ate).toLocaleDateString('pt-BR')}` : ''].filter(Boolean).join(' · ');
+        return (
+          <TouchableOpacity key={c.id} activeOpacity={0.85} style={styles.ofertaCard} onPress={() => c.locais?.id && router.push(`/business/${c.locais.id}` as any)}>
+            <View style={[styles.ofertaIcone, { backgroundColor: vale ? '#E1306C26' : '#FFFFFF12' }]}>
+              <Feather name="tag" size={20} color={vale ? '#E1306C' : '#A0A0B0'} />
+            </View>
+            <View style={{ flex: 1, gap: 3 }}>
+              <Text style={styles.ofertaLocal} numberOfLines={1}>{c.locais?.nome || 'Local'}{c.locais?.bairro ? ` · ${c.locais.bairro}` : ''}</Text>
+              <Text style={styles.ofertaTitulo} numberOfLines={2}>{(c.vitrine_oferta || c.titulo).replace(/\.$/, '')}</Text>
+              <View style={styles.ofertaLinha}>
+                <View style={[styles.ofertaPilula, { backgroundColor: vale ? '#E1306C' : '#2D2B3D' }]}>
+                  <Text style={[styles.ofertaPilulaTxt, { color: vale ? '#FFF' : '#C9C8D6' }]}>{vale ? 'Vale agora' : 'Em breve'}</Text>
+                </View>
+                {!!extra && <Text style={styles.ofertaExtra} numberOfLines={1}>{extra}</Text>}
+              </View>
+            </View>
+            <Feather name="chevron-right" size={20} color="#626274" />
+          </TouchableOpacity>
+        );
+      })}
+    </>
+  ) : null;
+
   return (
     <View style={styles.container}>
       <SafeAreaView style={{ flex: 1 }}>
         {/* 03/12/2026 — cabeçalho padrão (TopoApp + título discreto) */}
         <TopoApp voltar comInsets={false} />
-        <View style={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 4 }}><TituloTela titulo="Meus cupons e check-ins" subtitulo="Cupons para usar e o que você já resgatou." discreto semMargem /></View>
+        <View style={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 4 }}><TituloTela titulo="Cupons" discreto semMargem /></View>
 
         {!session ? (
           <View style={styles.emptyBox}>
@@ -128,16 +205,15 @@ export default function CouponsScreen() {
           <View style={{ paddingTop: 60, alignItems: 'center' }}>
             <ActivityIndicator color="#E1306C" />
           </View>
-        ) : semNada ? (
+        ) : semNada && disponiveis.length === 0 ? (
           <View style={styles.emptyBox}>
             <Feather name="tag" size={28} color="#626274" />
             <Text style={styles.emptyText}>
-              Você ainda não fez check-in em nenhum cupom. Abra a página de um local com cupom ativo e
-              toque em &quot;Fazer check-in pra resgatar&quot;.
+              Ainda não há cupons ativos na sua cidade. Quando as casas lançarem, eles aparecem aqui para você fazer o check-in.
             </Text>
           </View>
         ) : (
-          <ScrollView contentContainerStyle={{ padding: 20, gap: 12 }}>
+          <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 40, gap: 12 }}>
             {pendentes.length > 0 && (
               <>
                 <Text style={styles.sectionLabel}>Aguardando confirmação na casa</Text>
@@ -163,6 +239,8 @@ export default function CouponsScreen() {
                 ))}
               </>
             )}
+
+            {blocoDisponiveis}
 
             {confirmados.length > 0 && (
               <>
@@ -221,6 +299,14 @@ const styles = StyleSheet.create({
   emptyBox: { alignItems: 'center', gap: 10, marginTop: 60, paddingHorizontal: 40 },
   emptyText: { fontSize: 12, color: '#A0A0B0', textAlign: 'center', lineHeight: 18 },
   sectionLabel: { ...TITULO_SECAO, marginBottom: -2, marginTop: 4 },
+  ofertaCard: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#1C1B26', borderRadius: 18, borderWidth: 1, borderColor: '#2D2B3D', padding: 14 },
+  ofertaIcone: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  ofertaLocal: { fontSize: 12, color: '#A0A0B0' },
+  ofertaTitulo: { fontSize: 16, fontWeight: '800', color: '#FFF', lineHeight: 21 },
+  ofertaLinha: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
+  ofertaPilula: { paddingHorizontal: 9, paddingVertical: 3, borderRadius: 999 },
+  ofertaPilulaTxt: { fontSize: 11, fontWeight: '800' },
+  ofertaExtra: { fontSize: 12, color: '#A0A0B0', flexShrink: 1 },
   couponCard: { backgroundColor: '#1C1B26', borderRadius: 16, overflow: 'hidden', borderWidth: 1, borderColor: '#2D2B3D' },
   badgeStrip: { paddingHorizontal: 14, paddingVertical: 6 },
   discountText: { color: '#FFF', fontWeight: '800', fontSize: 12 },

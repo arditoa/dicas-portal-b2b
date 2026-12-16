@@ -5,7 +5,7 @@ import { estiloDoCartao } from '../../lib/estiloBanner';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import TourInicial from '../../components/TourInicial';
 import { useAlvoTour } from '../../lib/tourAlvos';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -37,6 +37,7 @@ import CabecalhoAba from '../../components/CabecalhoAba';
 import DestaqueHora, { ParceiroHora } from '../../components/DestaqueHora';
 import FundoDegrade from '../../components/FundoDegrade';
 import FundoCidadeHome from '../../components/FundoCidadeHome';
+import Svg, { Defs, LinearGradient as SvgGradiente, Rect as SvgRet, Stop as SvgParada } from 'react-native-svg';
 import FundoFaixaPremium from '../../components/FundoFaixaPremium';
 import { useCidadeAtual } from '../../hooks/useCidadeAtual';
 import EscolherCidade from '../../components/EscolherCidade';
@@ -58,6 +59,10 @@ import { buscarComunicacao, buscarPatrociniosLote, Comunicacao, Patrocinio, regi
 import FileiraCartazes, { Cartaz } from '../../components/publico/FileiraCartazes';
 import FileiraBeneficios from '../../components/publico/FileiraBeneficios';
 import BannerExperiencias from '../../components/publico/BannerExperiencias';
+import FileiraEventos from '../../components/publico/FileiraEventos';
+import CartoesEmAlta from '../../components/publico/CartoesEmAlta';
+import FaixaCarnaval from '../../components/publico/FaixaCarnaval';
+import CartaoCarnaval from '../../components/CartaoCarnaval';
 import {
   compararDestaque,
   ehPremiumAtivo,
@@ -243,6 +248,10 @@ function FaixaPremium({
 
 // Faixa "Hoje · 14h · …" da Home: desligada a pedido da Andrea (out/2026). Para voltar, troque para true.
 const MOSTRAR_FAIXA_HOJE = false;
+// 14/12/2026 — Home nova (proposta aprovada no desenho "Home do Dicas: nova proposta"): faixa fina do Carnaval, categorias em círculo,
+// Em alta em cartões largos com nota real e benefício. Por enquanto só no Expo Go (modo de desenvolvimento) para a Andrea decidir os ajustes;
+// publicar não muda nada para o público. Para lançar: troque por `true`.
+const HOME_NOVA = true; // 14/12/2026: aprovada pela Andrea no Expo Go e liberada para todos
 
 // Enquanto não há premium suficiente: faixa fina com o que acontece hoje,
 // trocando sozinha a cada 4 s (esmaece de um item para o outro).
@@ -412,7 +421,7 @@ export default function HomeScreen() {
   const [catRolou, setCatRolou] = useState(false);
   const [catsAbertas, setCatsAbertas] = useState(false);
   // 12/12/2026 — categorias em no máximo 2 fileiras; o que passar de 10 rola para o lado, com setinha.
-  const refCats = useRef<ScrollView>(null);
+  const refCats = useRef<ComponentRef<typeof ScrollView>>(null);
   const [rolCats, setRolCats] = useState({ x: 0, conteudo: 0, visivel: 0 });
   const [breveAberto, setBreveAberto] = useState(false);
   // 02/12/2026 — primeiro nome para a saudação e "Últimas casas" (guardadas no aparelho ao abrir uma casa).
@@ -445,6 +454,27 @@ export default function HomeScreen() {
   const [aprovadosHome, setAprovadosHome] = useState<LocalCard[]>([]);
   const [servicosPool, setServicosPool] = useState<LocalCard[]>([]);
   const [emAltaPoolTodos, setEmAltaPoolTodos] = useState<LocalCard[]>([]);
+  // 14/12/2026 — produtora de festa (categoria eventos) só entra no Em alta com festa aprovada nos próximos 30 dias;
+  // o cartão mostra o flyer dessa próxima festa e a data. Antes entrava qualquer uma com foto (ex.: flyer de festa que já passou).
+  const [proximasFestas, setProximasFestas] = useState<Record<string, { id: string; data: string; foto: string | null }>>({});
+  useEffect(() => {
+    let vivo = true;
+    const agora = new Date();
+    const ate = new Date(agora.getTime() + 30 * 86400000);
+    void supabase.from('eventos').select('id, local_id, data_inicio, data_fim, foto_capa_url, capa_url').eq('status', 'aprovado')
+      .not('local_id', 'is', null).gte('data_inicio', new Date(agora.getTime() - 12 * 3600000).toISOString()).lte('data_inicio', ate.toISOString())
+      .order('data_inicio').then(({ data }) => {
+        if (!vivo || !data) return;
+        const mapa: Record<string, { id: string; data: string; foto: string | null }> = {};
+        for (const e of data as any[]) {
+          const fim = e.data_fim ? new Date(e.data_fim).getTime() : new Date(e.data_inicio).getTime() + 8 * 3600000;
+          if (fim < agora.getTime()) continue; // já acabou
+          if (!mapa[e.local_id]) mapa[e.local_id] = { id: e.id, data: e.data_inicio, foto: e.foto_capa_url || e.capa_url || null };
+        }
+        setProximasFestas(mapa);
+      }, () => {});
+    return () => { vivo = false; };
+  }, []);
   const [cfgRodizio, setCfgRodizio] = useState<ConfigRodizio>(CONFIG_RODIZIO_PADRAO);
   // Rodada 47 — criado como "Selo Dicas LGBT+", seção própria com
   // curadoria editorial da Andrea. Rodada 56 (3ª rodada de ajuste) —
@@ -903,6 +933,9 @@ export default function HomeScreen() {
     }
     return lista;
   }, [agendaHoje, baresHoje, patrocinioDa, cartazDoPatrocinio, router]);
+  // 16/12/2026 — evento que já está em "Hoje em <cidade>" não se repete em "Eventos Recomendados" (destaque pago aparece nos dois).
+  const hojeNaTela = caixaLigada('hoje') && cartazesHoje.length >= 3;
+  const idsEmHoje = useMemo(() => (hojeNaTela ? agendaHoje.slice(0, 10).map((ev) => ev.id) : []), [hojeNaTela, agendaHoje]);
   const cartazesEmAlta = useMemo<Cartaz[]>(() => {
     const lista: Cartaz[] = [];
     const p = patrocinioDa('em-alta');
@@ -911,22 +944,31 @@ export default function HomeScreen() {
     const alvo = normalizarCidade(local.cidade);
     // 09/12/2026 (Andrea): Em Alta é rolê com foto de verdade, da cidade da pessoa — sem prestador de serviço e sem
     // cartaz só com logo. Filtra a lista inteira (não só os 6 da hora) e depois roda: pagos e fixados primeiro, até 12.
-    const elegiveis = emAltaPoolTodos.filter((l) => l.id !== p?.local_id && CATEGORIAS_EM_ALTA.includes(l.categoria) && !!fotoDestaqueUrl(l)
+    const ehFesta = (l: LocalCard) => l.categoria === 'eventos';
+    const elegiveis = emAltaPoolTodos.filter((l) => l.id !== p?.local_id && CATEGORIAS_EM_ALTA.includes(l.categoria)
+      && (ehFesta(l) ? !!proximasFestas[l.id] && !!(proximasFestas[l.id].foto || fotoDestaqueUrl(l)) : !!fotoDestaqueUrl(l))
       && (!alvo || normalizarCidade(l.cidade) === alvo));
+    const DIAS_SEM = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+    const quando = (iso: string) => { const d = new Date(iso); return `${DIAS_SEM[d.getDay()]} ${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')} · ${d.getHours()}h`; };
     for (const l of rodizioHorario(elegiveis, 'em_alta', slotRodizio, 12)) {
-      const fotoReal = fotoDestaqueUrl(l);
+      const festa = ehFesta(l) ? proximasFestas[l.id] : undefined;
+      const fotoReal = festa?.foto || fotoDestaqueUrl(l);
       lista.push({
         chave: `loc-${l.id}`, foto: fotoReal, titulo: formatarNome(l.nome), icone: 'map-pin',
         // Etiqueta curta (cabe no cartaz): categoria + bairro só quando couber inteiro.
         // Só a categoria: categoria + bairro não cabe no cartaz (ficava "BARES · BARR…"). O bairro vai no leitor de tela.
         etiqueta: (ETIQUETA_CATEGORIA[l.categoria] || '').toUpperCase(),
         rotulo: [formatarNome(l.nome), ETIQUETA_CATEGORIA[l.categoria], bairroExibicao(l)].filter(Boolean).join(', '),
+        localId: l.id,
+        ehLogo: !!fotoReal && fotoReal === l.logo_url,
+        sub: festa ? quando(festa.data) : bairroExibicao(l), // 16/12: a categoria foi para a faixa do cartaz
         aoExibir: () => registrarVitrine(l.id, 'home:em-alta', 'exibicao'),
         onPress: () => { registrarVitrine(l.id, 'home:em-alta', 'clique'); router.push(`/business/${l.id}` as any); },
       });
     }
     return lista;
-  }, [emAltaPoolTodos, slotRodizio, patrocinioDa, cartazDoPatrocinio, router, local.cidade]);
+  }, [emAltaPoolTodos, slotRodizio, patrocinioDa, cartazDoPatrocinio, router, local.cidade, proximasFestas]);
+  const [carnavalAberto, setCarnavalAberto] = useState(false); // 14/12: janela do Carnaval aberta pela faixa fina (Home nova)
 
   // Topo da Home: banner rotativo que GERA DESEJO — Museu, Dicas Trip e os Membros Fundadores (chamada escrita pela equipe).
   // Dentro das categorias o mesmo cartão gira fundadores + premium.
@@ -1248,7 +1290,7 @@ export default function HomeScreen() {
   return (
     <View style={styles.container}>
       <FundoDegrade />
-      <FundoCidadeHome cidade={local.cidade} scrollY={scrollYHome} ilustracao />
+      <FundoCidadeHome cidade={local.cidade} scrollY={scrollYHome} ilustracao suave={HOME_NOVA} />
       <TourInicial key={`tour-${tourVez}`} forcar={tourVez > 0} />
       {/* 01/12/2026 — cabeçalho único das abas (logo à esquerda; Segurança e idioma à direita). */}
       <CabecalhoAba />
@@ -1302,6 +1344,9 @@ export default function HomeScreen() {
 
 
 
+        {/* 14/12/2026 — Home nova: Carnaval numa faixa fina logo abaixo da busca (o cartão grande sai do carrossel). */}
+        {HOME_NOVA && <FaixaCarnaval onPress={() => setCarnavalAberto(true)} />}
+        {HOME_NOVA && <CartaoCarnaval soJanela abertaFora={carnavalAberto} aoFechar={() => setCarnavalAberto(false)} />}
         {/* 02/12/2026 — ordem da Home: busca → os dois banners → categorias → as 3 caixas. */}
         <View style={{ marginTop: 6 }}>
         {/* FUNDADORES (pequenos) + VITRINE DE DESTAQUES — abaixo dos quadradinhos giram, a cada 5 s,
@@ -1311,6 +1356,8 @@ export default function HomeScreen() {
         </View>
         {/* 09/12/2026 — Brasil 2027 · futebol feminino: por enquanto só a equipe vê (prévia do módulo da proposta Embratur). */}
         {/* 09/12/2026 — cartão Brasil 2027 tirado da Home (prints da proposta já feitos). Volta no lançamento: <CartaoBrasil2027 /> */}
+        {/* 14/12/2026 — Home nova: sem anúncio além do Carnaval (que virou faixa), o carrossel compacto não ocupa espaço. */}
+        {!(HOME_NOVA && !!anunciosApp && anunciosApp.filter((a) => a.chave !== 'museu' && a.chave !== 'trip' && a.chave !== 'carnaval2027').length === 0) && (
         <View style={{ marginTop: 4, marginBottom: 6 }}>
         {/* 02/12/2026: desceu para logo abaixo das categorias. ANÚNCIOS — carrossel que passa sozinho (Copa 2027, Embratur, Câmara LGBT).
             Para trocar os anúncios (ex.: durante a Copa), mude só esta lista. */}
@@ -1318,7 +1365,7 @@ export default function HomeScreen() {
         <CarrosselAnuncios
           compacto
           onExibir={aoExibirBanner}
-          anuncios={[...(anunciosApp ? anunciosApp.filter((a) => a.chave !== 'museu' && a.chave !== 'trip') : [
+          anuncios={[...(anunciosApp ? anunciosApp.filter((a) => a.chave !== 'museu' && a.chave !== 'trip' && !(HOME_NOVA && a.chave === 'carnaval2027')) : [
             {
               id: 'brasil2027',
               tag: t('home.brasil2027Tag'),
@@ -1356,7 +1403,8 @@ export default function HomeScreen() {
           ] as Anuncio[])]}
         />
         </View>
-        <View style={{ height: 14 }} />
+        )}
+        {!HOME_NOVA && <View style={{ height: 14 }} />}
         {/* CATEGORIAS — ícones redondos de sempre (cor própria por categoria,
             vinda de lib/categorias.ts), numa linha com rolagem lateral. Dicas
             Trip segue o mesmo formato das demais. Em breve = "avise-me" real
@@ -1368,7 +1416,7 @@ export default function HomeScreen() {
           // 12/12/2026 — TODAS as categorias aparecem como ícone. As que ainda não abrem (ou que ainda não têm lugar na cidade
           // da pessoa) ficam apagadas com o selo "Em breve", depois das abertas; tocar nelas registra o "avise-me".
           const visiveis = ordemGrade.filter((slug) => estadosCat[slug] !== 'oculta');
-          const ehBreve = (slug: string) => emBreveCat(CATEGORIAS[slug]) || (!['destaques', 'festas', 'turismo'].includes(slug) && !temNaCidade(slug));
+          const ehBreve = (slug: string) => emBreveCat((CATEGORIAS as Record<string, CategoriaConfig>)[slug]) || (!['destaques', 'festas', 'turismo'].includes(slug) && !temNaCidade(slug));
           const ativas = visiveis.filter((slug) => !ehBreve(slug));
           const comMais = false;
           const naGrade = [...ativas, ...visiveis.filter((slug) => ehBreve(slug))];
@@ -1383,6 +1431,80 @@ export default function HomeScreen() {
               <Text style={styles.catRotulo} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.7} maxFontSizeMultiplier={1}>{label}</Text>
             </TouchableOpacity>
           );
+          // 14/12/2026 — Home nova: uma linha só de círculos com contorno na cor da categoria (rola para o lado).
+          if (HOME_NOVA) {
+            return (
+              <View style={[styles.secaoBloco, { marginTop: 14, marginBottom: 2 }]} {...alvoCategorias}>
+                <ScrollView
+                  ref={refCats}
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={{ paddingHorizontal: 8, paddingRight: 40, gap: 0 }}
+                  scrollEventThrottle={32}
+                  onScroll={(e) => setRolCats((a) => ({ ...a, x: e.nativeEvent.contentOffset.x }))}
+                  onContentSizeChange={(w) => setRolCats((a) => ({ ...a, conteudo: w }))}
+                  onLayout={(e) => setRolCats((a) => ({ ...a, visivel: e.nativeEvent.layout.width }))}
+                >
+                  {naGrade.map((slug) => {
+                    const cat = (CATEGORIAS as Record<string, CategoriaConfig>)[slug];
+                    const { completo, curto } = rotulo(slug);
+                    const breve = ehBreve(slug);
+                    const aviso = () => registrarAviso({ userId: user?.id, alvo: cat.slug, alvoLabel: cat.label, t, irParaLogin: () => router.push('/(tabs)/profile') });
+                    return (
+                      <TouchableOpacity
+                        key={slug}
+                        style={styles.catCirculoItem}
+                        activeOpacity={0.7}
+                        onPress={() => (breve ? aviso() : slug === 'turismo' ? router.push('/(tabs)/tourism') : handleCategoryPress(cat))}
+                        accessibilityRole="button"
+                        accessibilityLabel={breve ? `${completo}, em breve` : completo}
+                      >
+                        <View style={breve ? { opacity: 0.4 } : undefined}>
+                          {slug === 'destaques'
+                            ? <SeloFundador tamanho={44} mini />
+                            : (
+                              <View style={[styles.catCirculo, { borderColor: cat.color, backgroundColor: `${cat.color}1F` }]}>
+                                <Feather name={cat.icon as any} size={19} color={cat.color} />
+                              </View>
+                            )}
+                        </View>
+                        {breve && <View style={styles.emBreveSelo}><Text style={styles.emBreveSeloTxt}>{t('home.emBreveSelo')}</Text></View>}
+                        <Text style={styles.catRotulo} numberOfLines={2} maxFontSizeMultiplier={1}>{curto}</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </ScrollView>
+                {/* Seta: tem mais categorias para o lado (some no fim; no fim vira "voltar") */}
+                {rolCats.conteudo > rolCats.visivel + 8 && (() => {
+                  const temMais = rolCats.x + rolCats.visivel < rolCats.conteudo - 8;
+                  return (
+                    <View pointerEvents="box-none" style={[styles.setaCatsFaixa, temMais ? { right: 0 } : { left: 0 }]}>
+                    {/* 14/12: esmaecido atrás da seta — o último círculo some suave em vez de ficar cortado sob a seta */}
+                    <Svg pointerEvents="none" style={StyleSheet.absoluteFill} width="100%" height="100%">
+                      <Defs>
+                        <SvgGradiente id="esmaeceCats" x1={temMais ? '0' : '1'} y1="0" x2={temMais ? '1' : '0'} y2="0">
+                          <SvgParada offset="0" stopColor={COLORS.background} stopOpacity={0} />
+                          <SvgParada offset="0.55" stopColor={COLORS.background} stopOpacity={0.85} />
+                          <SvgParada offset="1" stopColor={COLORS.background} stopOpacity={1} />
+                        </SvgGradiente>
+                      </Defs>
+                      <SvgRet x="0" y="0" width="100%" height="100%" fill="url(#esmaeceCats)" />
+                    </Svg>
+                    <TouchableOpacity
+                      style={[styles.setaCats, { top: 8 }, temMais ? { right: 8 } : { left: 8 }]}
+                      activeOpacity={0.85}
+                      onPress={() => refCats.current?.scrollTo({ x: temMais ? Math.min(rolCats.x + rolCats.visivel * 0.8, rolCats.conteudo - rolCats.visivel) : 0, animated: true })}
+                      accessibilityRole="button"
+                      accessibilityLabel={temMais ? 'Ver mais categorias' : 'Voltar às primeiras categorias'}
+                    >
+                      <Feather name={temMais ? 'chevron-right' : 'chevron-left'} size={18} color="#FFF" />
+                    </TouchableOpacity>
+                    </View>
+                  );
+                })()}
+              </View>
+            );
+          }
           return (
             <View style={[styles.secaoBloco, { marginTop: 8, marginBottom: 6 }]} {...alvoCategorias}>
               {(() => {
@@ -1390,7 +1512,7 @@ export default function HomeScreen() {
                 const larguraPagina = larguraGrade * POR_FILEIRA;
                                 const celula = (slug?: string) => {
                   if (!slug) return <View key="vazio" style={{ width: larguraGrade }} />;
-                  const cat = CATEGORIAS[slug];
+                  const cat = (CATEGORIAS as Record<string, CategoriaConfig>)[slug];
                   const { completo, curto } = rotulo(slug);
                   const breve = ehBreve(slug);
                   const aviso = () => registrarAviso({ userId: user?.id, alvo: cat.slug, alvoLabel: cat.label, t, irParaLogin: () => router.push('/(tabs)/profile') });
@@ -1514,13 +1636,22 @@ export default function HomeScreen() {
             </TouchableOpacity>
           ))}</View>); })()}
 
+        {/* 16/12/2026 — Eventos Recomendados: pagos primeiro, depois os escolhidos no Portal ADM, depois os próximos. */}
+        <FileiraEventos cidade={local.cidade} jaEmHoje={idsEmHoje} onAbrir={(id) => router.push(`/evento/${id}` as any)}
+          onVerTudo={() => router.push({ pathname: '/(tabs)/events', params: { quando: 'semana', t: String(Date.now()) } } as any)} />
+
         {/* 09/12/2026 — modelo Netflix: Hoje e Em Alta em fileiras de cartazes (só aparecem com 3 ou mais), Experiências em banner. */}
         {caixaLigada('hoje') && <FileiraCartazes id="hoje" titulo={local.cidade ? `Hoje em ${local.cidade}` : 'Hoje na cidade'} itens={cartazesHoje} onVerTudo={() => router.push('/secao/hoje' as any)} />}
         {/* Cidade pequena (até 20 lugares, lista "Em <cidade>" abaixo): as pílulas levariam a listas vazias, então o banner sai. */}
-        {locaisCidade.length === 0 && caixaLigada('experiencia') && <BannerExperiencias ordem={EXPERIENCIAS_HOME} marca={patrocinioDa('experiencia')} />}
-        {caixaLigada('em-alta') && <FileiraCartazes id="em-alta" titulo={t('home.tile.emAlta')} itens={cartazesEmAlta} onVerTudo={() => router.push('/secao/em-alta' as any)} />}
+        {!HOME_NOVA && locaisCidade.length === 0 && caixaLigada('experiencia') && <BannerExperiencias ordem={EXPERIENCIAS_HOME} marca={patrocinioDa('experiencia')} />}
+        {caixaLigada('em-alta') && (HOME_NOVA
+          ? <CartoesEmAlta titulo="Em alta esta semana" itens={cartazesEmAlta} onVerTudo={() => router.push('/secao/em-alta' as any)} />
+          : <FileiraCartazes id="em-alta" titulo={t('home.tile.emAlta')} itens={cartazesEmAlta} onVerTudo={() => router.push('/secao/em-alta' as any)} />)}
         {/* 11/12/2026 — faixa de benefícios (modelo Airbnb): ativar benefícios, cupons, festas, ingressos, Trip */}
-        <FileiraBeneficios />
+        <FileiraBeneficios quadrado={HOME_NOVA} />
+        {/* 14/12/2026 — Home nova: Experiências depois de Em alta e dos benefícios */}
+        {/* 14/12/2026 (Andrea): na Home nova o banner "Escolha pelo rolê" sai por enquanto. Para voltar, troque false por true. */}
+        {HOME_NOVA && false && locaisCidade.length === 0 && caixaLigada('experiencia') && <BannerExperiencias ordem={EXPERIENCIAS_HOME} marca={patrocinioDa('experiencia')} />}
 
         {/* 02/12/2026 — cidade pequena: todos os lugares dela numa lista simples (some em cidade grande ou sem lugares) */}
         {locaisCidade.length > 0 && (
@@ -1981,6 +2112,9 @@ const styles = StyleSheet.create({
   setaCats: { position: 'absolute', top: '38%', width: 30, height: 30, borderRadius: 15, backgroundColor: 'rgba(28,21,48,0.92)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center', boxShadow: '0px 4px 10px rgba(0,0,0,0.45)' },
   emBreveSelo: { position: 'absolute', bottom: -3, backgroundColor: '#3A3150', borderRadius: 8, paddingHorizontal: 6, paddingVertical: 1 },
   emBreveSeloTxt: { color: '#E9E3F7', fontSize: 8.5, fontWeight: '800' },
+  setaCatsFaixa: { position: 'absolute', top: 0, width: 64, height: 46 }, // 14/12: seta centrada na altura dos círculos (44)
+  catCirculoItem: { width: 70, alignItems: 'center', gap: 5 }, // 14/12: Home nova
+  catCirculo: { width: 44, height: 44, borderRadius: 22, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
   catRotulo: { fontSize: 11, lineHeight: 13, fontWeight: '600', color: COLORS.textPrimary, textAlign: 'center', paddingHorizontal: 0 }, // 03/12: 2 linhas ("Membros Fundadores")
   emBreveLinha: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 16, marginTop: 14, minHeight: 40, paddingHorizontal: 14, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.05)' },
   emBreveLinhaTxt: { flex: 1, fontSize: 13, color: '#B8B0C8', fontWeight: '500' },

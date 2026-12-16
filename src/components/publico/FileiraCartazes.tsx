@@ -18,6 +18,9 @@ export type Cartaz = {
   onPress: () => void;
   aoExibir?: () => void;      // medição (vitrine_eventos)
   rotulo?: string;            // leitor de tela
+  localId?: string;           // 14/12: Home nova (cartões largos) lê nota e benefício da casa
+  ehLogo?: boolean;           // 16/12: a foto é o logo da casa → aparece inteira, sem corte
+  sub?: string;               // 14/12: "Bares · Consolação" nos cartões largos
 };
 
 const DEGRADES: [string, string][] = [['#7E57C2', '#E1306C'], ['#2563EB', '#7E57C2'], ['#0E7490', '#0E9F6E'], ['#E1306C', '#F59E0B']];
@@ -101,7 +104,7 @@ const s = StyleSheet.create({
   cab: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginHorizontal: 16, marginBottom: 12, gap: 10 },
   titulo: { ...TITULO_SECAO, flex: 1 },
   verTudo: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingVertical: 4 }, // 09/12/2026: só texto rosa (estilo iFood)
-  verTudoTxt: { color: '#FF4FA3', fontSize: 15, fontWeight: '500' },
+  verTudoTxt: { color: '#FF4FA3', fontSize: 14, fontWeight: '500' },
   cartaz: { borderRadius: 12, overflow: 'hidden', backgroundColor: '#2A2142', justifyContent: 'flex-end' },
   iconeVazio: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', paddingBottom: 40 },
   emenda: { position: 'absolute', left: 0, right: 0, bottom: 58, height: 36 },

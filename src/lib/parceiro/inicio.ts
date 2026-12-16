@@ -8,6 +8,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LocalDoParceiro, Permissao, recursosDaCategoria } from '../modoParceiro';
 import { supabase } from '../supabase';
+import { fontesDaCasa } from './fontesIngresso';
+import { statusInstagram } from './instagram';
 import { oQueFalta } from './pagina';
 
 export type Diagnostico = {
@@ -20,6 +22,8 @@ export type Diagnostico = {
   fraseDias: number | null | undefined;
   fidelidade: { existe: boolean; ativo: boolean; exibir: boolean } | null;
   festas: { total: number; proximas: number; destacadas: number } | null;
+  /** 14/12/2026: a casa já conectou Instagram, Shotgun ou Sympla? null = não deu para saber. */
+  conectado: boolean | null;
 };
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -81,7 +85,17 @@ export async function diagnosticar(local: LocalDoParceiro, pode: (p: Permissao) 
     festas = { total: lista.length, proximas: futuras.length, destacadas: futuras.filter((e) => (e.destaque_secoes || []).some((s) => s === 'patrocinado' || s === 'plano_festa')).length };
   }
 
+  // 14/12/2026 — "Conecte uma vez": algum dos três já está ligado?
+  let conectado: boolean | null = null;
+  if (dono || pode('festa')) {
+    try {
+      const [ig, fontes] = await Promise.all([statusInstagram(local.local_id).catch(() => null), fontesDaCasa(local.local_id).catch(() => null)]);
+      if (ig !== null || fontes !== null) conectado = !!(ig?.conectado && !ig.vencido) || (fontes?.length || 0) > 0;
+    } catch { conectado = null; }
+  }
+
   return {
+    conectado,
     status: l?.status ?? null,
     perfilFaltando,
     agendaEstaSemana,
@@ -180,6 +194,7 @@ export function montarPrimeirosPassos(local: LocalDoParceiro, d: Diagnostico, co
   const dono = local.papel === 'dono';
   const p: Passo[] = [];
   if (contaWhatsApp) p.push({ id: 'senha', titulo: 'Criar sua senha pessoal', texto: 'Troque a senha provisória do WhatsApp por uma só sua.', feito: !senhaProvisoria, rota: '/parceiro/trocar-senha', acao: 'Trocar senha' });
+  if (d.conectado !== null) p.push({ id: 'conexoes', titulo: 'Conectar Instagram, Shotgun ou Sympla', texto: 'Suas festas e flyers entram sozinhos; você só confirma.', feito: d.conectado === true, rota: '/parceiro/espaco', acao: 'Conectar' });
   if (dono && r.pedePagina) p.push({ id: 'perfil', titulo: 'Completar a página do espaço', texto: `Foto, descrição${r.pedeHorario ? ', horário' : ''} e Instagram.`, feito: d.perfilFaltando.length === 0, rota: '/parceiro/pagina', acao: 'Abrir minha página' });
   if (ehFesta && d.festas) {
     p.push({ id: 'festa', titulo: 'Cadastrar a sua festa', texto: 'Aparece na aba Eventos do app e pode ter Lista VIP.', feito: d.festas.total > 0, rota: '/parceiro/festa-editar', acao: 'Cadastrar festa' });

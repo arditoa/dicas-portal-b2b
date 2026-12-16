@@ -567,7 +567,7 @@ export default function CategoryListScreen() {
       const matchesFiltros =
         (filtros.cidade
           ? nomeBonito(item.cidade) === filtros.cidade
-          : !filtraPorCidade || item.atendimento_tipo === 'online' || (categoriaReal === 'artistas' && !item.cidade) || normCidade(item.cidade) === alvoCidade) &&
+          : !filtraPorCidade || item.atendimento_tipo === 'online' || item.atendimento_tipo === 'ambos' || (categoriaReal === 'artistas' && !item.cidade) || normCidade(item.cidade) === alvoCidade) &&
         (!filtros.atende || (ATENDE[filtros.atende] || []).includes(item.atendimento_tipo || 'presencial')) &&
         (!filtros.tipo || item.subcategoria === filtros.tipo || (item.subcategorias || []).includes(filtros.tipo)) &&
         (!filtros.comodidade || (item.atributos?.comodidades || []).includes(filtros.comodidade)) &&
@@ -628,7 +628,8 @@ export default function CategoryListScreen() {
   // Dez/2026 — locais da cidade do usuário (mesma regra da lista). Subcategoria sem lugar na
   // cidade não aparece; sem nenhum lugar na cidade, filtros e título também somem.
   const locaisNaCidade = useMemo(
-    () => (filtraPorCidade ? locais.filter((l) => l.atendimento_tipo === 'online' || (categoriaReal === 'artistas' && !l.cidade) || normCidade(l.cidade) === alvoCidade) : locais),
+    // 14/12/2026 (Andrea): serviço on-line vale para todos — "só on-line" e "presencial e on-line" aparecem em qualquer cidade.
+    () => (filtraPorCidade ? locais.filter((l) => l.atendimento_tipo === 'online' || l.atendimento_tipo === 'ambos' || (categoriaReal === 'artistas' && !l.cidade) || normCidade(l.cidade) === alvoCidade) : locais),
     [locais, filtraPorCidade, alvoCidade]
   );
   const semNadaNaCidade = filtraPorCidade && locais.length > 0 && locaisNaCidade.length === 0;
@@ -806,7 +807,11 @@ export default function CategoryListScreen() {
                   </TouchableOpacity>
                 )}
                 {!modoAgenda && filteredPlaces.length > 0 && <View style={styles.contagemRow}>
-                  <Text style={styles.contagemTxt}>{slug === 'destaques' ? (fundadoresNaCidade > 0 && fundadoresNaCidade < filteredPlaces.length ? `Em ${cidadeUsuario} e outras cidades` : fundadoresNaCidade === 0 && alvoCidade ? 'Em outras cidades' : 'Membros Fundadores') : filtraPorCidade ? `Em ${cidadeUsuario}` : 'Todos os lugares'}</Text>
+                  <Text style={styles.contagemTxt}>{slug === 'destaques' ? (fundadoresNaCidade > 0 && fundadoresNaCidade < filteredPlaces.length ? `Em ${cidadeUsuario} e outras cidades` : fundadoresNaCidade === 0 && alvoCidade ? 'Em outras cidades' : 'Membros Fundadores') : filtraPorCidade ? (() => {
+                    // 14/12: on-line de outra cidade não é "Em Palmas" — o título diz isso.
+                    const deFora = filteredPlaces.filter((l) => normCidade(l.cidade) !== alvoCidade).length;
+                    return deFora === 0 ? `Em ${cidadeUsuario}` : deFora === filteredPlaces.length ? 'On-line · atende todo o Brasil' : `Em ${cidadeUsuario} e on-line`;
+                  })() : 'Todos os lugares'}</Text>
                   <Text style={styles.contagemQtd}>{filteredPlaces.length} {filteredPlaces.length === 1 ? 'lugar' : 'lugares'}</Text>
                 </View>}
               </>
@@ -879,7 +884,7 @@ export default function CategoryListScreen() {
               const linhaLugar = (
                 <Text style={styles.nvLugar} numberOfLines={1}>
                   {[bairro, dist].filter(Boolean).join(' · ')}
-                  {aberto && nivel <= 1 ? <Text style={{ color: '#34D399' }}>{' · Aberto'}</Text> : null}
+                  {aberto && nivel <= 1 ? <Text style={{ color: '#34D399' }}>{[bairro, dist].filter(Boolean).length ? ' · Aberto' : 'Aberto'}</Text> : null}
                   {avaliado && nivel <= 1 ? <Text>{`  ★ ${item.rating_media.toFixed(1).replace('.', ',')}`}</Text> : null}
                 </Text>
               );
@@ -945,7 +950,7 @@ export default function CategoryListScreen() {
                     )}
                     <Text style={styles.ifLugar} numberOfLines={1}>
                       {[bairro, dist].filter(Boolean).join(' · ')}
-                      {aberto ? <Text style={{ color: '#34D399' }}>{' · Aberto'}</Text> : null}
+                      {aberto ? <Text style={{ color: '#34D399' }}>{[bairro, dist].filter(Boolean).length ? ' · Aberto' : 'Aberto'}</Text> : null}
                     </Text>
                     {pago && (!!ex.cupom || !!ex.agenda) && (
                       <View style={styles.ifChips}>
@@ -1081,7 +1086,7 @@ const styles = StyleSheet.create({
   placeCardPremium: { borderColor: 'rgba(255, 213, 79, 0.45)' },
   // Fundador: a borda de arco-íris (BordaArcoIris) envolve o cartão; aqui some a borda comum e o raio acompanha.
   placeCardFundador: { borderWidth: 0, borderRadius: 16 },
-  contagemRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: 22, marginBottom: 12 },
+  contagemRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: 12, marginBottom: 12 }, // 14/12: menos vazio abaixo dos filtros
   contagemTxt: { ...TITULO_SECAO },
   contagemQtd: { fontSize: 12, color: COLORS.textMuted, fontWeight: '600' },
   placeThumb: { width: 56, height: 56, borderRadius: 14, backgroundColor: '#1A1926', justifyContent: 'center', alignItems: 'center', overflow: 'hidden' },
