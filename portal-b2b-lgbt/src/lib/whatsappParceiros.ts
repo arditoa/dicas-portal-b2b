@@ -40,7 +40,7 @@ export const NOMES_MODELO: Record<ChaveModelo, string> = {
 
 const LOJAS = 'iPhone: https://apps.apple.com/br/app/dicas-lgbt/id6842511969\nAndroid: https://play.google.com/store/apps/details?id=com.dicaslgbt.app';
 export const MODELOS_PADRAO: Record<ChaveModelo, string> = {
-  abertura: 'Olá, {nome}! Aqui é a equipe do Dicas LGBT+ 🏳️‍🌈\n\nQue bom ter {local} com a gente neste momento histórico. O lançamento oficial para o público é em 01/01, mas o app já está na App Store e no Google Play, e você entra antes de todo mundo.',
+  abertura: 'Olá, {nome}! Aqui é a equipe do Dicas LGBT+ 🏳️‍🌈\n\nQue bom ter {local} com a gente neste momento histórico. O lançamento oficial para o público será na segunda semana de janeiro, mas o app já está na App Store e no Google Play, e você entra antes de todo mundo.',
   fundador: 'Você faz parte do grupo de Fundadores, que tem lugar de destaque no app. Entre para deixar a sua página pronta para o lançamento.{falta}',
   sem_foto: 'Sua página já está no ar, mas ainda está sem foto, que é a primeira coisa que o público vê. Dá para resolver pelo celular em poucos minutos.{falta}',
   sem_descricao: 'Sua página já está no ar e com foto. Só falta a descrição: duas ou três frases contando o que você oferece e por que o público LGBT+ vai se sentir bem com você.',

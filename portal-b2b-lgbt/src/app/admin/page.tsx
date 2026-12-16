@@ -1007,7 +1007,7 @@ export default function AdminPage() {
       if (!resp.ok) throw new Error(resultado.error || 'Erro ao aprovar.');
 
       if (resultado.senha) {
-        const mensagem = `TÁ SABENDO? DEU CERTO! Seu cadastro foi efetivado! 🎉\n\nTudo bem? Aqui é o Emerson, do Dicas LGBT+ 🏳️‍🌈\n\nPassando para te parabenizar por decidir fazer do Futuro das Conexões *com* a Comunidade LGBT+ através da parceria com o Dicas LGBT+ App.\n\nO cadastro de "${resultado.nomeLocal}" foi aprovado. 🏳️‍🌈\n\nJá criamos seu acesso ao Portal de Parceiros (fotos, cupons, lista VIP, plano):\n\nLink: ${URL_PORTAL}/login\nLogin (seu WhatsApp): ${resultado.telefone}\nSenha ${resultado.contaNova ? '' : 'nova '}temporária: ${resultado.senha}\n\nDepois de entrar, troque a senha em "Minha Página".\n\nO app já está na App Store e no Google Play, com lançamento oficial para o público em 01/01, e seu espaço já estará lá para a comunidade encontrar.\n\nConte com a gente: pode me chamar aqui no WhatsApp sempre que precisar, seja dúvida, ajuste de foto ou horário, ideia ou qualquer outra coisa.\n\nUm abraço,\nEmerson\nDicas LGBT+`;
+        const mensagem = `TÁ SABENDO? DEU CERTO! Seu cadastro foi efetivado! 🎉\n\nTudo bem? Aqui é o Emerson, do Dicas LGBT+ 🏳️‍🌈\n\nPassando para te parabenizar por decidir fazer do Futuro das Conexões *com* a Comunidade LGBT+ através da parceria com o Dicas LGBT+ App.\n\nO cadastro de "${resultado.nomeLocal}" foi aprovado. 🏳️‍🌈\n\nJá criamos seu acesso ao Portal de Parceiros (fotos, cupons, lista VIP, plano):\n\nLink: ${URL_PORTAL}/login\nLogin (seu WhatsApp): ${resultado.telefone}\nSenha ${resultado.contaNova ? '' : 'nova '}temporária: ${resultado.senha}\n\nDepois de entrar, troque a senha em "Minha Página".\n\nO app já está na App Store e no Google Play, com lançamento oficial para o público na segunda semana de janeiro, e seu espaço já estará lá para a comunidade encontrar.\n\nConte com a gente: pode me chamar aqui no WhatsApp sempre que precisar, seja dúvida, ajuste de foto ou horário, ideia ou qualquer outra coisa.\n\nUm abraço,\nEmerson\nDicas LGBT+`;
         setContaCriada({
           nomeLocal: resultado.nomeLocal,
           telefone: resultado.telefone,
@@ -1016,7 +1016,7 @@ export default function AdminPage() {
         });
       } else if (resultado.outraMarca) {
         // Dono que já tem acesso: nova marca na mesma conta. Não vai senha; ele troca de marca no topo do portal.
-        const mensagem = `TÁ SABENDO? DEU CERTO! 🎉\n\nTudo bem? Aqui é o Emerson, do Dicas LGBT+ 🏳️‍🌈\n\nO cadastro de "${resultado.nomeLocal}" foi aprovado e já está no seu Portal de Parceiros, na mesma conta que você já usa. No topo da tela você troca entre as suas marcas.\n\nLink: ${URL_PORTAL}/login\nLogin: o seu WhatsApp, com a sua senha de sempre. Se esqueceu a senha, me avise por aqui que eu envio uma nova.\n\nO app já está na App Store e no Google Play, com lançamento oficial para o público em 01/01, e seu espaço já estará lá para a comunidade encontrar.\n\nConte com a gente: pode me chamar aqui no WhatsApp sempre que precisar.\n\nUm abraço,\nEmerson\nDicas LGBT+`;
+        const mensagem = `TÁ SABENDO? DEU CERTO! 🎉\n\nTudo bem? Aqui é o Emerson, do Dicas LGBT+ 🏳️‍🌈\n\nO cadastro de "${resultado.nomeLocal}" foi aprovado e já está no seu Portal de Parceiros, na mesma conta que você já usa. No topo da tela você troca entre as suas marcas.\n\nLink: ${URL_PORTAL}/login\nLogin: o seu WhatsApp, com a sua senha de sempre. Se esqueceu a senha, me avise por aqui que eu envio uma nova.\n\nO app já está na App Store e no Google Play, com lançamento oficial para o público na segunda semana de janeiro, e seu espaço já estará lá para a comunidade encontrar.\n\nConte com a gente: pode me chamar aqui no WhatsApp sempre que precisar.\n\nUm abraço,\nEmerson\nDicas LGBT+`;
         setContaCriada({
           nomeLocal: resultado.nomeLocal,
           telefone: resultado.telefone,
@@ -1076,7 +1076,7 @@ Senha ${resultado.contaNova ? '' : 'nova '}temporária: ${resultado.senha}
 
 Depois de entrar, troque a senha em "Minha Página".
 
-O app já está na App Store e no Google Play, com lançamento oficial para o público em 01/01, e seu evento já estará lá para a comunidade encontrar.
+O app já está na App Store e no Google Play, com lançamento oficial para o público na segunda semana de janeiro, e seu evento já estará lá para a comunidade encontrar.
 
 Conte com a gente: pode me chamar aqui no WhatsApp sempre que precisar.
 
@@ -1102,7 +1102,7 @@ Dicas LGBT+`;
           const trechoMarca = resultado.outraMarca && resultado.marcaNome
             ? `\n\nSua festa já está no mesmo portal que você usa: no topo da tela, escolha "${resultado.marcaNome}" na lista de marcas para ver e editar os dados dela.`
             : '';
-          const mensagem = `Boas notícias${nomeContato ? `, ${nomeContato}` : ''}! Seu evento "${ev.titulo}" foi aprovado no Dicas LGBT+ 🏳️‍🌈.\n\nO app já está na App Store e no Google Play, com lançamento oficial para o público em 01/01, e seu evento já estará lá.${trechoMarca}\n\nPara editar data, descrição, foto, Lista VIP e cupons, use o Portal de Parceiros: ${URL_PORTAL}/login\nSeu login é o seu WhatsApp. Se esqueceu a senha, me avise por aqui que eu envio uma nova.\n\nConte com a gente: pode me chamar aqui no WhatsApp sempre que precisar.\n\nUm abraço,\nEmerson\nDicas LGBT+`;
+          const mensagem = `Boas notícias${nomeContato ? `, ${nomeContato}` : ''}! Seu evento "${ev.titulo}" foi aprovado no Dicas LGBT+ 🏳️‍🌈.\n\nO app já está na App Store e no Google Play, com lançamento oficial para o público na segunda semana de janeiro, e seu evento já estará lá.${trechoMarca}\n\nPara editar data, descrição, foto, Lista VIP e cupons, use o Portal de Parceiros: ${URL_PORTAL}/login\nSeu login é o seu WhatsApp. Se esqueceu a senha, me avise por aqui que eu envio uma nova.\n\nConte com a gente: pode me chamar aqui no WhatsApp sempre que precisar.\n\nUm abraço,\nEmerson\nDicas LGBT+`;
           setEventoAprovado({
             titulo: ev.titulo,
             telefone,

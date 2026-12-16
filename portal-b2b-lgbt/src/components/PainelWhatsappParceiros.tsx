@@ -109,12 +109,12 @@ export default function PainelWhatsappParceiros({ onAprovacoes }: { onAprovacoes
     { r: 'Entraram depois da mensagem', v: entraram },
     { r: `Hoje (ideal até ${POR_DIA})`, v: enviadosHoje },
   ];
-  const textoVencido = new Date() >= new Date('2027-01-01T00:00:00-03:00') && d.modelos.abertura.includes('01/01');
+  const textoVencido = new Date() >= new Date('2027-01-18T00:00:00-03:00') && d.modelos.abertura.includes('segunda semana de janeiro');
 
   return (
     <div className="space-y-4">
       {d.semBanco && <p className="text-xs rounded-xl border border-[#5C4400] bg-[#2A2000] text-[#FFD466] p-3">Falta rodar o SQL 195 no Supabase. As mensagens abrem, mas ainda não ficam marcadas como enviadas.</p>}
-      {textoVencido && <p className="text-xs rounded-xl border border-[#5C4400] bg-[#2A2000] text-[#FFD466] p-3">O lançamento já passou e a abertura ainda fala em 01/01. Atualize em &quot;Editar textos&quot;.</p>}
+      {textoVencido && <p className="text-xs rounded-xl border border-[#5C4400] bg-[#2A2000] text-[#FFD466] p-3">O lançamento já passou e a abertura ainda fala na segunda semana de janeiro. Atualize em &quot;Editar textos&quot;.</p>}
       {enviadosHoje >= POR_DIA && <p className="text-xs rounded-xl border border-[#5C4400] bg-[#2A2000] text-[#FFD466] p-3">Já foram {enviadosHoje} mensagens hoje. Continue amanhã para o WhatsApp não tratar como spam.</p>}
       {erro && <p role="alert" className="text-sm rounded-xl border border-[#5C1F1F] bg-[#2A1010] text-[#FF8A8A] p-3">{erro}</p>}
 
