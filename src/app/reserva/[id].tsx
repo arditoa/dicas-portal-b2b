@@ -8,6 +8,7 @@ import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, TextInput, Touc
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../../lib/authContext';
 import { supabase } from '../../lib/supabase';
+import { abrirWhatsApp } from '../../utils/abrirWhatsApp';
 import { TITULO_SECAO } from '../../constants/theme';
 
 const C = { bg: '#0B0B0E', card: '#161520', borda: '#232230', texto: '#FFFFFF', dim: '#A0A0B2', fraco: '#626274', rosa: '#E1306C', verde: '#4CAF7D', secao: '#B9B6CC' };
@@ -36,6 +37,7 @@ export default function FazerReserva() {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const [nomeLocal, setNomeLocal] = useState('');
+  const [whatsCasa, setWhatsCasa] = useState<string | null>(null); // 17/12/2026: avisar a casa também pelo WhatsApp
   const [cfg, setCfg] = useState<Config | null>(null);
   const [areas, setAreas] = useState<Area[]>([]);
   const [minha, setMinha] = useState<Minha | null>(null);
@@ -55,8 +57,8 @@ export default function FazerReserva() {
     setCarregando(true);
     const hoje = chave(new Date());
     const [l, c, a, m] = await Promise.all([
-      supabase.from('locais').select('nome').eq('id', id).maybeSingle(),
-      supabase.from('reserva_config').select('modo, chamada, aviso, dias_semana, antecedencia_horas, dias_a_frente, max_pessoas').eq('local_id', id).maybeSingle(),
+      supabase.from('locais').select('nome, contato_telefone').eq('id', id).maybeSingle(),
+      supabase.from('reserva_config').select('modo, whatsapp, chamada, aviso, dias_semana, antecedencia_horas, dias_a_frente, max_pessoas').eq('local_id', id).maybeSingle(),
       supabase.from('reserva_areas').select('id, nome, descricao, tipo_mesa, indicado_para, hora_inicio, hora_limite, min_pessoas, max_pessoas').eq('local_id', id).eq('ativo', true).order('ordem'),
       user
         ? supabase.from('reservas').select('id, area_nome, data, horario, pessoas, status, resposta, created_at').eq('local_id', id).eq('user_id', user.id)
@@ -64,6 +66,7 @@ export default function FazerReserva() {
         : Promise.resolve({ data: null }),
     ]);
     setNomeLocal((l.data as { nome: string } | null)?.nome || '');
+    setWhatsCasa((c.data as { whatsapp?: string | null } | null)?.whatsapp || (l.data as { contato_telefone?: string | null } | null)?.contato_telefone || null);
     setCfg((c.data as Config) || null);
     setAreas(((a.data as Area[]) || []).map((x) => ({ ...x, hora_inicio: x.hora_inicio.slice(0, 5), hora_limite: x.hora_limite.slice(0, 5) })));
     setMinha((m.data as Minha) || null);
@@ -109,6 +112,10 @@ export default function FazerReserva() {
     return () => { vivo = false; };
   }, [area, dia]);
 
+  const avisarNoWhats = (r: { area_nome: string; data: string; horario: string; pessoas: number }) => {
+    const nome = (user as any)?.user_metadata?.nome || (user as any)?.user_metadata?.full_name || '';
+    void abrirWhatsApp(whatsCasa, `Oi! Acabei de pedir uma reserva pelo app Dicas LGBT+ 🏳️‍🌈\n${r.area_nome} · ${diaBonito(r.data)} às ${r.horario.slice(0, 5)} · ${r.pessoas} pessoa${r.pessoas > 1 ? 's' : ''}${nome ? `\nEm nome de: ${nome}` : ''}\nVocês confirmam pelo app (Modo parceiro › Aprovações)?`);
+  };
   const enviar = async () => {
     if (!user) return Alert.alert('Entre na sua conta', 'Para reservar, entre na aba Conta.', [{ text: 'Agora não', style: 'cancel' }, { text: 'Entrar', onPress: () => router.push('/(tabs)/profile') }]);
     if (!area || !dia || !hora) return;
@@ -118,6 +125,13 @@ export default function FazerReserva() {
     if (error) return Alert.alert('Não deu para reservar', error.message);
     setEnviada(true);
     void carregar();
+    // 17/12/2026 (Andrea): a casa que não olha o app também fica sabendo, pelo WhatsApp.
+    if (whatsCasa) {
+      Alert.alert('Pedido enviado ✓', 'Quer avisar a casa no WhatsApp também? Assim ela vê mais rápido.', [
+        { text: 'Agora não', style: 'cancel' },
+        { text: 'Avisar no WhatsApp', onPress: () => avisarNoWhats({ area_nome: area.nome, data: dia, horario: hora, pessoas }) },
+      ]);
+    }
   };
   const cancelar = () =>
     Alert.alert('Cancelar reserva', 'A casa é avisada e a mesa fica livre.', [
@@ -132,7 +146,7 @@ export default function FazerReserva() {
           <Feather name="arrow-left" size={18} color={C.texto} />
         </TouchableOpacity>
         <Text style={s.local}>{nomeLocal}</Text>
-        <Text style={s.titulo}>{cfg?.chamada || 'Faça sua reserva'}</Text>
+        <Text style={s.titulo}>{minha ? 'Sua reserva' : cfg?.chamada || 'Faça sua reserva'}</Text>
         {!!cfg?.aviso && <Text style={s.aviso}>{cfg.aviso}</Text>}
         {/* 05/12/2026 — regra de antecedência da casa, à vista antes de escolher */}
         {!!cfg && cfg.modo === 'app' && cfg.antecedencia_horas >= 2 && (
@@ -154,6 +168,12 @@ export default function FazerReserva() {
             {/* 05/12/2026 — quando o pedido foi feito (para a pessoa e para a casa saberem a antecedência) */}
             {!!minha.created_at && <Text style={s.minhaSub}>Pedido feito {pedidoFeitoEm(minha.created_at)}</Text>}
             {enviada && <Text style={s.minhaSub}>A casa responde por aqui. Você pode voltar nesta tela para ver.</Text>}
+            {minha.status === 'aguardando' && !!whatsCasa && (
+              <TouchableOpacity onPress={() => avisarNoWhats(minha)} style={s.whats} accessibilityRole="button" accessibilityLabel="Avisar a casa no WhatsApp">
+                <Feather name="message-circle" size={16} color="#FFF" />
+                <Text style={s.whatsTxt}>Avisar a casa no WhatsApp</Text>
+              </TouchableOpacity>
+            )}
             <TouchableOpacity onPress={cancelar} style={{ marginTop: 12 }}><Text style={s.cancelar}>Cancelar reserva</Text></TouchableOpacity>
           </View>
         ) : (
@@ -261,6 +281,8 @@ function Passo({ n, titulo }: { n: number; titulo: string }) {
 }
 
 const s = StyleSheet.create({
+  whats: { marginTop: 14, minHeight: 44, borderRadius: 999, backgroundColor: '#25D366', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  whatsTxt: { color: '#FFF', fontSize: 14.5, fontWeight: '800' },
   voltar: { width: 40, height: 40, borderRadius: 20, backgroundColor: C.card, alignItems: 'center', justifyContent: 'center' },
   local: { ...TITULO_SECAO, marginTop: 16 },
   titulo: { color: C.texto, fontSize: 24, fontWeight: '800', marginTop: 4 },

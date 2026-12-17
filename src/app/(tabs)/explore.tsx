@@ -14,7 +14,7 @@ import { TITULO_SECAO } from '../../constants/theme';
 import { ComSeloFundador } from '../../components/SeloFundador';
 import { Feather } from '@expo/vector-icons';
 import * as Location from 'expo-location';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -164,6 +164,9 @@ export default function ExploreScreen() {
   const [pertoDeMim, setPertoDeMim] = useState(false);
   const [modalFiltrosVisivel, setModalFiltrosVisivel] = useState(false);
   const [rapidos, setRapidos] = useState<Rapido[]>([]);
+  // 17/12/2026: "Ver no mapa" da tela de Cupons abre o mapa já com o filtro "Com cupom".
+  const { filtro: filtroParam, t: filtroT } = useLocalSearchParams<{ filtro?: string; t?: string }>();
+  useEffect(() => { if (filtroParam === 'cupom') setRapidos(['cupom']); }, [filtroParam, filtroT]);
   const [verCores, setVerCores] = useState(false);
   const [selecionado, setSelecionado] = useState<string | null>(null);
   const [dados, setDados] = useState<DadosMapa>({ extras: {}, festaHoje: new Set(), comSelo: new Set(), localDoCupom: {} });

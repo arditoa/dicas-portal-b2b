@@ -1510,7 +1510,11 @@ export default function EventsScreen() {
             </View>
           ) : (
             <>
-              {eventosDaLista.map(renderEventCard)}
+              {/* 17/12/2026 (Andrea: "festa saiu pequenininha"): em Hoje e Amanhã as festas vêm em flyer grande, no mesmo
+                  formato dos bares logo abaixo. Na busca por tipo continua a lista. */}
+              {!modoTipo && (dateFilter === 'hoje' || dateFilter === 'amanha')
+                ? eventosDaLista.length > 0 && blocoBares([], diaDaLista, eventosDaLista)
+                : eventosDaLista.map(renderEventCard)}
               {eventosDaLista.length === 0 && !soAgenda && filteredEvents.length === 0 && <Text style={styles.semFestas}>Nenhuma festa com esses filtros. Veja o que rola nos bares.</Text>}
               {/* 23/11: agenda dos bares numa faixa própria, depois das festas, para não competir com quem paga. */}
               {agendaDaLista.length > 0 && (

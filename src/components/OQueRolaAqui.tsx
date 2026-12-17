@@ -15,7 +15,8 @@ import { TITULO_SECAO } from '../constants/theme';
 import ZoomImagem from './ZoomImagem';
 
 type Linha = { chave: string; dia: string; ordem: number; titulo: string; hora: string | null; festaId: string | null; temFlyer?: boolean };
-type Flyer = { id: string; titulo: string; quando: string; foto: string; festa: boolean; agendaId?: string; data?: string; lista?: boolean; link?: string | null };
+type Flyer = { id: string; titulo: string; quando: string; foto: string; festa: boolean; agendaId?: string; data?: string; lista?: boolean; link?: string | null;
+  /** 17/12/2026: festa com ingresso → botão "Ingresso" leva para onde compra. */ ingresso?: string | null; hora?: number | null };
 const DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const pad = (n: number) => String(n).padStart(2, '0');
 const chave = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -45,7 +46,7 @@ export default function OQueRolaAqui({ localId, cor = '#E1306C', titulo = 'O que
       const [ag, ev] = await Promise.all([
         (supabase.from('agenda_semanal') as any).select('id, dia_semana, data, tipo, horario, titulo, foto_url, lista, link')
           .eq('local_id', localId).eq('ativo', true),
-        (supabase.from('eventos') as any).select('id, titulo, data_inicio, foto_capa_url, capa_url')
+        (supabase.from('eventos') as any).select('id, titulo, data_inicio, foto_capa_url, capa_url, link_ingresso')
           .eq('local_id', localId).eq('status', 'aprovado')
           .gte('data_inicio', hoje.toISOString()).lt('data_inicio', fim.toISOString()).order('data_inicio'),
       ]);
@@ -69,7 +70,7 @@ export default function OQueRolaAqui({ localId, cor = '#E1306C', titulo = 'O que
       const fl: (Flyer & { ordem: number })[] = [];
       ((ev.data as any[]) || []).filter((e) => e.foto_capa_url || e.capa_url).forEach((e) => {
         const d = new Date(e.data_inicio);
-        fl.push({ id: e.id, titulo: e.titulo, quando: `${rotuloDia(d)} · ${d.getHours()}h${d.getMinutes() ? pad(d.getMinutes()) : ''}`, foto: (e.foto_capa_url || e.capa_url) as string, festa: true, ordem: d.getTime(), data: chave(d) });
+        fl.push({ id: e.id, titulo: e.titulo, quando: `${rotuloDia(d)} · ${d.getHours()}h${d.getMinutes() ? pad(d.getMinutes()) : ''}`, foto: (e.foto_capa_url || e.capa_url) as string, festa: true, ordem: d.getTime(), data: chave(d), ingresso: e.link_ingresso || null, hora: d.getHours() * 60 + d.getMinutes() });
       });
       dias.forEach((d) => {
         const k = chave(d);
@@ -77,6 +78,12 @@ export default function OQueRolaAqui({ localId, cor = '#E1306C', titulo = 'O que
         const doDia = datados.length ? datados : agenda.filter((a) => !a.data && a.dia_semana === d.getDay());
         doDia.filter((a) => a.foto_url).forEach((a) => {
           const h = a.horario ? ` · ${String(a.horario).slice(0, 5)}` : '';
+          // 17/12/2026: o mesmo rolê como dia da agenda E como festa (ex.: Pool Party + "Festa na Piscina" com ingresso)
+          // vira um flyer só: fica a festa (tem ingresso e página), com a arte da agenda.
+          const m = String(a.horario || '').match(/^(\d{1,2}):(\d{2})/);
+          const min = m ? Number(m[1]) * 60 + Number(m[2]) : null;
+          const festa = fl.find((x) => x.festa && x.data === k && (min === null || x.hora == null || Math.abs(x.hora - min) <= 180));
+          if (festa) { festa.foto = a.foto_url; return; }
           fl.push({ id: `a-${a.id}-${k}`, titulo: a.titulo && a.titulo !== 'Programação do dia' ? a.titulo : 'Agenda do bar', quando: `${rotuloDia(d)}${h}`, foto: a.foto_url, festa: false, ordem: d.getTime() + 1, agendaId: a.id, data: k, lista: !!a.lista, link: a.link || null });
         });
       });
@@ -207,15 +214,14 @@ export default function OQueRolaAqui({ localId, cor = '#E1306C', titulo = 'O que
                     <Text style={[s.acaoTxt, { color: marcouVou ? '#FFF' : cor }]}>{marcouVou ? 'Vou!' : f.lista && !f.festa ? 'Vou' : 'Eu vou'}</Text>
                   </TouchableOpacity>
                 );
-                const botaoReserva = podeReservar(f) ? (
-                  <View style={s.acoes}>
-                    <TouchableOpacity style={[s.acao, { flex: 1, borderColor: cor, backgroundColor: cor }]} onPress={() => reservar(f)} accessibilityRole="button" accessibilityLabel={`Reservar para ${f.quando}`}>
-                      <Feather name={reserva?.modo === 'whatsapp' ? 'message-circle' : 'calendar'} size={13} color="#FFF" />
-                      <Text style={[s.acaoTxt, { color: '#FFF' }]}>Reservar</Text>
-                    </TouchableOpacity>
-                  </View>
-                ) : null;
-                if (f.festa || !f.lista) return <>{<View style={s.acoes}>{botaoVou}</View>}{botaoReserva}</>;
+                // 17/12/2026 (Andrea: "não ficar feio"): Reservar e Ingresso viram um botão redondo na MESMA linha do "Eu vou",
+                // e todos os cartões ficam com a mesma altura (o cartaz da semana não tem reserva).
+                const extra = f.ingresso && /^https?:/i.test(f.ingresso)
+                  ? <TouchableOpacity style={[s.redondo, { backgroundColor: cor }]} onPress={() => void Linking.openURL(f.ingresso!)} accessibilityRole="link" accessibilityLabel={`Comprar ingresso: ${f.titulo}`}><Feather name="tag" size={15} color="#FFF" /></TouchableOpacity>
+                  : podeReservar(f)
+                    ? <TouchableOpacity style={[s.redondo, { backgroundColor: cor }]} onPress={() => reservar(f)} accessibilityRole="button" accessibilityLabel={`Reservar para ${f.quando}`}><Feather name={reserva?.modo === 'whatsapp' ? 'message-circle' : 'calendar'} size={15} color="#FFF" /></TouchableOpacity>
+                    : null;
+                if (f.festa || !f.lista) return <View style={s.acoes}>{botaoVou}{extra}</View>;
                 return (
                   <>
                   <View style={s.acoes}>
@@ -224,8 +230,8 @@ export default function OQueRolaAqui({ localId, cor = '#E1306C', titulo = 'O que
                       <Feather name={estaNaLista ? 'check' : 'list'} size={13} color={estaNaLista ? '#FFF' : cor} />
                       <Text style={[s.acaoTxt, { color: estaNaLista ? '#FFF' : cor }]}>Lista</Text>
                     </TouchableOpacity>
+                    {extra}
                   </View>
-                  {botaoReserva}
                   </>
                 );
               })()}
@@ -272,6 +278,7 @@ const s = StyleSheet.create({
   flyerRotulo: { fontSize: 12, fontWeight: '800', letterSpacing: 0.4, marginTop: 8 },
   flyerNome: { color: '#FFFFFF', fontSize: 15, fontWeight: '700', lineHeight: 19, marginTop: 2 },
   acoes: { flexDirection: 'row', gap: 6, marginTop: 8 },
+  redondo: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   acao: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, height: 30, paddingHorizontal: 6, borderRadius: 15, borderWidth: 1, borderColor: 'rgba(255,255,255,0.25)' },
   acaoTxt: { color: '#FFFFFF', fontSize: 12.5, fontWeight: '800' },
   card: { backgroundColor: '#1C1530', borderColor: '#1C1530', borderWidth: 1, borderRadius: 18, paddingHorizontal: 14 },

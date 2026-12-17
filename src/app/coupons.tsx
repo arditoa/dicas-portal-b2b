@@ -5,6 +5,7 @@ import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Image,
   SafeAreaView,
   ScrollView,
   StyleSheet,
@@ -18,6 +19,7 @@ import { supabase } from '../lib/supabase';
 import { TITULO_SECAO } from '../constants/theme';
 import { useCidadeAtual } from '../hooks/useCidadeAtual';
 import { dentroDaJanela, textoJanela } from '../lib/janelaCupom';
+import { distanciaMetros, formatarDistancia } from '../lib/distancia';
 
 // Rodada 59 (parte 8) — mesmo bug de favorites.tsx (Meus Locais Salvos):
 // esta tela inteira era MOCK_COUPONS, nunca ligada em nada real. Andrea
@@ -61,7 +63,8 @@ interface CupomDisponivel {
   dias_semana: number[] | null;
   hora_inicio: string | null;
   hora_fim: string | null;
-  locais: { id: string; nome: string; cidade: string | null; bairro: string | null; plano_comercial: string | null; plano_comercial_status: string | null } | null;
+  locais: { id: string; nome: string; cidade: string | null; bairro: string | null; plano_comercial: string | null; plano_comercial_status: string | null;
+    lat?: number | null; lng?: number | null; foto_capa_url?: string | null; logo_url?: string | null } | null;
 }
 
 const semAcento = (c?: string | null) => (c || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
@@ -81,6 +84,11 @@ export default function CouponsScreen() {
   const [loading, setLoading] = useState(true);
   const cidadeAtual = useCidadeAtual();
   const [disponiveis, setDisponiveis] = useState<CupomDisponivel[]>([]);
+  // 17/12/2026: distância até a casa (só com a localização ligada).
+  const distDe = (c: CupomDisponivel): number | null => {
+    const eu = cidadeAtual.coords, l = c.locais;
+    return eu && l?.lat != null && l?.lng != null ? distanciaMetros(eu.lat, eu.lng, Number(l.lat), Number(l.lng)) : null;
+  };
 
   useEffect(() => {
     let vivo = true;
@@ -88,7 +96,7 @@ export default function CouponsScreen() {
       const agora = new Date().toISOString();
       const { data, error } = await supabase
         .from('cupons')
-        .select('id, titulo, vitrine_oferta, valido_ate, dias_semana, hora_inicio, hora_fim, locais!inner(id, nome, cidade, bairro, status, plano_comercial, plano_comercial_status)')
+        .select('id, titulo, vitrine_oferta, valido_ate, dias_semana, hora_inicio, hora_fim, locais!inner(id, nome, cidade, bairro, status, plano_comercial, plano_comercial_status, lat, lng, foto_capa_url, logo_url)')
         .eq('ativo', true)
         .eq('locais.status', 'aprovado')
         .or(`valido_de.is.null,valido_de.lte.${agora}`)
@@ -98,12 +106,14 @@ export default function CouponsScreen() {
       const alvo = semAcento(cidadeAtual.cidade);
       const lista = ((data as any[]) || []) as CupomDisponivel[];
       const daCidade = alvo ? lista.filter((c) => semAcento(c.locais?.cidade) === alvo) : lista;
-      daCidade.sort((a, b) => ordemPlano(a.locais) - ordemPlano(b.locais)
-        || Number(dentroDaJanela(b.dias_semana, b.hora_inicio, b.hora_fim)) - Number(dentroDaJanela(a.dias_semana, a.hora_inicio, a.hora_fim)));
+      // 17/12/2026 (Andrea): o que vale agora primeiro; depois o plano; depois o mais perto.
+      const dist = (c: CupomDisponivel) => distDe(c) ?? 1e9;
+      daCidade.sort((a, b) => Number(dentroDaJanela(b.dias_semana, b.hora_inicio, b.hora_fim)) - Number(dentroDaJanela(a.dias_semana, a.hora_inicio, a.hora_fim))
+        || ordemPlano(a.locais) - ordemPlano(b.locais) || dist(a) - dist(b));
       setDisponiveis(daCidade);
     })();
     return () => { vivo = false; };
-  }, [cidadeAtual.cidade]);
+  }, [cidadeAtual.cidade, cidadeAtual.coords?.lat]);
 
   const carregar = useCallback(async () => {
     if (!user?.id) {
@@ -162,19 +172,41 @@ export default function CouponsScreen() {
 
   const blocoDisponiveis = disponiveis.length > 0 ? (
     <>
-      <Text style={styles.sectionLabel}>Para usar agora{cidadeAtual.cidade ? ` em ${cidadeAtual.cidade}` : ''}</Text>
+      <View style={styles.cabCupons}>
+        <Text style={[styles.sectionLabel, { flex: 1 }]}>Cupons{cidadeAtual.cidade ? ` em ${cidadeAtual.cidade}` : ''}</Text>
+        {disponiveis.length > 1 && (
+          <TouchableOpacity style={styles.verMapa} onPress={() => router.push({ pathname: '/(tabs)/explore', params: { filtro: 'cupom', t: String(Date.now()) } } as any)} accessibilityRole="button" accessibilityLabel="Ver os cupons no mapa">
+            <Feather name="map" size={14} color="#FF4FA3" />
+            <Text style={styles.verMapaTxt}>Ver no mapa</Text>
+          </TouchableOpacity>
+        )}
+      </View>
       {disponiveis.map((c) => {
         const vale = dentroDaJanela(c.dias_semana, c.hora_inicio, c.hora_fim);
         const janela = textoJanela(c.dias_semana, c.hora_inicio, c.hora_fim);
         const extra = [janela, c.valido_ate ? `até ${new Date(c.valido_ate).toLocaleDateString('pt-BR')}` : ''].filter(Boolean).join(' · ');
         return (
           <TouchableOpacity key={c.id} activeOpacity={0.85} style={styles.ofertaCard} onPress={() => c.locais?.id && router.push(`/business/${c.locais.id}` as any)}>
-            <View style={[styles.ofertaIcone, { backgroundColor: vale ? '#E1306C26' : '#FFFFFF12' }]}>
-              <Feather name="tag" size={20} color={vale ? '#E1306C' : '#A0A0B0'} />
-            </View>
+            {c.locais?.foto_capa_url || c.locais?.logo_url ? (
+              <Image source={{ uri: (c.locais.foto_capa_url || c.locais.logo_url) as string }} style={styles.ofertaFoto} resizeMode="cover" />
+            ) : (
+              <View style={[styles.ofertaFoto, { alignItems: 'center', justifyContent: 'center', backgroundColor: vale ? '#E1306C26' : '#FFFFFF12' }]}>
+                <Feather name="tag" size={22} color={vale ? '#E1306C' : '#A0A0B0'} />
+              </View>
+            )}
             <View style={{ flex: 1, gap: 3 }}>
-              <Text style={styles.ofertaLocal} numberOfLines={1}>{c.locais?.nome || 'Local'}{c.locais?.bairro ? ` · ${c.locais.bairro}` : ''}</Text>
               <Text style={styles.ofertaTitulo} numberOfLines={2}>{(c.vitrine_oferta || c.titulo).replace(/\.$/, '')}</Text>
+              <Text style={styles.ofertaLocal} numberOfLines={1}>{c.locais?.nome || 'Local'}</Text>
+              {(() => {
+                const d = distDe(c);
+                const onde = [c.locais?.bairro, d != null ? formatarDistancia(d) : null].filter(Boolean).join(' · ');
+                return onde ? (
+                  <View style={styles.ofertaOnde}>
+                    <Feather name="map-pin" size={12} color={d != null && d < 1500 ? '#4ADE80' : '#A0A0B0'} />
+                    <Text style={[styles.ofertaExtra, d != null && d < 1500 && { color: '#4ADE80', fontWeight: '700' }]} numberOfLines={1}>{onde}{d != null && d < 1500 ? ' · perto de você' : ''}</Text>
+                  </View>
+                ) : null;
+              })()}
               <View style={styles.ofertaLinha}>
                 <View style={[styles.ofertaPilula, { backgroundColor: vale ? '#E1306C' : '#2D2B3D' }]}>
                   <Text style={[styles.ofertaPilulaTxt, { color: vale ? '#FFF' : '#C9C8D6' }]}>{vale ? 'Vale agora' : 'Em breve'}</Text>
@@ -194,7 +226,8 @@ export default function CouponsScreen() {
       <SafeAreaView style={{ flex: 1 }}>
         {/* 03/12/2026 — cabeçalho padrão (TopoApp + título discreto) */}
         <TopoApp voltar comInsets={false} />
-        <View style={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 4 }}><TituloTela titulo="Cupons" discreto semMargem /></View>
+        {/* 17/12/2026 (Andrea): sem o título "Cupons" repetido; a seção já diz o que é. */}
+        {!session && <View style={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 4 }}><TituloTela titulo="Cupons" discreto semMargem /></View>}
 
         {!session ? (
           <View style={styles.emptyBox}>
@@ -301,6 +334,11 @@ const styles = StyleSheet.create({
   sectionLabel: { ...TITULO_SECAO, marginBottom: -2, marginTop: 4 },
   ofertaCard: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: '#1C1B26', borderRadius: 18, borderWidth: 1, borderColor: '#2D2B3D', padding: 14 },
   ofertaIcone: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  cabCupons: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 4 },
+  verMapa: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 36, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1, borderColor: '#FF4FA366' },
+  verMapaTxt: { color: '#FF4FA3', fontSize: 13.5, fontWeight: '800' },
+  ofertaFoto: { width: 72, height: 72, borderRadius: 14, backgroundColor: '#2D2B3D' },
+  ofertaOnde: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   ofertaLocal: { fontSize: 12, color: '#A0A0B0' },
   ofertaTitulo: { fontSize: 16, fontWeight: '800', color: '#FFF', lineHeight: 21 },
   ofertaLinha: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
