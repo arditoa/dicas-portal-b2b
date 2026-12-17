@@ -103,7 +103,11 @@ export async function tokenIgDaCasa(sb: SupabaseClient, localId: string): Promis
   return c;
 }
 
-export type PostIg = { id: string; caption?: string; media_type: 'IMAGE' | 'VIDEO' | 'CAROUSEL_ALBUM'; media_url?: string; thumbnail_url?: string; permalink: string; timestamp: string };
+export type PostIg = { id: string; caption?: string; media_type: 'IMAGE' | 'VIDEO' | 'CAROUSEL_ALBUM'; media_url?: string; thumbnail_url?: string; permalink: string; timestamp: string;
+  children?: { data?: FotoIg[] } };
+/** Uma foto (ou vídeo) de dentro de um carrossel. */
+export type FotoIg = { id: string; media_type: 'IMAGE' | 'VIDEO'; media_url?: string; thumbnail_url?: string };
+export const imagemDaFoto = (f: FotoIg) => (f.media_type === 'VIDEO' ? f.thumbnail_url : f.media_url) || '';
 
 // Sugestões a partir da legenda: título (1ª linha), data (dd/mm) e hora (23h, 23:30).
 // `base` = data do post: a data sem ano é lida a partir dela (post antigo continua no passado, não vira "ano que vem").

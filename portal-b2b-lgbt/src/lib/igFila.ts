@@ -1,7 +1,7 @@
 // 12/12/2026 — Fila de posts do Instagram das casas (migrações 188/189). Só roda no SERVIDOR.
 // Usada por: /api/ig/posts (app da casa), /api/admin/ig-fila (Portal ADM) e /api/cron/ig-fila (sincronização diária).
 import { SupabaseClient } from '@supabase/supabase-js';
-import { IG_GRAPH, notaDeFesta, PostIg, sugestoesDaLegenda, tokenIgDaCasa } from './instagram';
+import { FotoIg, IG_GRAPH, imagemDaFoto, notaDeFesta, PostIg, sugestoesDaLegenda, tokenIgDaCasa } from './instagram';
 import { AgendaDaSemana, agendaDaSemana } from './igSemana';
 
 type Conta = NonNullable<Awaited<ReturnType<typeof tokenIgDaCasa>>>;
@@ -11,6 +11,8 @@ export type PostPreparado = {
   sugestoes: { titulo: string | null; data: string | null; hora: string | null };
   /** Post de "agenda da semana" (3+ dias na legenda): um bloco por dia, para a casa subir a semana inteira (V1, 12/12). */
   semana: AgendaDaSemana | null;
+  /** 17/12/2026: fotos do carrossel, na ordem do post, só em agenda da semana (a casa usa o flyer de cada dia). */
+  fotos?: { id: string; imagem: string }[];
   completa: string;
 };
 
@@ -18,7 +20,7 @@ export const hojeSP = () => new Date().toLocaleDateString('en-CA', { timeZone: '
 
 /** Últimos 30 posts da casa, já com nota de "cara de festa" e data/hora lidas da legenda. */
 export async function lerPostsDaConta(conta: Conta): Promise<{ ok: true; posts: PostPreparado[] } | { ok: false; erro: string; conectar: boolean }> {
-  const campos = 'id,caption,media_type,media_url,thumbnail_url,permalink,timestamp';
+  const campos = 'id,caption,media_type,media_url,thumbnail_url,permalink,timestamp,children{id,media_type,media_url,thumbnail_url}';
   const r = await fetch(`${IG_GRAPH}/${conta.ig_user_id}/media?fields=${campos}&limit=30&access_token=${encodeURIComponent(conta.access_token)}`);
   const j = await r.json().catch(() => ({}));
   if (!r.ok) return { ok: false, erro: j?.error?.message || 'O Instagram não respondeu.', conectar: j?.error?.code === 190 };
@@ -34,6 +36,7 @@ export async function lerPostsDaConta(conta: Conta): Promise<{ ok: true; posts: 
       nota, parece_festa: nota >= 4, passado: semana ? semana.dias.every((d) => d.passado) : !!sg.data && sg.data < hoje,
       sugestoes: { titulo: sg.titulo, data: sg.data, hora: sg.hora },
       semana,
+      fotos: semana && p.media_type === 'CAROUSEL_ALBUM' ? (p.children?.data || []).map((x) => ({ id: x.id, imagem: imagemDaFoto(x) })).filter((x) => !!x.imagem) : undefined,
       completa: (p.caption || '').slice(0, 1200),
     };
   }).filter((p) => !!p.imagem);
@@ -88,13 +91,31 @@ export async function puxarFlyer(sb: SupabaseClient, conta: Conta, local: string
   const filho = m.children?.data?.find((c: { media_type: string }) => c.media_type === 'IMAGE');
   const url: string | undefined = m.media_type === 'CAROUSEL_ALBUM' ? filho?.media_url : m.media_type === 'VIDEO' ? m.thumbnail_url : m.media_url;
   if (!url) return { erro: 'Este post não tem imagem para usar como flyer.', status: 422 };
+  const g = await guardarImagem(sb, url, `instagram/${local}/${post}.jpg`);
+  return 'erro' in g ? g : { url: g.url, legenda: (m.caption as string) || '' };
+}
+
+/** 17/12/2026 — baixa fotos escolhidas de um carrossel (o flyer de cada dia). Só aceita foto que é mesmo deste post.
+ *  Foto que falhar fica de fora: o app usa a capa naquele dia. */
+export async function puxarFotosDoCarrossel(sb: SupabaseClient, conta: Conta, local: string, post: string, ids: string[]): Promise<Record<string, string>> {
+  const r = await fetch(`${IG_GRAPH}/${post}?fields=children{id,media_type,media_url,thumbnail_url}&access_token=${encodeURIComponent(conta.access_token)}`);
+  const m = (await r.json().catch(() => ({}))) as { children?: { data?: FotoIg[] } };
+  if (!r.ok) return {};
+  const fotos = (m.children?.data || []).filter((x) => ids.includes(x.id) && !!imagemDaFoto(x));
+  const prontas = await Promise.all(fotos.map(async (x) => {
+    const g = await guardarImagem(sb, imagemDaFoto(x), `instagram/${local}/${post}-${x.id}.jpg`).catch(() => null);
+    return g && 'url' in g ? ([x.id, g.url] as const) : null;
+  }));
+  return Object.fromEntries(prontas.filter((x): x is readonly [string, string] => !!x));
+}
+
+async function guardarImagem(sb: SupabaseClient, url: string, caminho: string): Promise<{ url: string } | { erro: string; status: number }> {
   const img = await fetch(url);
   if (!img.ok) return { erro: 'Não deu para baixar a imagem.', status: 502 };
   const bytes = new Uint8Array(await img.arrayBuffer());
   if (bytes.byteLength > 12 * 1024 * 1024) return { erro: 'Imagem grande demais.', status: 413 };
-  const caminho = `instagram/${local}/${post}.jpg`;
   const { error } = await sb.storage.from('fotos-eventos').upload(caminho, bytes, { contentType: img.headers.get('content-type') || 'image/jpeg', upsert: true });
   if (error) return { erro: error.message, status: 500 };
   const { data: pub } = sb.storage.from('fotos-eventos').getPublicUrl(caminho);
-  return { url: `${pub.publicUrl}?v=${Date.now()}`, legenda: (m.caption as string) || '' };
+  return { url: `${pub.publicUrl}?v=${Date.now()}` };
 }

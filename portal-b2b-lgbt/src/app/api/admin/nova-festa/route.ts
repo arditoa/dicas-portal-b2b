@@ -1,11 +1,14 @@
 // 14/12/2026 — Portal ADM › "+ Nova festa". Só administradores (profiles.role = 'admin').
 // POST { acao: 'ler', url }  → lê a página pública do evento (Sympla, Shotgun, site…) e devolve os campos para conferir.
+//   Link da página da casa no Shotgun, ou evento de várias noites → devolve várias festas (lista: true).
+// POST { acao: 'legenda', texto } → lê a legenda que a casa mandou.
 // POST { acao: 'publicar', ... } → baixa o flyer para o nosso armazenamento e cria a festa.
 //   Casa aprovada → festa já aprovada (aparece no app). Casa em análise ou festa avulsa → pendente (vai para Aprovações;
 //   na aprovação da avulsa o fluxo existente cria a "marca" do organizador). Avisa se a casa já tem festa no mesmo dia.
 import { randomUUID } from 'crypto';
 import { SupabaseClient } from '@supabase/supabase-js';
 import { admin, tokenDoPedido } from '../../../../lib/mercadoPago';
+import { lerLegenda } from '../../../../lib/lerLegenda';
 import { lerLinkFesta, linkPublico } from '../../../../lib/lerLinkFesta';
 
 export const maxDuration = 60;
@@ -63,11 +66,17 @@ export async function POST(req: Request) {
   const ctx = await soAdmin(req);
   if (ctx instanceof Response) return ctx;
   const { sb, uid } = ctx;
-  const corpo = (await req.json().catch(() => ({}))) as { acao?: string; url?: string } & Publicar;
+  const corpo = (await req.json().catch(() => ({}))) as { acao?: string; url?: string; texto?: string } & Publicar;
 
   if (corpo.acao === 'ler') {
     const r = await lerLinkFesta(corpo.url || '');
     return Response.json(r, { status: r.ok ? 200 : 422 });
+  }
+
+  if (corpo.acao === 'legenda') {
+    const t = typeof corpo.texto === 'string' ? corpo.texto.trim().slice(0, 5000) : '';
+    if (t.length < 10) return Response.json({ ok: false, erro: 'Cole a legenda inteira.' }, { status: 422 });
+    return Response.json({ ok: true, ...lerLegenda(t) });
   }
 
   if (corpo.acao !== 'publicar') return Response.json({ erro: 'Ação desconhecida.' }, { status: 400 });

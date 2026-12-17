@@ -38,6 +38,8 @@ export type PostIg = {
   status?: 'novo' | 'subido' | 'ignorado'; destino?: 'agenda' | 'festa' | 'semana' | null; por?: 'casa' | 'equipe' | null;
   /** Post de "agenda da semana" (3+ dias na legenda), já lido em um bloco por dia. */
   semana?: { dias: DiaSemanaIg[]; segunda: string } | null;
+  /** Fotos do carrossel, na ordem do post (só em agenda da semana): o flyer de cada dia. */
+  fotos?: { id: string; imagem: string }[];
 };
 export type Sugestoes = { titulo: string | null; descricao: string | null; data: string | null; hora: string | null };
 
@@ -66,10 +68,16 @@ export async function postsDoInstagram(localId: string): Promise<{ username: str
   if (!r.ok) { const e: any = new Error(j.erro || 'Não deu para abrir o Instagram.'); e.conectar = !!j.conectar; throw e; }
   return j;
 }
-export async function importarDoInstagram(localId: string, postId: string): Promise<{ url: string; sugestoes: Sugestoes }> {
+/** Qual foto do carrossel é de cada dia, na ordem da legenda: com capa, o 1º dia é a 2ª foto; sem capa, é a 1ª.
+ *  Se faltam fotos, não adivinha: fica a capa e a casa escolhe. */
+export function fotoDeCadaDia(dias: number, fotos: { id: string }[]): (string | null)[] {
+  const pula = fotos.length > dias ? 1 : 0;
+  return Array.from({ length: dias }, (_, i) => (fotos.length >= dias ? fotos[i + pula].id : null));
+}
+export async function importarDoInstagram(localId: string, postId: string, fotos: string[] = []): Promise<{ url: string; sugestoes: Sugestoes; fotos?: Record<string, string> }> {
   const r = await fetch(`${URL_PORTAL}/api/ig/importar`, {
     method: 'POST', headers: { 'content-type': 'application/json', Authorization: `Bearer ${await token()}` },
-    body: JSON.stringify({ local: localId, post: postId }),
+    body: JSON.stringify({ local: localId, post: postId, fotos }),
   });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.erro || 'Não deu para puxar o flyer.');
@@ -139,7 +147,7 @@ export async function avisosDaEquipeVistos(localId: string) {
 /** Sobe a agenda da semana: o cartaz (capa do post, na semana da primeira data) + um item por dia marcado. Devolve quantos dias subiram. */
 export async function subirSemana(localId: string, d: {
   segunda: string; foto_url: string; link: string | null; comCartaz: boolean;
-  dias: { data: string; titulo: string; hora: string | null; entrada: 'gratis' | 'pago' | null; texto: string }[];
+  dias: { data: string; titulo: string; hora: string | null; entrada: 'gratis' | 'pago' | null; texto: string; foto_url?: string | null }[];
 }): Promise<{ dias: number; cartaz: boolean }> {
   let cartaz = false;
   if (d.comCartaz) {
@@ -151,7 +159,7 @@ export async function subirSemana(localId: string, d: {
   }
   let n = 0;
   for (const x of d.dias) {
-    await subirComoAgenda(localId, { data: x.data, titulo: x.titulo, horario: x.hora, descricao: x.texto || null, foto_url: d.foto_url, link: d.link, entrada: x.entrada });
+    await subirComoAgenda(localId, { data: x.data, titulo: x.titulo, horario: x.hora, descricao: x.texto || null, foto_url: x.foto_url || d.foto_url, link: d.link, entrada: x.entrada });
     n += 1;
   }
   return { dias: n, cartaz };
