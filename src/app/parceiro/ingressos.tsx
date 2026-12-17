@@ -4,6 +4,7 @@
 // A porta lê o QR do ingresso no modo porta.
 // Fase 2 (migração 132): virada de lote (datas e automática), cupons de desconto, cortesias por link e
 // lista de compradores com reembolso.
+import { linkDaFesta } from '../../lib/linkFesta';
 import { Feather } from '@expo/vector-icons';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -307,7 +308,7 @@ export default function IngressosDoParceiro() {
         ) : null}
 
         {/* Página de venda no site (quem não tem o app compra por lá; a mesma conta) */}
-        <TouchableOpacity style={e.mais} onPress={() => Share.share({ message: `${sel.titulo} · ingressos: ${URL_PORTAL}/e/${sel.id}` })} accessibilityRole="button">
+        <TouchableOpacity style={e.mais} onPress={() => Share.share({ message: `${sel.titulo} · ingressos: ${linkDaFesta(sel.id)}` })} accessibilityRole="button">
           <Feather name="share-2" size={14} color={CP.rosa} /><Text style={e.maisTxt}>Divulgar a página de venda no site</Text>
         </TouchableOpacity>
         {/* 139 — perfil de quem comprou e de quem entrou (faixa etária, chegada, novos x recorrentes, gostos) */}

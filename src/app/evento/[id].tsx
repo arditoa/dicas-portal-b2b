@@ -34,6 +34,7 @@ import FundoFesta, { coresDaFesta } from '../../components/FundoFesta';
 import { registrarCliqueIngresso, registrarCliqueRota, registrarVisualizacaoFesta } from '../../lib/analytics';
 import { useAuth } from '../../lib/authContext';
 import { supabase } from '../../lib/supabase';
+import { linkDaFesta } from '../../lib/linkFesta';
 import { GRUPOS_EVENTO, LEGADO_EVENTO, rotuloTag, slugTag } from '../../lib/taxonomia';
 import { useRastrearTela } from '../../lib/usoTelas';
 import { BOTAO } from '../../components/ui/Botao';
@@ -338,7 +339,7 @@ export default function EventoScreen() {
 
   const compartilhar = () => {
     if (!ev) return;
-    Share.share({ message: `${ev.titulo} — ${dataPorExtenso(ev.data_inicio)}, ${hora(ev.data_inicio)}${ev.locais ? ` no ${ev.locais.nome}` : ''}. Vi no app Dicas LGBT+ 🏳️‍🌈` }).catch(() => {});
+    Share.share({ message: `${tituloBonito(ev.titulo)} — ${dataPorExtenso(ev.data_inicio)}, ${hora(ev.data_inicio)}${ev.locais ? ` no ${ev.locais.nome}` : ''}.\n${linkDaFesta(ev.id)}` }).catch(() => {}); // 17/12: com o link, o WhatsApp mostra o flyer
   };
 
   if (carregando) {

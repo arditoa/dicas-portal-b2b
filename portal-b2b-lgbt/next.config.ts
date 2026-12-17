@@ -12,6 +12,10 @@ const nextConfig: NextConfig = {
   // package-lock.json acima desta pasta — deixa o build rápido e sem o
   // aviso de "workspace root incerto".
   outputFileTracingRoot: __dirname,
+  // Flyers reduzidos para a prévia do WhatsApp (/e/<id>): só imagens públicas do nosso armazenamento.
+  images: {
+    remotePatterns: [{ protocol: 'https', hostname: 'fyisfucgzpdwupjterlh.supabase.co', pathname: '/storage/v1/object/public/**' }],
+  },
   // Cabeçalhos de segurança (nov/2026): impedem que o portal seja embutido em outro site (clickjacking), forçam
   // HTTPS, evitam que o navegador "adivinhe" o tipo de arquivo e limitam o que vaza no Referer e quais recursos
   // do aparelho a página pode pedir. Não inclui Content-Security-Policy de propósito (exige testar cada tela).

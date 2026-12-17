@@ -10,6 +10,7 @@ import {
 import ContaComprador from './ContaComprador';
 
 type Festa = { id: string; titulo: string; descricao: string | null; data_inicio: string; data_fim: string | null; foto_capa_url: string | null;
+  onde_nome: string | null; onde_endereco: string | null; link_ingresso: string | null;
   locais: { nome: string; endereco: string | null; bairro: string | null; cidade: string | null } | null };
 type Item = ItemCompra & { chave: number };
 const MAX = 10;
@@ -34,10 +35,12 @@ export default function PaginaFesta({ id }: { id: string }) {
 
   const carregar = useCallback(async () => {
     const [{ data }, i] = await Promise.all([
-      supabase.from('eventos').select('id, titulo, descricao, data_inicio, data_fim, foto_capa_url, locais(nome, endereco, bairro, cidade)').eq('id', id).eq('status', 'aprovado').maybeSingle(),
+      supabase.from('eventos').select('id, titulo, descricao, data_inicio, data_fim, foto_capa_url, onde_nome, onde_endereco, link_ingresso, locais(nome, endereco, bairro, cidade)').eq('id', id).eq('status', 'aprovado').maybeSingle(),
       ingressosDaFesta(id),
     ]);
-    setFesta((data as unknown as Festa) || null);
+    // Festa em outro lugar (produtora): mostra o lugar da festa, não o endereço de quem cadastrou.
+    const f = (data as unknown as Festa) || null;
+    setFesta(f?.onde_nome ? { ...f, locais: { nome: f.onde_nome, endereco: f.onde_endereco, bairro: null, cidade: f.locais?.cidade || null } } : f);
     setIng(i);
   }, [id]);
 
@@ -109,8 +112,12 @@ export default function PaginaFesta({ id }: { id: string }) {
   const passou = new Date(festa.data_fim || new Date(festa.data_inicio).getTime() + 8 * 36e5).getTime() < Date.now();
   const vendendo = !!ing?.ativos && !passou && lotes.length > 0;
 
+  // Link externo de ingresso: só http(s), para não abrir nada estranho.
+  const linkExterno = !passou && festa.link_ingresso && /^https?:\/\//i.test(festa.link_ingresso) ? festa.link_ingresso : null;
+  const mostraIngressos = pago || !!pix || vendendo;
+
   return (
-    <Moldura>
+    <Moldura venda={mostraIngressos}>
       {festa.foto_capa_url && (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={festa.foto_capa_url} alt={`Flyer de ${festa.titulo}`} className="w-full rounded-2xl mb-5 bg-[#161520] object-contain max-h-[560px]" />
@@ -125,7 +132,13 @@ export default function PaginaFesta({ id }: { id: string }) {
       )}
       {!!festa.descricao && <p className="text-[#D6D3E0] text-sm mt-4 whitespace-pre-line leading-relaxed">{festa.descricao}</p>}
 
-      <h2 className="text-lg font-black mt-8 mb-3">Ingressos</h2>
+      {passou && <p className="text-[#A0A0B2] text-sm mt-4">Esta festa já aconteceu. Veja as próximas no app.</p>}
+      {!mostraIngressos && linkExterno && (
+        <a href={linkExterno} target="_blank" rel="noreferrer" className="block text-center mt-6 border border-[#E1306C] text-white font-bold py-4 rounded-xl">Comprar ingresso no site da festa</a>
+      )}
+      <AbrirNoApp id={festa.id} />
+
+      {mostraIngressos && <h2 className="text-lg font-black mt-8 mb-3">Ingressos</h2>}
       {pago ? (
         <Caixa><p className="text-emerald-300 font-bold text-lg">Pronto! Ingresso garantido 🎉</p>
           <p className="text-[#A0A0B2] text-sm mt-1">Seu QR já está em Meus ingressos, aqui no site e no app Dicas LGBT+. Mostre na porta.</p>
@@ -140,9 +153,7 @@ export default function PaginaFesta({ id }: { id: string }) {
             className="w-full border border-[#2A2840] rounded-xl py-3 text-sm font-bold">{copiado ? 'Código copiado ✓' : 'Copiar código Pix'}</button>
           <p className="text-[#A0A0B2] text-xs mt-3 text-center">Aguardando o pagamento…</p>
         </Caixa>
-      ) : !vendendo ? (
-        <Caixa><p className="text-[#A0A0B2] text-sm">{passou ? 'Esta festa já aconteceu.' : 'A venda de ingressos desta festa não está aberta pelo app. Fale com a casa.'}</p></Caixa>
-      ) : (
+      ) : !vendendo ? null : (
         <>
           <div className="flex flex-col gap-3">
             {lotes.map((l) => {
@@ -244,13 +255,25 @@ export default function PaginaFesta({ id }: { id: string }) {
   );
 }
 
-function Moldura({ children }: { children: React.ReactNode }) {
+// "Ver no app": quem tem o app cai direto na festa; quem não tem usa os botões das lojas.
+function AbrirNoApp({ id }: { id: string }) {
+  return (
+    <div className="mt-6">
+      <a href={`dicaslgbt://evento/${id}`} className="block text-center bg-[#E1306C] hover:bg-[#C2285C] text-white font-bold py-4 rounded-xl">Ver no app Dicas LGBT+</a>
+      <p className="text-[#A0A0B2] text-xs mt-3 text-center">
+        Não tem o app? Baixe para <a className="underline" href="https://apps.apple.com/br/app/dicas-lgbt/id6842511969">iPhone</a> ou <a className="underline" href="https://play.google.com/store/apps/details?id=com.dicaslgbt.app">Android</a>.
+      </p>
+    </div>
+  );
+}
+
+function Moldura({ children, venda = false }: { children: React.ReactNode; venda?: boolean }) {
   return (
     <main className="min-h-screen bg-[#0B0B0E] text-white">
       <div className="max-w-xl mx-auto px-5 py-8">
         <p className="text-xs font-black tracking-[0.2em] text-[#E1306C] mb-6">DICAS LGBT+</p>
         {children}
-        <p className="text-[#626274] text-xs mt-10 text-center">Pagamento pelo Mercado Pago. O dinheiro vai direto para a casa. <a href="/meus-ingressos" className="underline">Meus ingressos</a></p>
+        {venda && <p className="text-[#626274] text-xs mt-10 text-center">Pagamento pelo Mercado Pago. O dinheiro vai direto para a casa. <a href="/meus-ingressos" className="underline">Meus ingressos</a></p>}
       </div>
     </main>
   );

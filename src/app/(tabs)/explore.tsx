@@ -14,13 +14,15 @@ import { TITULO_SECAO } from '../../constants/theme';
 import { ComSeloFundador } from '../../components/SeloFundador';
 import { Feather } from '@expo/vector-icons';
 import * as Location from 'expo-location';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  AppState,
   FlatList,
   Image,
+  Linking,
   Modal,
   Platform,
   Pressable,
@@ -39,6 +41,7 @@ import { carregarDadosMapa, DadosMapa } from '../../components/explorar/dadosDoM
 import { COR } from '../../components/publico/tema';
 import { CATEGORIAS, CATEGORIA_ORDER, CATEGORIA_REAL_LABEL, CategoriaSlugUI } from '../../lib/categorias';
 import { abertoAgora } from '../../lib/horario';
+import { useCidadeAtual } from '../../hooks/useCidadeAtual';
 import { useLocation } from '../../hooks/useLocation';
 import { useMarcasAtivas } from '../../lib/marcas';
 import { supabase } from '../../lib/supabase';
@@ -84,6 +87,9 @@ const PUBLICO_FILTERS: { slug: 'gay' | 'lesbica' | 'trans' | 'bi' | 'ursos'; lab
 ];
 let idadeConfirmadaMapa = false;
 const SAFE_SPACE_FILTER_SLUG = 'safe_space';
+
+const normCidade = (c?: string | null) => (c || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+const meio = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
 
 type Rapido = 'aberto' | 'festa' | 'seguro' | 'cupom' | 'prove';
 // 12/12/2026 — `t` aqui é a CHAVE de tradução (i18n) dos dois filtros da fileira; os outros ficam em Filtros.
@@ -171,7 +177,11 @@ export default function ExploreScreen() {
   // 12/12/2026 — o mapa não mostrava a localização real: só lia a "última posição conhecida" (podia vir velha ou vazia)
   // e a câmera nunca se movia até ela. Agora: com permissão já dada, pega a posição atual (cai na última conhecida se demorar)
   // e leva o mapa até lá; sem permissão, aparece o botão "Ativar minha localização" (o pedido do sistema só vem no toque).
-  const [semPermissao, setSemPermissao] = useState(false);
+  // 17/12/2026 (testadores de SP acharam que o mapa não funcionava) — o motivo fica escrito num cartão grande na gaveta:
+  // 'sem-permissao' (nunca pediu ou recusou), 'gps-desligado' (localização do celular inteira desligada) ou 'nao-achou' (sem sinal).
+  const [estadoLoc, setEstadoLoc] = useState<'vendo' | 'ok' | 'sem-permissao' | 'gps-desligado' | 'nao-achou'>('vendo');
+  const [podePedir, setPodePedir] = useState(true); // false = já recusou: o celular não mostra mais o pedido, só os Ajustes resolvem
+  const semPermissao = estadoLoc !== 'ok' && estadoLoc !== 'vendo';
   const [buscandoPos, setBuscandoPos] = useState(false);
   const jaCentralizou = useRef(false);
   const irParaMim = useCallback((p: { latitude: number; longitude: number }) => {
@@ -188,31 +198,53 @@ export default function ExploreScreen() {
     if (u) setPosSilenciosa({ latitude: u.coords.latitude, longitude: u.coords.longitude });
     return u ? { latitude: u.coords.latitude, longitude: u.coords.longitude } : null;
   }, []);
-  useEffect(() => {
-    let vivo = true;
-    (async () => {
-      try {
-        const p = await Location.getForegroundPermissionsAsync();
-        if (p.status !== 'granted') { if (vivo) setSemPermissao(true); return; }
-        await lerPosicao();
-      } catch {}
-    })();
-    return () => { vivo = false; };
+  // Confere a situação sem pedir nada (App Store 5.1.1). Roda ao abrir a aba e ao voltar dos Ajustes do celular.
+  const estadoRef = useRef(estadoLoc);
+  estadoRef.current = estadoLoc;
+  const conferirLocalizacao = useCallback(async (): Promise<{ latitude: number; longitude: number } | null> => {
+    try {
+      const p = await Location.getForegroundPermissionsAsync();
+      setPodePedir(p.status === 'granted' || p.canAskAgain !== false);
+      if (p.status !== 'granted') { setPosSilenciosa(null); setEstadoLoc('sem-permissao'); return null; }
+      if (!(await Location.hasServicesEnabledAsync().catch(() => true))) { setEstadoLoc('gps-desligado'); return null; }
+      if (estadoRef.current === 'ok') return null; // já está funcionando: não mexe no mapa
+      const u = await lerPosicao();
+      setEstadoLoc(u ? 'ok' : 'nao-achou');
+      return u;
+    } catch { setEstadoLoc((e) => (e === 'vendo' ? 'nao-achou' : e)); return null; }
   }, [lerPosicao]);
-  // Botão "Ativar minha localização" / "Minha localização": pede a permissão só quando a pessoa toca.
-  const ativarLocalizacao = async () => {
-    if (buscandoPos) return;
+  useFocusEffect(useCallback(() => {
+    void conferirLocalizacao();
+    const s = AppState.addEventListener('change', (a) => { if (a === 'active') void conferirLocalizacao(); });
+    return () => s.remove();
+  }, [conferirLocalizacao]));
+  // Botão "Ativar" / "Minha localização": pede a permissão só quando a pessoa toca. Quem já recusou vai para os Ajustes.
+  const ativarLocalizacao = async (): Promise<boolean> => {
+    if (buscandoPos) return false;
     setBuscandoPos(true);
     try {
       const p = await Location.requestForegroundPermissionsAsync();
+      setPodePedir(p.status === 'granted' || p.canAskAgain !== false);
       if (p.status !== 'granted') {
-        Alert.alert('Localização desligada', 'Para ver onde você está no mapa, ative a localização do Dicas LGBT+ nos Ajustes do celular.');
-        return;
+        setEstadoLoc('sem-permissao');
+        if (p.canAskAgain === false) {
+          Alert.alert(t('mapa.locTit'), t('mapa.locAjuda'), Platform.OS === 'web' ? undefined : [
+            { text: t('mapa.agoraNao'), style: 'cancel' },
+            { text: t('mapa.abrirAjustes'), onPress: () => { Linking.openSettings().catch(() => {}); } },
+          ]);
+        }
+        return false;
       }
-      setSemPermissao(false);
+      if (!(await Location.hasServicesEnabledAsync().catch(() => true))) {
+        setEstadoLoc('gps-desligado');
+        Alert.alert(t('mapa.gpsTit'), Platform.OS === 'ios' ? t('mapa.gpsAjudaIos') : t('mapa.gpsAjudaAndroid'));
+        return false;
+      }
       const u = await lerPosicao();
-      if (u) irParaMim(u);
-    } catch {} finally { setBuscandoPos(false); }
+      setEstadoLoc(u ? 'ok' : 'nao-achou');
+      if (u) { jaCentralizou.current = true; irParaMim(u); }
+      return !!u;
+    } catch { return false; } finally { setBuscandoPos(false); }
   };
   const posicao = coords || posSilenciosa;
   // Primeira posição real que chega: leva a câmera até ela (o mapa já estava aberto numa região de partida).
@@ -319,6 +351,18 @@ export default function ExploreScreen() {
     const lng = daCidade.reduce((n, l) => n + (l.lng as number), 0) / daCidade.length;
     return { nome: maisPerto.cidade, km: maisPerto.distanceKm as number, lat, lng, locais: daCidade };
   }, [posicao, pertoDeVerdade, locaisFiltrados]);
+  // 17/12/2026 — sem localização, o mapa abre na cidade escolhida na Home ou, sem escolha, na que tem mais lugares.
+  // Antes abria no primeiro local que o banco devolvia: quem estava em SP podia cair em outra cidade.
+  const { escolhida } = useCidadeAtual();
+  const cidadeBase = useMemo(() => {
+    const grupos = new Map<string, LocalMapa[]>();
+    for (const l of locais) { const k = normCidade(l.cidade); if (k) grupos.set(k, [...(grupos.get(k) || []), l]); }
+    const lista2 = grupos.get(normCidade(escolhida)) || [...grupos.values()].sort((a, b) => b.length - a.length)[0];
+    if (!lista2?.length) return null;
+    return { chave: normCidade(lista2[0].cidade), nome: lista2[0].cidade.trim(), lat: meio(lista2.map((l) => l.lat)), lng: meio(lista2.map((l) => l.lng)) };
+  }, [locais, escolhida]);
+  // Na gaveta, sem localização: só os lugares dessa cidade. Com busca digitada (ou nada nela com os filtros), mostra todos.
+  const daCidadeBase = useMemo(() => (posicao || search.trim() || !cidadeBase ? [] : locaisFiltrados.filter((l) => normCidade(l.cidade) === cidadeBase.chave)), [posicao, search, cidadeBase, locaisFiltrados]);
   const [vendoCidade, setVendoCidade] = useState(false);
   const irParaCidade = () => {
     if (!cidadeMaisPerto) return;
@@ -328,10 +372,10 @@ export default function ExploreScreen() {
   const perto = useMemo(() => {
     // 02/12/2026: sempre Fundadores primeiro, depois Premium, depois os demais; dentro de cada grupo, o mais perto primeiro.
     const ordem = { fundador: 0, premium: 1, ponto: 2 } as const;
-    const fonte = cidadeMaisPerto && vendoCidade ? cidadeMaisPerto.locais : pertoDeVerdade;
+    const fonte = cidadeMaisPerto && vendoCidade ? cidadeMaisPerto.locais : daCidadeBase.length ? daCidadeBase : pertoDeVerdade;
     const base = [...fonte].sort((a, b) => ordem[nivelDoPin(a)] - ordem[nivelDoPin(b)] || (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity));
     return base.slice(0, 30);
-  }, [pertoDeVerdade, cidadeMaisPerto, vendoCidade]);
+  }, [pertoDeVerdade, cidadeMaisPerto, vendoCidade, daCidadeBase]);
 
   const handleToggleCategoria = (slug: CategoriaSlugUI) => {
     if (CATEGORIAS[slug].emBreve) return;
@@ -363,15 +407,12 @@ export default function ExploreScreen() {
 
   const totalFiltros = categoriasAtivas.length + publicosAtivos.length + rapidos.length + (pertoDeMim ? 1 : 0);
 
-  const regiaoInicial = useMemo(() => {
-    const comCoord = locais.find((l) => l.lat != null && l.lng != null);
-    return {
-      latitude: posSilenciosa?.latitude ?? comCoord?.lat ?? -23.5558,
-      longitude: posSilenciosa?.longitude ?? comCoord?.lng ?? -46.6396,
-      latitudeDelta: 0.08,
-      longitudeDelta: 0.08,
-    };
-  }, [locais, posSilenciosa]);
+  const regiaoInicial = useMemo(() => ({
+    latitude: posSilenciosa?.latitude ?? cidadeBase?.lat ?? -23.5558,
+    longitude: posSilenciosa?.longitude ?? cidadeBase?.lng ?? -46.6396,
+    latitudeDelta: 0.08,
+    longitudeDelta: 0.08,
+  }), [cidadeBase, posSilenciosa]);
 
   // Tocar no pin: traz o cartão da casa para a gaveta (entra na lista se não estava).
   const tocarPin = (id: string) => {
@@ -559,11 +600,6 @@ export default function ExploreScreen() {
             <Feather name="info" size={18} color={COLORS.textPrimary} />
           </TouchableOpacity>
         </View>
-        {semPermissao && (
-          <TouchableOpacity style={styles.dicaLoc} onPress={ativarLocalizacao} accessibilityRole="button" accessibilityLabel="Ativar minha localização">
-            <Text style={styles.dicaLocTxt}>{t('mapa.ativarLoc')}</Text>
-          </TouchableOpacity>
-        )}
         {verCores && (
           <View style={styles.legenda}>
             {CATEGORIAS_LEGENDA.map((slug) => (
@@ -583,8 +619,21 @@ export default function ExploreScreen() {
           </View>
         )}
         <View style={styles.gavetaAlca} />
+        {semPermissao && (
+          <View style={styles.locCartao}>
+            <View style={styles.locIcone}><Feather name="map-pin" size={18} color="#FFF" /></View>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={styles.locTit}>{estadoLoc === 'nao-achou' ? t('mapa.naoAchouTit') : estadoLoc === 'gps-desligado' ? t('mapa.gpsTit') : t('mapa.locTit')}</Text>
+              <Text style={styles.locSub}>{cidadeBase && !posicao ? t('mapa.locSubCidade', { cidade: cidadeBase.nome }) : t('mapa.locSub')}</Text>
+            </View>
+            <TouchableOpacity style={styles.locBtn} onPress={() => void ativarLocalizacao()} disabled={buscandoPos} accessibilityRole="button"
+              accessibilityLabel={estadoLoc === 'nao-achou' ? t('mapa.tentar') : t('mapa.ativarLoc')}>
+              {buscandoPos ? <ActivityIndicator size="small" color={COR.textoSobreRosa} /> : <Text style={styles.locBtnTxt}>{estadoLoc === 'nao-achou' ? t('mapa.tentar') : podePedir ? t('mapa.ativar') : t('mapa.abrirAjustes')}</Text>}
+            </TouchableOpacity>
+          </View>
+        )}
         <View style={styles.gavetaCab}>
-          <Text style={styles.gavetaTitulo} numberOfLines={1}>{cidadeMaisPerto && vendoCidade ? t('mapa.emCidade', { cidade: cidadeMaisPerto.nome }) : posicao ? t('mapa.perto') : t('mapa.lugaresNoMapa')}</Text>
+          <Text style={styles.gavetaTitulo} numberOfLines={1}>{cidadeMaisPerto && vendoCidade ? t('mapa.emCidade', { cidade: cidadeMaisPerto.nome }) : posicao ? t('mapa.perto') : daCidadeBase.length && cidadeBase ? t('mapa.emCidade', { cidade: cidadeBase.nome }) : t('mapa.lugaresNoMapa')}</Text>
           {!loading && perto.length > 0 && <Text style={styles.gavetaQtd}>· {perto.length} {perto.length === 1 ? t('mapa.lugar') : t('mapa.lugares')}</Text>}
         </View>
         {!loading && cidadeMaisPerto && !vendoCidade ? (
@@ -676,7 +725,7 @@ export default function ExploreScreen() {
                 </View>
                 <Switch
                   value={pertoDeMim}
-                  onValueChange={setPertoDeMim}
+                  onValueChange={(v) => { if (v && estadoLoc !== 'ok') void ativarLocalizacao().then((ok) => setPertoDeMim(ok)); else setPertoDeMim(v); }}
                   trackColor={{ true: COR.verde, false: '#3A3150' }}
                   thumbColor="#FFF"
                   ios_backgroundColor="#3A3150"
@@ -838,8 +887,12 @@ const styles = StyleSheet.create({
   catChip: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10 },
   botoesMapa: { position: 'absolute', right: 12, top: -92, gap: 8 },
   btnRedondo: { width: 40, height: 40, borderRadius: 20, backgroundColor: COLORS.card, alignItems: 'center', justifyContent: 'center', boxShadow: '0px 4px 12px rgba(0,0,0,0.4)' },
-  dicaLoc: { position: 'absolute', right: 60, top: -92, height: 40, paddingHorizontal: 14, borderRadius: 20, backgroundColor: COLORS.pink, justifyContent: 'center', boxShadow: '0px 4px 12px rgba(0,0,0,0.4)' },
-  dicaLocTxt: { color: COR.textoSobreRosa, fontSize: 12.5, fontWeight: '800' },
+  locCartao: { flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: 12, marginBottom: 10, padding: 12, borderRadius: 16, backgroundColor: '#2A1233', borderWidth: 1.5, borderColor: COLORS.pink },
+  locIcone: { width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(255,79,163,0.35)', alignItems: 'center', justifyContent: 'center' },
+  locTit: { color: '#FFF', fontSize: 14.5, fontWeight: '800' },
+  locSub: { color: '#D8CBE8', fontSize: 12.5, lineHeight: 17, marginTop: 2 },
+  locBtn: { minHeight: 44, minWidth: 76, maxWidth: 110, paddingHorizontal: 14, borderRadius: 22, backgroundColor: COLORS.pink, alignItems: 'center', justifyContent: 'center' },
+  locBtnTxt: { color: COR.textoSobreRosa, fontSize: 13.5, fontWeight: '800', textAlign: 'center' },
   btnCores: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 30, paddingHorizontal: 11, borderRadius: 15, backgroundColor: COLORS.card, boxShadow: '0px 4px 12px rgba(0,0,0,0.35)' },
   coresBolinhas: { flexDirection: 'row', gap: 2 },
   coresBolinha: { width: 7, height: 7, borderRadius: 4 },
