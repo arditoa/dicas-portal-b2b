@@ -38,13 +38,15 @@ function Degrade({ id, cores }: { id: string; cores: [string, string] }) {
   );
 }
 
-export default function FileiraCartazes({ id, titulo, itens, onVerTudo, minimo = 3, maximo = 12 }: {
+export default function FileiraCartazes({ id, titulo, itens, onVerTudo, minimo = 3, maximo = 12, textoEmbaixo = false }: {
   id: string; titulo: string; itens: Cartaz[]; onVerTudo?: () => void; minimo?: number; maximo?: number;
+  /** 17/12/2026 (Andrea): flyer inteiro (4:5) e o texto embaixo, como em "Em alta": não cobre a arte. */
+  textoEmbaixo?: boolean;
 }) {
   const { width } = useWindowDimensions();
   // 3 cartazes inteiros + ~1/4 do 4º: convida a arrastar.
   const w = Math.round((width - 16 - 3 * 10) / 3.25);
-  const h = Math.round(w * 1.5);
+  const h = Math.round(w * (textoEmbaixo ? 1.25 : 1.5));
   const lista = itens.slice(0, maximo);
   const exibidos = useRef(new Set<string>());
   useEffect(() => {
@@ -78,6 +80,7 @@ export default function FileiraCartazes({ id, titulo, itens, onVerTudo, minimo =
                   <View style={s.iconeVazio}><Feather name={c.icone || 'star'} size={28} color="rgba(255,255,255,0.55)" /></View>
                 </>
               )}
+              {!textoEmbaixo && (<>
               {/* degradê logo acima da faixa: a foto se funde com ela, sem a "emenda" reta */}
               <View style={s.emenda} pointerEvents="none">
                 <Svg width="100%" height="100%" preserveAspectRatio="none">
@@ -91,7 +94,14 @@ export default function FileiraCartazes({ id, titulo, itens, onVerTudo, minimo =
                 <Text style={s.etiqueta} numberOfLines={1}>{c.etiqueta || ' '}</Text>
                 <Text style={s.nome} numberOfLines={2}>{c.titulo}</Text>
               </View>
+              </>)}
             </View>
+            {textoEmbaixo && (
+              <View style={s.embaixo}>
+                <Text style={s.etiqueta} numberOfLines={1}>{c.etiqueta || ' '}</Text>
+                <Text style={s.nomeEmbaixo} numberOfLines={2}>{c.titulo}</Text>
+              </View>
+            )}
           </TouchableOpacity>
         ))}
       </ScrollView>
@@ -111,4 +121,6 @@ const s = StyleSheet.create({
   rodape: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 58, paddingHorizontal: 8, paddingTop: 7, backgroundColor: 'rgba(12,8,24,0.82)', gap: 2 },
   etiqueta: { color: '#FF7AB8', fontSize: 10, fontWeight: '800', letterSpacing: 0.4 },
   nome: { color: '#FFFFFF', fontSize: 12.5, lineHeight: 15, height: 30, fontWeight: '700' },
+  embaixo: { paddingTop: 8, gap: 2 },
+  nomeEmbaixo: { color: '#FFFFFF', fontSize: 14, lineHeight: 18, minHeight: 36, fontWeight: '700' },
 });

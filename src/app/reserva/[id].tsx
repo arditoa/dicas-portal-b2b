@@ -31,7 +31,7 @@ const paraMin = (h: string) => Number(h.slice(0, 2)) * 60 + Number(h.slice(3, 5)
 const deMin = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 
 export default function FazerReserva() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, dia: diaPedido } = useLocalSearchParams<{ id: string; dia?: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
@@ -41,7 +41,8 @@ export default function FazerReserva() {
   const [minha, setMinha] = useState<Minha | null>(null);
   const [carregando, setCarregando] = useState(true);
   const [area, setArea] = useState<Area | null>(null);
-  const [dia, setDia] = useState<string | null>(null);
+  // 17/12/2026: veio do "Reservar" de um dia da página da casa: já abre nesse dia.
+  const [dia, setDia] = useState<string | null>(typeof diaPedido === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(diaPedido) ? diaPedido : null);
   const [hora, setHora] = useState<string | null>(null);
   const [pessoas, setPessoas] = useState(2);
   const [ocasiao, setOcasiao] = useState<string | null>(null);

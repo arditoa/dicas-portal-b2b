@@ -11,10 +11,14 @@ export type PostPreparado = {
   sugestoes: { titulo: string | null; data: string | null; hora: string | null };
   /** Post de "agenda da semana" (3+ dias na legenda): um bloco por dia, para a casa subir a semana inteira (V1, 12/12). */
   semana: AgendaDaSemana | null;
-  /** 17/12/2026: fotos do carrossel, na ordem do post, só em agenda da semana (a casa usa o flyer de cada dia). */
+  /** 17/12/2026: fotos do carrossel, na ordem do post (a casa vê todas e escolhe; na agenda da semana, o flyer de cada dia). */
   fotos?: { id: string; imagem: string }[];
   completa: string;
 };
+
+/** Legenda de lembrança ("O Halloween passou", "Teve fantasia…", "esses registros"): sem data, não é festa nova. */
+const LEMBRANCA = /\b(passou|teve|rolou|registros?|quem viveu|como foi)\b/i;
+const VELHO_SEM_DATA = 7 * 864e5;
 
 export const hojeSP = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
 
@@ -33,10 +37,10 @@ export async function lerPostsDaConta(conta: Conta): Promise<{ ok: true; posts: 
     return {
       id: p.id, tipo: p.media_type, imagem: (p.media_type === 'VIDEO' ? p.thumbnail_url : p.media_url) || '',
       legenda: (p.caption || '').slice(0, 300), link: p.permalink, quando: p.timestamp,
-      nota, parece_festa: nota >= 4, passado: semana ? semana.dias.every((d) => d.passado) : !!sg.data && sg.data < hoje,
+      nota, parece_festa: nota >= 4, passado: semana ? semana.dias.every((d) => d.passado) : sg.data ? sg.data < hoje : LEMBRANCA.test(p.caption || '') || Date.now() - new Date(p.timestamp).getTime() > VELHO_SEM_DATA,
       sugestoes: { titulo: sg.titulo, data: sg.data, hora: sg.hora },
       semana,
-      fotos: semana && p.media_type === 'CAROUSEL_ALBUM' ? (p.children?.data || []).map((x) => ({ id: x.id, imagem: imagemDaFoto(x) })).filter((x) => !!x.imagem) : undefined,
+      fotos: p.media_type === 'CAROUSEL_ALBUM' ? (p.children?.data || []).map((x) => ({ id: x.id, imagem: imagemDaFoto(x) })).filter((x) => !!x.imagem) : undefined,
       completa: (p.caption || '').slice(0, 1200),
     };
   }).filter((p) => !!p.imagem);
@@ -48,11 +52,22 @@ export type StatusFila = { status: string; destino: string | null; por: string |
 /** Grava na fila os posts que ainda não estavam lá (não mexe nos já subidos/ignorados) e devolve o status de cada um.
  *  A imagem da fila é atualizada a cada leitura: o link do Instagram expira em alguns dias. */
 export async function gravarNaFila(sb: SupabaseClient, local: string, posts: PostPreparado[]) {
+  const { status, semTabela } = await statusNaFila(sb, local, posts);
+  if (!semTabela) await salvarNaFila(sb, local, posts, status);
+  return { status, semTabela };
+}
+
+/** Só lê o que já aconteceu com cada post (rápido: dá para responder ao app antes de gravar). */
+export async function statusNaFila(sb: SupabaseClient, local: string, posts: PostPreparado[]) {
   const status = new Map<string, StatusFila>();
   if (!posts.length) return { status, semTabela: false };
   const { data: ja, error } = await sb.from('ig_posts_fila').select('post_id,status,destino,por').eq('local_id', local).in('post_id', posts.map((p) => p.id));
   if (error) return { status, semTabela: true }; // sem a migração 188: segue sem memória
   for (const r of ja || []) status.set(r.post_id as string, r as StatusFila);
+  return { status, semTabela: false };
+}
+
+export async function salvarNaFila(sb: SupabaseClient, local: string, posts: PostPreparado[], status: Map<string, StatusFila>) {
   const novos = posts.filter((p) => !status.has(p.id)).map((p) => ({
     local_id: local, post_id: p.id, link: p.link, imagem: p.imagem, legenda: p.completa, tipo: p.tipo, postado_em: p.quando,
     nota: p.nota, parece_festa: p.parece_festa && !p.passado, titulo: p.sugestoes.titulo, data_evento: p.sugestoes.data, hora: p.sugestoes.hora,
@@ -60,8 +75,7 @@ export async function gravarNaFila(sb: SupabaseClient, local: string, posts: Pos
   if (novos.length) await sb.from('ig_posts_fila').upsert(novos, { onConflict: 'local_id,post_id', ignoreDuplicates: true });
   // Atualiza só a imagem dos que já estavam (link novo do Instagram).
   const velhos = posts.filter((p) => status.has(p.id));
-  for (const p of velhos) await sb.from('ig_posts_fila').update({ imagem: p.imagem }).eq('local_id', local).eq('post_id', p.id);
-  return { status, semTabela: false };
+  await Promise.all(velhos.map((p) => sb.from('ig_posts_fila').update({ imagem: p.imagem }).eq('local_id', local).eq('post_id', p.id)));
 }
 
 /** Lê o Instagram da casa e atualiza a fila. Usado pelo cron diário e pelo botão "Sincronizar" do ADM. */

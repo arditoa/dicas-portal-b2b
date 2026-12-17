@@ -38,8 +38,10 @@ export type PostIg = {
   status?: 'novo' | 'subido' | 'ignorado'; destino?: 'agenda' | 'festa' | 'semana' | null; por?: 'casa' | 'equipe' | null;
   /** Post de "agenda da semana" (3+ dias na legenda), já lido em um bloco por dia. */
   semana?: { dias: DiaSemanaIg[]; segunda: string } | null;
-  /** Fotos do carrossel, na ordem do post (só em agenda da semana): o flyer de cada dia. */
+  /** Fotos do carrossel, na ordem do post . Na agenda da semana, o flyer de cada dia. */
   fotos?: { id: string; imagem: string }[];
+  /** Foto do carrossel que a casa escolheu como flyer (só no app; sem ela, vale a capa). */
+  fotoEscolhida?: string;
 };
 export type Sugestoes = { titulo: string | null; descricao: string | null; data: string | null; hora: string | null };
 
@@ -62,8 +64,27 @@ async function token() {
   if (!t) throw new Error('Entre na sua conta de novo.');
   return t;
 }
-export async function postsDoInstagram(localId: string): Promise<{ username: string | null; posts: PostIg[] }> {
-  const r = await fetch(`${URL_PORTAL}/api/ig/posts?local=${localId}`, { headers: { Authorization: `Bearer ${await token()}` } });
+type RespostaPosts = { username: string | null; posts: PostIg[] };
+const emCurso = new Map<string, Promise<RespostaPosts>>();
+const ultimos = new Map<string, RespostaPosts>();
+/** Últimos posts já lidos nesta abertura do app: a grade mostra na hora e atualiza por trás. */
+export const ultimosPosts = (localId: string) => ultimos.get(localId) || null;
+/** Lê os posts. Duas telas pedindo ao mesmo tempo usam a mesma busca. */
+export function postsDoInstagram(localId: string): Promise<RespostaPosts> {
+  const ja = emCurso.get(localId);
+  if (ja) return ja;
+  const p = buscarPosts(localId).then((r) => { ultimos.set(localId, r); return r; }).finally(() => { emCurso.delete(localId); });
+  emCurso.set(localId, p);
+  return p;
+}
+async function buscarPosts(localId: string): Promise<RespostaPosts> {
+  const t = await token();
+  const corte = new AbortController();
+  const relogio = setTimeout(() => corte.abort(), 20000);
+  let r: Response;
+  try { r = await fetch(`${URL_PORTAL}/api/ig/posts?local=${localId}`, { headers: { Authorization: `Bearer ${t}` }, signal: corte.signal }); }
+  catch { throw new Error('O Instagram demorou para responder. Confira a internet e tente de novo.'); }
+  finally { clearTimeout(relogio); }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) { const e: any = new Error(j.erro || 'Não deu para abrir o Instagram.'); e.conectar = !!j.conectar; throw e; }
   return j;
@@ -73,6 +94,25 @@ export async function postsDoInstagram(localId: string): Promise<{ username: str
 export function fotoDeCadaDia(dias: number, fotos: { id: string }[]): (string | null)[] {
   const pula = fotos.length > dias ? 1 : 0;
   return Array.from({ length: dias }, (_, i) => (fotos.length >= dias ? fotos[i + pula].id : null));
+}
+const DIA3 = ['DOM', 'SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB'];
+/** Todas as fotos do post, para mostrar grandes. Na agenda da semana cada uma leva o dia ("QUA 16") e a capa, "Semana". */
+export function fotosDoPost(p: PostIg): { id: string; imagem: string; rotulo?: string | null }[] {
+  const fs = p.fotos || [];
+  if (!fs.length) return [{ id: p.id, imagem: p.imagem }];
+  const dias = p.semana?.dias || [];
+  const ids = fotoDeCadaDia(dias.length, fs);
+  return fs.map((f, i) => {
+    const d = dias[ids.indexOf(f.id)];
+    const rotulo = d ? `${DIA3[d.dia]} ${Number(d.data.slice(8))}` : i === 0 && dias.length > 0 && fs.length > dias.length ? 'Semana' : null;
+    return { ...f, rotulo };
+  });
+}
+/** O dia da agenda da semana a que esta foto pertence (nulo se for a capa ou não der para saber). */
+export function diaDaFoto(p: PostIg, fotoId?: string | null): DiaSemanaIg | null {
+  const dias = p.semana?.dias || [];
+  if (!fotoId || !dias.length) return null;
+  return dias[fotoDeCadaDia(dias.length, p.fotos || []).indexOf(fotoId)] || null;
 }
 export async function importarDoInstagram(localId: string, postId: string, fotos: string[] = []): Promise<{ url: string; sugestoes: Sugestoes; fotos?: Record<string, string> }> {
   const r = await fetch(`${URL_PORTAL}/api/ig/importar`, {
@@ -104,7 +144,8 @@ export async function mudarChaveEquipeIg(localId: string, valor: boolean) {
   if (error) throw new Error(error.message);
 }
 
-export type DadosAgendaIg = { data: string; titulo: string; horario: string | null; descricao: string | null; foto_url: string; link: string | null; entrada?: 'gratis' | 'pago' | null };
+export type DadosAgendaIg = { data: string; titulo: string; horario: string | null; descricao: string | null; foto_url: string; link: string | null; entrada?: 'gratis' | 'pago' | null;
+  /** 17/12/2026: público da noite (opcional; vazio = o do cadastro do bar). */ publico?: string | null };
 /** Sobe o post na Agenda do bar (agenda_semanal, só nesta data) e devolve o id (para destacar). */
 export async function subirComoAgenda(localId: string, d: DadosAgendaIg): Promise<string> {
   const [a, m, dia] = d.data.split('-').map(Number);
@@ -114,9 +155,10 @@ export async function subirComoAgenda(localId: string, d: DadosAgendaIg): Promis
     foto_url: d.foto_url, link: d.link || null, ativo: true,
   };
   if (d.entrada) campos.entrada = d.entrada;
+  if (d.publico) campos.publico = d.publico;
   // Sem a migração da entrada (155) a coluna não existe: refaz sem ela.
-  const semEntrada = (x: Record<string, unknown>) => { const { entrada, ...resto } = x; return resto; };
-  const erroEntrada = (e: { message?: string } | null) => !!e && /entrada/i.test(e.message || '');
+  const semEntrada = (x: Record<string, unknown>) => { const { entrada, publico, ...resto } = x; return resto; };
+  const erroEntrada = (e: { message?: string } | null) => !!e && /entrada|publico/i.test(e.message || '');
   // Já existe agenda só deste dia? Atualiza em vez de duplicar.
   const { data: ja } = await supabase.from('agenda_semanal').select('id').eq('local_id', localId).eq('tipo', 'dia').eq('data', d.data).limit(1);
   if (ja && ja[0]) {
@@ -146,7 +188,7 @@ export async function avisosDaEquipeVistos(localId: string) {
 
 /** Sobe a agenda da semana: o cartaz (capa do post, na semana da primeira data) + um item por dia marcado. Devolve quantos dias subiram. */
 export async function subirSemana(localId: string, d: {
-  segunda: string; foto_url: string; link: string | null; comCartaz: boolean;
+  segunda: string; foto_url: string; link: string | null; comCartaz: boolean; publico?: string | null;
   dias: { data: string; titulo: string; hora: string | null; entrada: 'gratis' | 'pago' | null; texto: string; foto_url?: string | null }[];
 }): Promise<{ dias: number; cartaz: boolean }> {
   let cartaz = false;
@@ -159,7 +201,7 @@ export async function subirSemana(localId: string, d: {
   }
   let n = 0;
   for (const x of d.dias) {
-    await subirComoAgenda(localId, { data: x.data, titulo: x.titulo, horario: x.hora, descricao: x.texto || null, foto_url: x.foto_url || d.foto_url, link: d.link, entrada: x.entrada });
+    await subirComoAgenda(localId, { data: x.data, titulo: x.titulo, horario: x.hora, descricao: x.texto || null, foto_url: x.foto_url || d.foto_url, link: d.link, entrada: x.entrada, publico: d.publico });
     n += 1;
   }
   return { dias: n, cartaz };

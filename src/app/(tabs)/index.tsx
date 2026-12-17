@@ -531,11 +531,14 @@ export default function HomeScreen() {
         const i = g.length ? giro % g.length : 0;
         return [...g.slice(i), ...g.slice(0, i)];
       });
-      setBaresHoje([...ordenar(dia), ...ordenar(cartazes)]);
+      // 17/12/2026 (Andrea): "Hoje" só com o que é de hoje; o cartaz da semana fica na página da casa.
+      void cartazes;
+      setBaresHoje(ordenar(dia));
     })();
     return () => { vivo = false; };
   }, []);
   const LIMITE_HOJE = 10;
+  const ABERTO_ATE = 15;
   const baresHoje = useMemo(() => {
     // 12/12/2026 (Andrea): no dia do evento, Fundador/Premium SEMPRE sobem na Home, mesmo com a lista cheia de festas.
     // Os demais só completam o que sobrar do limite.
@@ -543,6 +546,9 @@ export default function HomeScreen() {
     const daCidade = alvo ? baresHojeTodos.filter((a) => normalizarCidade(a.locais?.cidade) === alvo) : baresHojeTodos;
     const topo = (a: AgendaHojeBar) => a.locais?.plano_comercial_status === 'ativo' && (a.locais?.plano_comercial === 'fundador' || a.locais?.plano_comercial === 'premium');
     const dosTopo = daCidade.filter(topo);
+    // 17/12/2026 (Andrea) — lançamento: enquanto a cidade tiver até ABERTO_ATE bares com flyer no dia, TODOS entram
+    // (Fundador/Premium primeiro, os demais revezando a cada 10 min). Acima disso volta o limite de antes.
+    if (daCidade.length <= ABERTO_ATE) return [...dosTopo, ...daCidade.filter((a) => !topo(a))];
     const vagas = Math.max(0, LIMITE_HOJE - agendaHoje.length - dosTopo.length);
     return [...dosTopo, ...daCidade.filter((a) => !topo(a)).slice(0, vagas)];
   }, [baresHojeTodos, agendaHoje.length, local.cidade]);
@@ -1636,12 +1642,13 @@ export default function HomeScreen() {
             </TouchableOpacity>
           ))}</View>); })()}
 
+        {/* 17/12/2026 (Andrea): "Hoje" vem primeiro; os próximos rolês logo abaixo. */}
+        {caixaLigada('hoje') && <FileiraCartazes id="hoje" textoEmbaixo titulo={local.cidade ? `Hoje em ${local.cidade}` : 'Hoje na cidade'} itens={cartazesHoje} onVerTudo={() => router.push('/secao/hoje' as any)} />}
         {/* 16/12/2026 — Eventos Recomendados: pagos primeiro, depois os escolhidos no Portal ADM, depois os próximos. */}
         <FileiraEventos cidade={local.cidade} jaEmHoje={idsEmHoje} onAbrir={(id) => router.push(`/evento/${id}` as any)}
           onVerTudo={() => router.push({ pathname: '/(tabs)/events', params: { quando: 'semana', t: String(Date.now()) } } as any)} />
 
         {/* 09/12/2026 — modelo Netflix: Hoje e Em Alta em fileiras de cartazes (só aparecem com 3 ou mais), Experiências em banner. */}
-        {caixaLigada('hoje') && <FileiraCartazes id="hoje" titulo={local.cidade ? `Hoje em ${local.cidade}` : 'Hoje na cidade'} itens={cartazesHoje} onVerTudo={() => router.push('/secao/hoje' as any)} />}
         {/* Cidade pequena (até 20 lugares, lista "Em <cidade>" abaixo): as pílulas levariam a listas vazias, então o banner sai. */}
         {!HOME_NOVA && locaisCidade.length === 0 && caixaLigada('experiencia') && <BannerExperiencias ordem={EXPERIENCIAS_HOME} marca={patrocinioDa('experiencia')} />}
         {caixaLigada('em-alta') && (HOME_NOVA

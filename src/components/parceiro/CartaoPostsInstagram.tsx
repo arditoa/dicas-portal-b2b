@@ -9,15 +9,18 @@ import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, Image, Modal, ScrollView, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
 import { useIntegracaoLigada } from '../../lib/integracoes';
-import { destacar, destaquesUsadosNoMes, temDestaqueNoPlano } from '../../lib/parceiro/agenda';
+import { destacar, destaquesUsadosNoMes, PUBLICOS_AGENDA, temDestaqueNoPlano } from '../../lib/parceiro/agenda';
+import { Chips } from './form';
 import {
-  AvisoEquipe, avisosDaEquipe, avisosDaEquipeVistos, candidatosDeFesta, candidatosDeSemana, importarDoInstagram, marcarPostIg, PostIg, postsDoInstagram, subirComoAgenda, useStatusInstagram,
+  AvisoEquipe, avisosDaEquipe, avisosDaEquipeVistos, candidatosDeFesta, candidatosDeSemana, diaDaFoto, fotosDoPost, importarDoInstagram, marcarPostIg, PostIg, postsDoInstagram, subirComoAgenda, useStatusInstagram,
 } from '../../lib/parceiro/instagram';
+import { eventosDasFontesDaCasa, mesmoEvento } from '../../lib/parceiro/fontesIngresso';
 import { recursosDaCategoria } from '../../lib/modoParceiro';
 import { chaveData, CampoData } from './form/CampoData';
 import { CampoHora } from './form/CampoHora';
 import { Campo } from './form/Campo';
 import EscolherDoInstagram from './EscolherDoInstagram';
+import FlyerGrande from './FlyerGrande';
 import FolhaSemanaInstagram from './FolhaSemanaInstagram';
 import { CP, ESP } from './TelaParceiro';
 import { CoresParceiro, TIPO } from './tema';
@@ -48,6 +51,9 @@ export default function CartaoPostsInstagram({ localId, categoria, c }: { localI
   const [folhaSemana, setFolhaSemana] = useState<PostIg | null>(null); // "Subir a semana" (agenda da semana lida da legenda)
   const [escolher, setEscolher] = useState(false);
   const [avisos, setAvisos] = useState<AvisoEquipe[]>([]);
+  const [todos, setTodos] = useState(false); // mostra um cartão grande por vez
+  const [doIngresso, setDoIngresso] = useState<PostIg[]>([]); // eventos do Shotgun/Sympla: o mesmo evento não aparece duas vezes
+  const [fotoDe, setFotoDe] = useState<Record<string, string>>({}); // foto do carrossel que está na tela, por post
   const vivo = useRef(true);
   useEffect(() => { vivo.current = true; return () => { vivo.current = false; }; }, []);
 
@@ -63,6 +69,7 @@ export default function CartaoPostsInstagram({ localId, categoria, c }: { localI
   }, [localId]);
 
   const conectado = !!st?.conectado && !st.vencido;
+  useEffect(() => { if (conectado && localId) void eventosDasFontesDaCasa(localId).then((r) => { if (vivo.current) setDoIngresso(r.posts.filter((p) => p.status !== 'ignorado')); }).catch(() => {}); }, [conectado, localId]);
   useEffect(() => { if (conectado) void carregar(); }, [conectado, carregar]);
   // 189: o que a equipe Dicas subiu por esta casa e ela ainda não viu.
   useEffect(() => { if (conectado && localId) void avisosDaEquipe(localId).then((a) => { if (vivo.current) setAvisos(a); }); }, [conectado, localId]);
@@ -85,10 +92,17 @@ export default function CartaoPostsInstagram({ localId, categoria, c }: { localI
     </TouchableOpacity>
   );
 
-  const candidatos = candidatosDeFesta(posts);
+  // 17/12/2026: post que é o mesmo evento do Shotgun/Sympla fica com o cartão do ingresso (tem o link de compra).
+  const candidatos = candidatosDeFesta(posts).filter((p) => !doIngresso.some((x) => mesmoEvento(x, p)));
   // Agenda da semana (post com um bloco por dia): só para quem tem Agenda do bar.
   const semanas = r.agenda ? candidatosDeSemana(posts) : [];
   const total = candidatos.length + semanas.length;
+  const fila = [...semanas.slice(0, 2), ...candidatos.slice(0, 5)];
+  // Leva para a publicação a foto que está na tela (a 1ª do carrossel é a capa).
+  const comFoto = (p: PostIg): PostIg => {
+    const x = p.fotos?.find((f) => f.id === fotoDe[p.id]);
+    return x ? { ...p, imagem: x.imagem, fotoEscolhida: x.id } : p;
+  };
   const tirar = (id: string, status: 'subido' | 'ignorado', destino?: Destino | 'semana', ref?: string) => {
     const novos = posts.map((p) => (p.id === id ? { ...p, status } : p));
     cache.set(localId, { t: Date.now(), posts: novos });
@@ -97,23 +111,27 @@ export default function CartaoPostsInstagram({ localId, categoria, c }: { localI
   };
 
   // Sobe de verdade (agenda) ou abre a festa preenchida.
-  const publicar = async (p: PostIg, d: { destino: Destino; titulo: string; data: string | null; hora: string | null; destaque?: boolean }) => {
+  const publicar = async (p: PostIg, d: { destino: Destino; titulo: string; data: string | null; hora: string | null; destaque?: boolean; publico?: string }) => {
     setTrabalhando(p.id);
     try {
-      const imp = await importarDoInstagram(localId, p.id);
-      const descricao = imp.sugestoes.descricao;
+      const imp = await importarDoInstagram(localId, p.id, p.fotoEscolhida ? [p.fotoEscolhida] : []);
+      const foto = p.fotoEscolhida ? imp.fotos?.[p.fotoEscolhida] : imp.url;
+      if (!foto) throw new Error('Esta foto não baixou. Tente de novo ou escolha outra.');
+      // Só um dia de uma agenda da semana: usa o texto daquele dia e deixa o post na fila, para os outros dias.
+      const soUmDia = !!p.semana;
+      const descricao = diaDaFoto(p, p.fotoEscolhida)?.texto || imp.sugestoes.descricao;
       if (d.destino === 'festa') {
-        router.push({ pathname: '/parceiro/festa-editar', params: { igFoto: imp.url, igTitulo: d.titulo, igDesc: descricao || '', igData: d.data || '', igHora: d.hora || '', igPost: p.id } } as any);
+        router.push({ pathname: '/parceiro/festa-editar', params: { igFoto: foto, igTitulo: d.titulo, igDesc: descricao || '', igData: d.data || '', igHora: d.hora || '', igPost: soUmDia ? '' : p.id } } as any);
         return;
       }
       if (!d.data) { Alert.alert('Falta a data', 'Escolha o dia da programação.'); return; }
-      const id = await subirComoAgenda(localId, { data: d.data, titulo: d.titulo, horario: d.hora, descricao, foto_url: imp.url, link: p.link });
+      const id = await subirComoAgenda(localId, { data: d.data, titulo: d.titulo, horario: d.hora, descricao, foto_url: foto, link: p.link, publico: d.publico || null });
       let extra = '';
       if (d.destaque) {
         try { const x = await destacar(id, d.data, true); extra = `\nEm destaque (${x.usadas} de ${x.limite} do mês).`; }
         catch (e: any) { extra = `\nNão deu para destacar: ${e?.message || 'tente em Agenda da semana.'}`; }
       }
-      tirar(p.id, 'subido', 'agenda', id);
+      if (!soUmDia) tirar(p.id, 'subido', 'agenda', id);
       setFolha(null);
       Alert.alert('Está no ar', `${d.titulo.trim() || 'Programação do dia'} · ${quando(d.data, d.hora)} na Agenda do bar.${extra}`);
     } catch (e: any) { Alert.alert('Instagram', e?.message || 'Não deu agora. Tente de novo.'); }
@@ -173,57 +191,50 @@ export default function CartaoPostsInstagram({ localId, categoria, c }: { localI
               <Text style={[TIPO.legenda, { color: '#C13584', fontWeight: '700' }]}>Ver posts</Text>
             </TouchableOpacity>
           </View>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} snapToInterval={304} decelerationRate="fast" contentContainerStyle={{ gap: 12 }}>
-            {semanas.slice(0, 2).map((p) => {
-              const dias = (p.semana?.dias || []).filter((d) => !d.passado);
-              return (
-                <View key={p.id} style={[s.cartao, { backgroundColor: c.bloco, borderColor: '#C1358466' }]}>
-                  <View style={{ flexDirection: 'row', gap: 12 }}>
-                    <Image source={{ uri: p.imagem }} style={s.flyer} />
-                    <View style={{ flex: 1, gap: 3 }}>
-                      <Text style={[TIPO.textoForte, { color: c.texto }]} numberOfLines={2}>Agenda da semana</Text>
-                      <Text style={[TIPO.detalhe, { color: c.verde, fontWeight: '700' }]}>{dias.length} {dias.length === 1 ? 'dia' : 'dias'} · {quando(dias[0]?.data, null)}{dias.length > 1 ? ` a ${quando(dias[dias.length - 1].data, null)}` : ''}</Text>
-                      <Text style={[TIPO.legenda, { color: c.secundario }]} numberOfLines={2}>Cada dia vai para a Agenda do bar, Eventos e a Home no dia.</Text>
-                    </View>
-                  </View>
-                  <View style={s.botoes}>
-                    <TouchableOpacity style={[s.botao, { backgroundColor: '#C13584' }]} onPress={() => setFolhaSemana(p)} accessibilityRole="button" accessibilityLabel="Revisar e subir a semana">
-                      <Text style={s.botaoTxt}>Revisar e subir a semana</Text>
-                    </TouchableOpacity>
-                  </View>
-                  <TouchableOpacity onPress={() => tirar(p.id, 'ignorado')} style={s.naoFesta} accessibilityRole="button" accessibilityLabel="Não é agenda">
-                    <Text style={[TIPO.legenda, { color: c.secundario }]}>Não é agenda</Text>
-                  </TouchableOpacity>
-                </View>
-              );
-            })}
-            {candidatos.slice(0, 5).map((p) => {
+          <View style={{ gap: 12 }}>
+            {(todos ? fila : fila.slice(0, 1)).map((p) => {
               const ocupado = trabalhando === p.id;
+              const dias = (p.semana?.dias || []).filter((d) => !d.passado);
+              const fotos = fotosDoPost(p);
+              const ehSemana = !!p.semana;
               return (
-                <View key={p.id} style={[s.cartao, { backgroundColor: c.bloco, borderColor: c.separador }]}>
-                  <View style={{ flexDirection: 'row', gap: 12 }}>
-                    <Image source={{ uri: p.imagem }} style={s.flyer} />
-                    <View style={{ flex: 1, gap: 3 }}>
+                <View key={p.id} style={[s.cartao, { backgroundColor: c.bloco, borderColor: ehSemana ? '#C1358466' : c.separador }]}>
+                  <FlyerGrande fotos={fotos} corTexto={c.texto} aoMudar={ehSemana ? undefined : (x) => setFotoDe((m) => ({ ...m, [p.id]: x.id }))} />
+                  {ehSemana ? (
+                    <View style={{ gap: 3 }}>
+                      <Text style={[TIPO.textoForte, { color: c.texto }]}>Agenda da semana</Text>
+                      <Text style={[TIPO.detalhe, { color: c.verde, fontWeight: '700' }]}>{dias.length} {dias.length === 1 ? 'dia' : 'dias'} · {quando(dias[0]?.data, null)}{dias.length > 1 ? ` a ${quando(dias[dias.length - 1].data, null)}` : ''}</Text>
+                      <Text style={[TIPO.legenda, { color: c.secundario }]}>Cada dia vai para a Agenda do bar, Eventos e a Home no dia.</Text>
+                    </View>
+                  ) : (
+                    <View style={{ gap: 3 }}>
                       <Text style={[TIPO.textoForte, { color: c.texto }]} numberOfLines={2}>{p.sugestoes?.titulo || 'Post do Instagram'}</Text>
                       <Text style={[TIPO.detalhe, { color: p.sugestoes?.data ? c.verde : '#A86A00', fontWeight: '700' }]}>{quando(p.sugestoes?.data, p.sugestoes?.hora)}</Text>
-                      <Text style={[TIPO.legenda, { color: c.secundario }]} numberOfLines={2}>Vai para: {rotuloDestino}</Text>
+                      <Text style={[TIPO.legenda, { color: c.secundario }]}>Vai para: {rotuloDestino}{fotos.length > 1 ? '. A foto que está na tela vira o flyer.' : ''}</Text>
                     </View>
-                  </View>
-                  <View style={s.botoes}>
-                    <TouchableOpacity style={[s.botao, { backgroundColor: '#C13584' }]} onPress={() => publicarRapido(p)} disabled={ocupado} accessibilityRole="button" accessibilityLabel={`Publicar ${p.sugestoes?.titulo || 'post'}`}>
-                      {ocupado ? <ActivityIndicator color="#FFF" /> : <Text style={s.botaoTxt}>{destinoPadrao === 'agenda' && p.sugestoes?.data ? 'Publicar' : 'Continuar'}</Text>}
-                    </TouchableOpacity>
-                    <TouchableOpacity style={[s.botao, s.botaoSec, { borderColor: c.separador }]} onPress={() => setFolha(p)} disabled={ocupado} accessibilityRole="button" accessibilityLabel="Ajustar antes de publicar">
-                      <Text style={[s.botaoTxt, { color: c.texto }]}>Ajustar</Text>
-                    </TouchableOpacity>
-                  </View>
-                  <TouchableOpacity onPress={() => tirar(p.id, 'ignorado')} style={s.naoFesta} accessibilityRole="button" accessibilityLabel="Não é festa">
-                    <Text style={[TIPO.legenda, { color: c.secundario }]}>Não é festa</Text>
+                  )}
+                  <TouchableOpacity style={[s.botao, { backgroundColor: '#C13584' }]} onPress={() => (ehSemana ? setFolhaSemana(p) : publicarRapido(comFoto(p)))} disabled={ocupado} accessibilityRole="button" accessibilityLabel={ehSemana ? 'Revisar e subir a semana' : `Publicar ${p.sugestoes?.titulo || 'post'}`}>
+                    {ocupado ? <ActivityIndicator color="#FFF" /> : <Text style={s.botaoTxt}>{ehSemana ? 'Revisar e subir a semana' : destinoPadrao === 'agenda' && p.sugestoes?.data ? 'Publicar' : 'Continuar'}</Text>}
                   </TouchableOpacity>
+                  <View style={s.botoes}>
+                    {!ehSemana && (
+                      <TouchableOpacity onPress={() => setFolha(comFoto(p))} disabled={ocupado} style={s.naoFesta} accessibilityRole="button" accessibilityLabel="Ajustar antes de publicar">
+                        <Text style={[TIPO.detalhe, { color: c.texto, fontWeight: '700' }]}>Ajustar</Text>
+                      </TouchableOpacity>
+                    )}
+                    <TouchableOpacity onPress={() => tirar(p.id, 'ignorado')} disabled={ocupado} style={s.naoFesta} accessibilityRole="button" accessibilityLabel={ehSemana ? 'Não é agenda' : 'Não é festa'}>
+                      <Text style={[TIPO.detalhe, { color: c.secundario }]}>{ehSemana ? 'Não é agenda' : 'Não é festa'}</Text>
+                    </TouchableOpacity>
+                  </View>
                 </View>
               );
             })}
-          </ScrollView>
+            {!todos && fila.length > 1 && (
+              <TouchableOpacity onPress={() => setTodos(true)} style={s.mais} accessibilityRole="button">
+                <Text style={[TIPO.textoForte, { color: '#C13584' }]}>Mostrar {fila.length === 2 ? 'mais 1' : `mais ${fila.length - 1}`}</Text>
+              </TouchableOpacity>
+            )}
+          </View>
         </>
       ) : (
         <TouchableOpacity style={[s.vazio, { backgroundColor: c.bloco, borderColor: c.separador }]} onPress={() => setEscolher(true)} accessibilityRole="button" accessibilityLabel="Escolher um post do Instagram">
@@ -238,10 +249,10 @@ export default function CartaoPostsInstagram({ localId, categoria, c }: { localI
 
       <EscolherDoInstagram
         visivel={escolher} localId={localId} aoFechar={() => setEscolher(false)}
+        aoSemana={r.agenda ? (post) => setTimeout(() => setFolhaSemana(post), 400) : undefined}
         aoEscolher={(url, sg, post) => {
           // Já puxou o flyer: sobe pelo mesmo caminho do cartão, mas com tudo editável na folha.
-          if (post?.semana) setTimeout(() => setFolhaSemana(post), 400);
-          else if (post) setTimeout(() => setFolha({ ...post, sugestoes: { titulo: sg.titulo, data: sg.data, hora: sg.hora } }), 400);
+          if (post) setTimeout(() => setFolha({ ...post, sugestoes: { titulo: sg.titulo, data: sg.data, hora: sg.hora } }), 400);
         }}
       />
       <FolhaSemanaInstagram post={folhaSemana} localId={localId} aoFechar={() => setFolhaSemana(null)} aoSubiu={(id) => tirar(id, 'subido', 'semana')} />
@@ -252,19 +263,20 @@ export default function CartaoPostsInstagram({ localId, categoria, c }: { localI
 
 function FolhaSubir({ post, destinoPadrao, r, localId, trabalhando, aoFechar, aoPublicar }: {
   post: PostIg | null; destinoPadrao: Destino; r: ReturnType<typeof recursosDaCategoria>; localId: string; trabalhando: boolean;
-  aoFechar: () => void; aoPublicar: (p: PostIg, d: { destino: Destino; titulo: string; data: string | null; hora: string | null; destaque?: boolean }) => Promise<void>;
+  aoFechar: () => void; aoPublicar: (p: PostIg, d: { destino: Destino; titulo: string; data: string | null; hora: string | null; destaque?: boolean; publico?: string }) => Promise<void>;
 }) {
   const [destino, setDestino] = useState<Destino>(destinoPadrao);
   const [titulo, setTitulo] = useState('');
   const [data, setData] = useState<string | null>(null);
   const [hora, setHora] = useState<string | null>(null);
   const [destaque, setDestaque] = useState(false);
+  const [publico, setPublico] = useState('');
   const [temPlano, setTemPlano] = useState(false);
   const [usados, setUsados] = useState<number | null>(null);
 
   useEffect(() => {
     if (!post) return;
-    setDestino(destinoPadrao); setTitulo(post.sugestoes?.titulo || ''); setData(post.sugestoes?.data || null); setHora(post.sugestoes?.hora || null); setDestaque(false);
+    setDestino(destinoPadrao); setTitulo(post.sugestoes?.titulo || ''); setData(post.sugestoes?.data || null); setHora(post.sugestoes?.hora || null); setDestaque(false); setPublico('');
     void temDestaqueNoPlano(localId).then(setTemPlano).catch(() => setTemPlano(false));
   }, [post, destinoPadrao, localId]);
   useEffect(() => {
@@ -282,7 +294,7 @@ function FolhaSubir({ post, destinoPadrao, r, localId, trabalhando, aoFechar, ao
           <TouchableOpacity onPress={aoFechar} accessibilityLabel="Fechar"><Feather name="x" size={22} color={CP.texto} /></TouchableOpacity>
         </View>
         <ScrollView contentContainerStyle={{ padding: ESP.m, gap: ESP.m }} keyboardShouldPersistTaps="handled">
-          <Image source={{ uri: post.imagem }} style={f.flyer} resizeMode="cover" />
+          <FlyerGrande fotos={[{ id: post.id, imagem: post.imagem }]} corTexto={CP.texto} />
           {r.agenda && r.eventos && (
             <View style={f.chips}>
               {([['agenda', 'Agenda do bar'], ['festa', 'Festa']] as [Destino, string][]).map(([v, rot]) => (
@@ -298,6 +310,10 @@ function FolhaSubir({ post, destinoPadrao, r, localId, trabalhando, aoFechar, ao
           <Campo rotulo="Nome" valor={titulo} aoMudar={setTitulo} max={90} exemplo="Ex.: Sexta Aurora" />
           <CampoData rotulo="Dia" valor={data} aoMudar={setData} min={hoje} />
           <CampoHora rotulo="Horário" valor={hora} aoMudar={setHora} limpar exemplo="--:--" />
+          {destino === 'agenda' && (
+            <Chips rotulo="Público da noite (opcional)" opcoes={PUBLICOS_AGENDA} valor={publico} aoMudar={(v) => setPublico(v === publico ? '' : v)}
+              ajuda={publico ? 'Aparece na Agenda do app e entra no filtro "Público".' : 'Sem escolher, vale o público do cadastro do bar.'} />
+          )}
           {destino === 'agenda' && temPlano && (
             <View style={f.destaque}>
               <View style={{ flex: 1 }}>
@@ -310,7 +326,7 @@ function FolhaSubir({ post, destinoPadrao, r, localId, trabalhando, aoFechar, ao
           <TouchableOpacity
             style={[f.botao, (trabalhando || (destino === 'agenda' && !data) || !titulo.trim()) && { opacity: 0.5 }]}
             disabled={trabalhando || (destino === 'agenda' && !data) || !titulo.trim()}
-            onPress={() => void aoPublicar(post, { destino, titulo: titulo.trim(), data, hora, destaque: destino === 'agenda' && destaque })}
+            onPress={() => void aoPublicar(post, { destino, titulo: titulo.trim(), data, hora, destaque: destino === 'agenda' && destaque, publico: destino === 'agenda' ? publico : '' })}
             accessibilityRole="button" accessibilityLabel={rotuloBotao}
           >
             {trabalhando ? <ActivityIndicator color="#FFF" /> : <Text style={f.botaoTxt}>{rotuloBotao}</Text>}
@@ -327,20 +343,18 @@ const s = StyleSheet.create({
   avisoImg: { width: 36, height: 44, borderRadius: 6, backgroundColor: '#EEE' },
   avisoOk: { alignSelf: 'flex-end', minHeight: 36, justifyContent: 'center', paddingHorizontal: 6 },
   cab: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
-  cartao: { width: 292, borderWidth: 1, borderRadius: 18, padding: 12, gap: 10 },
-  flyer: { width: 84, height: 105, borderRadius: 10, backgroundColor: '#E5E5EA' },
-  botoes: { flexDirection: 'row', gap: 8 },
-  botao: { flex: 1, minHeight: 44, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
-  botaoSec: { borderWidth: 1, backgroundColor: 'transparent' },
+  cartao: { borderWidth: 1, borderRadius: 20, padding: 12, gap: 12 },
+  botoes: { flexDirection: 'row', justifyContent: 'center', gap: 28 },
+  mais: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  botao: { minHeight: 48, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
   botaoTxt: { color: '#FFF', fontSize: 14, fontWeight: '800' },
-  naoFesta: { alignSelf: 'center', minHeight: 28, justifyContent: 'center' },
+  naoFesta: { alignSelf: 'center', minHeight: 44, paddingHorizontal: 8, justifyContent: 'center' },
   vazio: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderRadius: 16, padding: 12 },
 });
 const f = StyleSheet.create({
   tela: { flex: 1, backgroundColor: CP.bg },
   topo: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 18 },
   tit: { color: CP.texto, fontSize: 18, fontWeight: '900' },
-  flyer: { width: '100%', height: 220, borderRadius: 14, backgroundColor: '#1D1C29' },
   chips: { flexDirection: 'row', gap: 8 },
   chip: { flex: 1, minHeight: 44, borderRadius: 999, borderWidth: 1, borderColor: CP.borda, alignItems: 'center', justifyContent: 'center' },
   chipOn: { backgroundColor: '#C13584', borderColor: '#C13584' },

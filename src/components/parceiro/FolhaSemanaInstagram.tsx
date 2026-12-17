@@ -7,8 +7,11 @@
 import { Feather } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Image, Modal, ScrollView, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { DiaSemanaIg, fotoDeCadaDia, importarDoInstagram, marcarPostIg, PostIg, subirSemana } from '../../lib/parceiro/instagram';
+import { DiaSemanaIg, fotoDeCadaDia, fotosDoPost, importarDoInstagram, marcarPostIg, PostIg, subirSemana } from '../../lib/parceiro/instagram';
 import { supabase } from '../../lib/supabase';
+import { PUBLICOS_AGENDA } from '../../lib/parceiro/agenda';
+import FlyerGrande from './FlyerGrande';
+import { Chips } from './form';
 import { CP, ESP } from './TelaParceiro';
 
 const DIAS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
@@ -23,6 +26,7 @@ export default function FolhaSemanaInstagram({ post, localId, aoFechar, aoSubiu 
   const [dias, setDias] = useState<(DiaSemanaIg & { marcado: boolean; nome: string; foto: string | null })[]>([]);
   const [trocando, setTrocando] = useState<string | null>(null); // dia com a fita de fotos aberta
   const [comCartaz, setComCartaz] = useState(true);
+  const [publico, setPublico] = useState(''); // 17/12/2026: público da semana (opcional)
   const [existentes, setExistentes] = useState<Set<string>>(new Set());
   const [subindo, setSubindo] = useState(false);
 
@@ -32,6 +36,7 @@ export default function FolhaSemanaInstagram({ post, localId, aoFechar, aoSubiu 
     setDias(post.semana.dias.map((d, i) => ({ ...d, marcado: !d.passado, nome: d.titulo, foto: fotoDoDia[i] })));
     setTrocando(null);
     setComCartaz(true);
+    setPublico('');
     // Dias que já têm agenda: serão atualizados, não duplicados.
     const datas = post.semana.dias.map((d) => d.data);
     void supabase.from('agenda_semanal').select('data').eq('local_id', localId).eq('tipo', 'dia').in('data', datas)
@@ -52,7 +57,7 @@ export default function FolhaSemanaInstagram({ post, localId, aoFechar, aoSubiu 
       const imp = await importarDoInstagram(localId, post.id, escolhidas);
       const semFoto = marcados.filter((d) => d.foto && !imp.fotos?.[d.foto]).length;
       const r = await subirSemana(localId, {
-        segunda: post.semana!.segunda, foto_url: imp.url, link: post.link, comCartaz,
+        segunda: post.semana!.segunda, foto_url: imp.url, link: post.link, comCartaz, publico: publico || null,
         dias: marcados.map((d) => ({ data: d.data, titulo: d.nome.trim(), hora: d.hora, entrada: d.entrada, texto: d.texto, foto_url: d.foto ? imp.fotos?.[d.foto] : null })),
       });
       void marcarPostIg(localId, post.id, 'subido', 'semana', null).catch(() => {});
@@ -71,7 +76,7 @@ export default function FolhaSemanaInstagram({ post, localId, aoFechar, aoSubiu 
           <TouchableOpacity onPress={aoFechar} accessibilityLabel="Fechar"><Feather name="x" size={22} color={CP.texto} /></TouchableOpacity>
         </View>
         <ScrollView contentContainerStyle={{ padding: ESP.m, gap: ESP.m }} keyboardShouldPersistTaps="handled">
-          <Image source={{ uri: post.imagem }} style={f.capa} resizeMode="cover" />
+          <FlyerGrande key={post.id} fotos={fotosDoPost(post)} corTexto={CP.texto} />
           <Text style={f.dica}>Conferimos a legenda do seu post. Desmarque o que não vale, corrija o nome e suba tudo de uma vez.{fotos.length > 1 ? ' Toque na foto para trocar o flyer do dia.' : ''} Cada dia aparece no app só na data dele.</Text>
           {dias.map((d, i) => (
             <View key={d.data} style={[f.dia, !d.marcado && { opacity: 0.55 }]}>
@@ -103,6 +108,8 @@ export default function FolhaSemanaInstagram({ post, localId, aoFechar, aoSubiu 
               )}
             </View>
           ))}
+          <Chips rotulo="Público predominante (opcional)" opcoes={PUBLICOS_AGENDA} valor={publico} aoMudar={(v) => setPublico(v === publico ? '' : v)}
+            ajuda={publico ? 'Vale para todos os dias desta semana. Dá para mudar um dia só em Agenda da semana.' : 'Sem escolher, vale o público do cadastro do bar.'} />
           <View style={f.cartaz}>
             <View style={{ flex: 1 }}>
               <Text style={f.diaRotulo}>Cartaz da semana</Text>
@@ -123,11 +130,10 @@ const f = StyleSheet.create({
   tela: { flex: 1, backgroundColor: CP.bg },
   topo: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 18 },
   tit: { color: CP.texto, fontSize: 18, fontWeight: '900' },
-  capa: { width: '100%', height: 180, borderRadius: 14, backgroundColor: '#1D1C29' },
   dica: { color: CP.dim, fontSize: 12.5, lineHeight: 17 },
   dia: { borderWidth: 1, borderColor: CP.borda, borderRadius: 14, padding: 12, gap: 8 },
   linha: { flexDirection: 'row', gap: 12 },
-  mini: { width: 64, height: 80, borderRadius: 10, backgroundColor: '#1D1C29' },
+  mini: { width: 96, height: 120, borderRadius: 10, backgroundColor: '#1D1C29' },
   miniOn: { borderWidth: 2, borderColor: '#C13584' },
   diaTopo: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   diaRotulo: { color: CP.texto, fontSize: 14.5, fontWeight: '800' },

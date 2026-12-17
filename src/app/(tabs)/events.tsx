@@ -865,6 +865,9 @@ export default function EventsScreen() {
     ? []
     : agendaBares
         .filter((a) => a.tipo === 'semana' && a.data === chaveDia(segundaDestaSemana()))
+        // 17/12/2026 (Andrea: "confunde com os outros dias"): o cartaz da semana só entra para o bar que não subiu nenhum dia.
+        // Quem subiu os dias aparece dia a dia; o cartaz fica na página da casa.
+        .filter((c) => !agendaBares.some((a) => a.local_id === c.local_id && a.tipo !== 'semana'))
         .filter(passaFiltroAgenda);
   const cartazesSemana: AgendaBar[] = ordenarAgenda(cartazesSemanaBase, rankPlanoAgenda);
   const blocosSemana = diasSemana
@@ -883,9 +886,9 @@ export default function EventsScreen() {
   // 02/12/2026 — o cartaz da semana (arte com a programação inteira) também aparece em Hoje e Amanhã, para o bar
   // que não preencheu aquele dia. Antes só aparecia em "Essa semana" e a aba Hoje ficava "0" mesmo com o cartaz no ar.
   const fimDaSemana = chaveDia(new Date(segundaDestaSemana().getFullYear(), segundaDestaSemana().getMonth(), segundaDestaSemana().getDate() + 6));
-  const cartazesDoDia: AgendaBar[] = dateFilter === 'hoje' || (dateFilter === 'amanha' && diaDaLista <= fimDaSemana)
-    ? cartazesSemana.filter((c) => !agendaDaLista.some((a) => a.local_id === c.local_id))
-    : [];
+  // 17/12/2026: Hoje e Amanhã só com o que é daquele dia; o cartaz da semana fica em "Essa semana" e na página da casa.
+  void fimDaSemana; void diaDaLista;
+  const cartazesDoDia: AgendaBar[] = [];
 
   // Comunidade — "Eu vou" nos cartões da agenda (migração 113): uma contagem só para todos os cartões na tela.
   const [euVou, setEuVou] = useState<Record<string, Contagem>>({});
@@ -1433,7 +1436,7 @@ export default function EventsScreen() {
           const SEM = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
           const doDia = (d: Date) => (soAgenda ? 0 : filteredEvents.filter((ev) => diaDoEvento(ev) === chaveDia(d)).length) + agendaDoDia(d).length;
           const opcoes: [FiltroData, string, string, number][] = [
-            ['hoje', 'Hoje', `${SEM[hojeD.getDay()]} ${pad2(hojeD.getDate())}`, doDia(hojeD) + cartazesSemana.length],
+            ['hoje', 'Hoje', `${SEM[hojeD.getDay()]} ${pad2(hojeD.getDate())}`, doDia(hojeD)],
             ['amanha', 'Amanhã', `${SEM[amanhaD.getDay()]} ${pad2(amanhaD.getDate())}`, doDia(amanhaD)],
             ['semana', 'Semana', 'até domingo', totalSemana],
           ];

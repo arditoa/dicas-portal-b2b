@@ -9,6 +9,8 @@ import { Alert, Image, Linking, Modal, ScrollView, StyleSheet, Text, TouchableOp
 import { marcar } from '../lib/euVou';
 import { minhasListas, pedirListaAgenda, sairListaAgenda } from '../lib/listaAgenda';
 import { supabase } from '../lib/supabase';
+import { registrarCliqueWhatsapp } from '../lib/analytics';
+import { abrirWhatsApp } from '../utils/abrirWhatsApp';
 import { TITULO_SECAO } from '../constants/theme';
 import ZoomImagem from './ZoomImagem';
 
@@ -30,6 +32,8 @@ export default function OQueRolaAqui({ localId, cor = '#E1306C', titulo = 'O que
   const [flyers, setFlyers] = useState<Flyer[]>([]);
   const [casa, setCasa] = useState<{ nome: string; whats: string | null }>({ nome: '', whats: null });
   const [vou, setVou] = useState<Set<string>>(new Set()); // flyers em que a pessoa tocou "Eu vou"
+  // 17/12/2026 — "Reservar" em cada dia, se a casa recebe reservas (Meu espaço › Reservas) naquele dia da semana.
+  const [reserva, setReserva] = useState<{ modo: string; whatsapp: string | null; dias: number[] } | null>(null);
   const [naLista, setNaLista] = useState<Set<string>>(new Set()); // "agendaId:data" em que a pessoa já está na lista
 
   useEffect(() => {
@@ -46,7 +50,12 @@ export default function OQueRolaAqui({ localId, cor = '#E1306C', titulo = 'O que
           .gte('data_inicio', hoje.toISOString()).lt('data_inicio', fim.toISOString()).order('data_inicio'),
       ]);
       if (!vivo) return;
-      const lc = await (supabase.from('locais') as any).select('nome, contato_telefone').eq('id', localId).maybeSingle();
+      const [lc, rc] = await Promise.all([
+        (supabase.from('locais') as any).select('nome, contato_telefone').eq('id', localId).maybeSingle(),
+        (supabase.from('reserva_config') as any).select('modo, whatsapp, dias_semana').eq('local_id', localId).maybeSingle(),
+      ]);
+      const cfg = rc?.data as { modo: string; whatsapp: string | null; dias_semana: number[] | null } | null;
+      if (vivo) setReserva(cfg && (cfg.modo === 'app' || (cfg.modo === 'whatsapp' && !!cfg.whatsapp)) ? { modo: cfg.modo, whatsapp: cfg.whatsapp, dias: cfg.dias_semana || [] } : null);
       if (vivo && lc?.data) setCasa({ nome: lc.data.nome || '', whats: lc.data.contato_telefone || null });
       const seg = new Date(hoje); seg.setDate(seg.getDate() - ((seg.getDay() + 6) % 7));
       const cz = ((ag.data as any[]) || []).find((a) => a.tipo === 'semana' && a.data === chave(seg) && a.foto_url);
@@ -60,7 +69,7 @@ export default function OQueRolaAqui({ localId, cor = '#E1306C', titulo = 'O que
       const fl: (Flyer & { ordem: number })[] = [];
       ((ev.data as any[]) || []).filter((e) => e.foto_capa_url || e.capa_url).forEach((e) => {
         const d = new Date(e.data_inicio);
-        fl.push({ id: e.id, titulo: e.titulo, quando: `${rotuloDia(d)} · ${d.getHours()}h${d.getMinutes() ? pad(d.getMinutes()) : ''}`, foto: (e.foto_capa_url || e.capa_url) as string, festa: true, ordem: d.getTime() });
+        fl.push({ id: e.id, titulo: e.titulo, quando: `${rotuloDia(d)} · ${d.getHours()}h${d.getMinutes() ? pad(d.getMinutes()) : ''}`, foto: (e.foto_capa_url || e.capa_url) as string, festa: true, ordem: d.getTime(), data: chave(d) });
       });
       dias.forEach((d) => {
         const k = chave(d);
@@ -126,6 +135,20 @@ export default function OQueRolaAqui({ localId, cor = '#E1306C', titulo = 'O que
       { text: 'Cancelar', style: 'cancel' },
     ]);
   };
+  const diaDo = (f: Flyer) => f.data || null;
+  const podeReservar = (f: Flyer) => {
+    const d = diaDo(f);
+    if (!reserva || !d) return false;
+    const [a, m, dd] = d.split('-').map(Number);
+    return !reserva.dias.length || reserva.dias.includes(new Date(a, m - 1, dd).getDay());
+  };
+  const reservar = (f: Flyer) => {
+    if (!reserva) return;
+    const d = diaDo(f);
+    if (reserva.modo === 'app') return router.push({ pathname: `/reserva/${localId}`, params: d ? { dia: d } : {} } as any);
+    registrarCliqueWhatsapp(localId);
+    void abrirWhatsApp(reserva.whatsapp, `Oi! Vi no app Dicas LGBT+ e quero reservar para ${f.quando.split(' · ')[0].toLowerCase()} (${f.titulo}). Somos __ pessoas.`);
+  };
   const euVou = async (f: Flyer) => {
     try {
       await marcar(f.festa ? { evento: f.id } : { agenda: f.agendaId!, data: f.data! });
@@ -184,8 +207,17 @@ export default function OQueRolaAqui({ localId, cor = '#E1306C', titulo = 'O que
                     <Text style={[s.acaoTxt, { color: marcouVou ? '#FFF' : cor }]}>{marcouVou ? 'Vou!' : f.lista && !f.festa ? 'Vou' : 'Eu vou'}</Text>
                   </TouchableOpacity>
                 );
-                if (f.festa || !f.lista) return <View style={s.acoes}>{botaoVou}</View>;
+                const botaoReserva = podeReservar(f) ? (
+                  <View style={s.acoes}>
+                    <TouchableOpacity style={[s.acao, { flex: 1, borderColor: cor, backgroundColor: cor }]} onPress={() => reservar(f)} accessibilityRole="button" accessibilityLabel={`Reservar para ${f.quando}`}>
+                      <Feather name={reserva?.modo === 'whatsapp' ? 'message-circle' : 'calendar'} size={13} color="#FFF" />
+                      <Text style={[s.acaoTxt, { color: '#FFF' }]}>Reservar</Text>
+                    </TouchableOpacity>
+                  </View>
+                ) : null;
+                if (f.festa || !f.lista) return <>{<View style={s.acoes}>{botaoVou}</View>}{botaoReserva}</>;
                 return (
+                  <>
                   <View style={s.acoes}>
                     {botaoVou}
                     <TouchableOpacity style={[s.acao, { flex: 1, borderColor: cor }, estaNaLista && { backgroundColor: cor }]} onPress={() => nomeNaLista(f)} accessibilityRole="button" accessibilityLabel={estaNaLista ? 'Você está na lista. Tocar para tirar o nome' : 'Colocar o nome na lista'}>
@@ -193,6 +225,8 @@ export default function OQueRolaAqui({ localId, cor = '#E1306C', titulo = 'O que
                       <Text style={[s.acaoTxt, { color: estaNaLista ? '#FFF' : cor }]}>Lista</Text>
                     </TouchableOpacity>
                   </View>
+                  {botaoReserva}
+                  </>
                 );
               })()}
             </TouchableOpacity>
