@@ -1,11 +1,18 @@
 #!/bin/bash
 # 18/12/2026 — Versão nova nas lojas (App Store e Google Play), para quem BAIXAR o app já abrir com tudo atualizado
-# (perfil novo, Promoção, abertura com os ícones do app, atualização na 1ª abertura).
+# (perfil novo, Promoção, abertura com os ícones do app, atualização na 1ª abertura, vídeo de apresentação gravado e tocado no app).
 # O runtime continua 1.0.0: quem já tem o app e quem baixar a versão nova recebem as MESMAS atualizações pelo ar.
 # Leva ~1h na nuvem do Expo; a Apple revisa em 1 a 2 dias.
 # Uso: bash ~/Projetos/meu-app-isolado/publicar-lojas-1812.sh
 cd "$(dirname "$0")" || exit 1
 grep -q '"runtimeVersion": "1.0.0"' app.json || { echo "app.json sem runtimeVersion 1.0.0. Pare e me chame."; exit 1; }
+
+# Vídeo dentro do app (gravar e tocar): precisa do expo-video nesta versão das lojas.
+if ! grep -q '"expo-video"' package.json; then
+  echo "Instalando o player de vídeo (expo-video)..."
+  npx expo install expo-video || { echo "Não deu para instalar o expo-video. Me mande o print."; exit 1; }
+  git add package.json package-lock.json && git commit -q -m "expo-video para o vídeo de apresentação" 2>/dev/null
+fi
 
 ATUAL=$(grep -m1 '"version"' app.json | sed -E 's/.*"version": "([^"]+)".*/\1/')
 echo "Versão no app.json: $ATUAL"

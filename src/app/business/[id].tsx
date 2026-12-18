@@ -62,6 +62,8 @@ import AnelDegrade from '../../components/perfil/AnelDegrade';
 import CardapioConteudo from '../../components/CardapioConteudo';
 import { AbaQuemEstaAqui } from '../../components/perfil/CartaoQuemEstaAqui';
 import { CORES_PERFIL as CP } from '../../components/perfil/cores';
+import PlayerVideo from '../../components/perfil/PlayerVideo';
+import { ehArquivoDeVideo, temVideoNativo } from '../../lib/videoNativo';
 import { Aba, AbasFeed, abasDoPerfil, ConteudoFeed, Midia, TipoPerfil } from '../../components/perfil/FeedDoLocal';
 import FolhaAtalho from '../../components/perfil/FolhaAtalho';
 import { BolinhaDef, FileiraBolinhas } from '../../components/perfil/IconeBolinha';
@@ -82,16 +84,21 @@ function tipoDoPerfil(categoria: string): TipoPerfil {
   return 'bar'; // lugares, gastronomia, cultura, lazer, mais18
 }
 
+// Saúde: conselhos profissionais (CFM, CFP…) restringem desconto e preço como propaganda. A bolinha Promoção fica
+// desligada para Saúde até a revisão jurídica; para ligar, troque para true.
+const SAUDE_COM_CUPOM = false;
+
 // Ordem das bolinhas por tipo (o pedido de 18/12). Só aparecem as que têm conteúdo.
 const ORDEM_BOLINHAS: Record<TipoPerfil, string[]> = {
   // 18/12 (Andrea): Fidelidade fica dentro de Benefícios; ordem fixa.
   bar: ['beneficios', 'cardapio', 'horarios', 'endereco', 'enquete', 'instagram', 'sobre'],
   festa: ['ingressos', 'endereco', 'instagram', 'sobre'],
   loja: ['cupom', 'horarios', 'endereco', 'instagram', 'sobre'],
-  servico: ['onde_atende', 'cupom', 'horarios', 'endereco', 'instagram', 'sobre'],
-  saude: ['especialidades', 'atende_online', 'horarios', 'endereco', 'sobre'],
-  turismo: ['pacotes', 'quartos', 'endereco', 'instagram', 'sobre'],
-  artista: ['shows', 'contratar', 'instagram', 'sobre'],
+  // 18/12 (Andrea): a Promoção (cupons) vem em 1º, em destaque, para todos que podem ter cupom.
+  servico: ['cupom', 'onde_atende', 'horarios', 'endereco', 'instagram', 'sobre'],
+  saude: [...(SAUDE_COM_CUPOM ? ['cupom'] : []), 'especialidades', 'atende_online', 'horarios', 'endereco', 'sobre'],
+  turismo: ['cupom', 'pacotes', 'quartos', 'endereco', 'instagram', 'sobre'],
+  artista: ['cupom', 'shows', 'contratar', 'instagram', 'sobre'],
 };
 
 // Posts fixos por plano: Gratuito 0 · Intermediário 1 · Premium e Fundador 2 (o banco confere o mesmo, migração 196).
@@ -861,6 +868,7 @@ export default function BusinessDetailScreen() {
   const [aba, setAba] = useState<Aba | null>(null);
   const [bioAberta, setBioAberta] = useState(false);
   const [bioLonga, setBioLonga] = useState(false);
+  const [videoAberto, setVideoAberto] = useState<string | null>(null);
   // Saiu da página (ex.: abriu uma festa a partir da folha): fecha a bolinha aberta.
   useFocusEffect(useCallback(() => () => setFolha(null), []));
   const localCategoria = local?.categoria;
@@ -1241,7 +1249,7 @@ export default function BusinessDetailScreen() {
       primeiroNumero,
       { v: nota, r: local.rating_total >= 5 ? 'nota' : 'sem nota ainda' },
       { v: ex?.numeros ? ex.numeros.salvaram : null, r: 'salvaram' },
-    ];
+    ].filter((x) => x.v !== 0); // 18/12: número zerado ("0 produtos") passa ideia de vazio; some até ter o 1º
     const fmt = (v: number | string | null) => (v == null ? '–' : typeof v === 'number' ? (v >= 10000 ? `${Math.round(v / 1000)} mil` : v.toLocaleString('pt-BR')) : v);
 
     // ----- status: aberto/fechado + ao vivo -----
@@ -1301,7 +1309,7 @@ export default function BusinessDetailScreen() {
     const atendTxt = ex?.atendimento === 'presencial' ? 'No local' : ex?.atendimento === 'online' ? 'Online' : ex?.atendimento === 'ambos' ? 'No local e online' : null;
     const defs: Record<string, BolinhaDef | null> = {
       beneficios: temBenef ? { chave: 'beneficios', titulo: 'Seus benefícios aqui', curto: 'Benefícios', icone: 'tag', cor: '#F59E0B', corIcone: '#1A1300', sigla: cupomAgora ? siglaDoCupom(cupomAgora.titulo) : undefined, assinatura: assinatura([cupons.map((c) => [c.id, c.titulo, c.dias_semana, c.hora_inicio, c.hora_fim]), acaoAqui?.id, festaVip?.lista.id, fid?.programa_id, fid?.recompensa, fid?.visitas_necessarias]) } : null,
-      cupom: temCupons ? { chave: 'cupom', titulo: 'Cupom', curto: 'Cupom', icone: 'tag', cor: '#F59E0B', corIcone: '#1A1300', sigla: siglaDoCupom(cupons[0].titulo), assinatura: assinatura(cupons.map((c) => [c.id, c.titulo, c.dias_semana, c.hora_inicio, c.hora_fim])) } : null,
+      cupom: temCupons ? { chave: 'cupom', titulo: 'Promoções e cupons', curto: 'Promoção', icone: 'tag', cor: '#F59E0B', corIcone: '#1A1300', sigla: siglaDoCupom(cupons[0].titulo), assinatura: assinatura(cupons.map((c) => [c.id, c.titulo, c.dias_semana, c.hora_inicio, c.hora_fim])) } : null,
       fidelidade: fid ? { chave: 'fidelidade', titulo: fid.nome || 'Cartão fidelidade', curto: 'Fidelidade', icone: 'gift', cor: COR.roxo, sigla: user ? `${Math.min(fid.visitas, fid.visitas_necessarias)}/${fid.visitas_necessarias}` : undefined, assinatura: assinatura([fid.programa_id, fid.recompensa, fid.visitas_necessarias, fid.beneficio_vip]) } : null,
       enquete: pago && ex?.enquete ? { chave: 'enquete', titulo: 'Enquete da casa', curto: 'Enquete', icone: 'bar-chart-2', cor: COR.verde, corIcone: '#0B2A1F', assinatura: assinatura(ex.enquete) } : null,
       cardapio: ex?.cardapio ? { chave: 'cardapio', titulo: 'Cardápio', curto: 'Cardápio', icone: 'book-open', cor: '#FB923C', assinatura: ex.cardapio } : null,
@@ -1867,12 +1875,15 @@ export default function BusinessDetailScreen() {
             site={ex?.site ? (/^https?:/i.test(ex.site) ? ex.site : `https://${ex.site}`) : null}
             userId={user?.id ?? null}
             pedirLogin={() => exigirLogin('Crie sua conta ou entre para marcar que vai.')}
-            aoAbrirVideo={(u) => void Linking.openURL(u)}
+            aoAbrirVideo={(u) => (temVideoNativo && ehArquivoDeVideo(u) ? setVideoAberto(u) : void Linking.openURL(u))}
             quem={comCheckin ? <AbaQuemEstaAqui localId={local.id} userId={user?.id ?? null} pedirLogin={() => exigirLogin('Crie sua conta ou entre para receber o aviso.')} /> : undefined}
             // Foto da galera (Premium/Fundador, a mesma regra de antes), como 1º quadrado tracejado da aba Fotos
             primeiroQuadradoFotos={premium ? (t) => <FotoDaGalera localId={local.id} nomeCasa={local.nome} miniatura tamanhoMini={t} /> : undefined}
           />
         </ScrollView>
+
+        {/* Vídeo de apresentação tocando no app (versão das lojas com o player) */}
+        <PlayerVideo url={videoAberto} aoFechar={() => setVideoAberto(null)} />
 
         {/* 4. Bolinha aberta */}
         <FolhaAtalho itens={naFolha} indice={folha} aoMudar={mudarFolha} aoFechar={() => setFolha(null)} conteudo={conteudoFolha} />

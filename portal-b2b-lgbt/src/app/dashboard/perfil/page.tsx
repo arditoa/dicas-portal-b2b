@@ -15,6 +15,7 @@ import {
   normalizarHorarioFuncionamento,
 } from '../../../lib/horarios';
 import CampoHorarioFuncionamento from '../../../components/CampoHorarioFuncionamento';
+import TrazerDoInstagram from '../../../components/TrazerDoInstagram';
 import SeletorRelacaoComunidade from '../../../components/cadastro/SeletorRelacaoComunidade';
 import SeletorCategorias from '../../../components/cadastro/SeletorCategorias';
 import Tick from '../../../components/cadastro/Tick';
@@ -331,6 +332,36 @@ export default function MinhaPaginaPage() {
     const { data } = supabase.storage.from('fotos-locais').getPublicUrl(caminho);
     setLocal({ ...local, galeria_fotos: [...local.galeria_fotos, data.publicUrl] });
     setEnviandoFoto(false);
+  };
+
+  // 18/12/2026 — vídeo de apresentação (arquivo): até 60 s e 50 MB, no bucket videos-locais (migração 197).
+  const [enviandoVideo, setEnviandoVideo] = useState(false);
+  const [erroVideo, setErroVideo] = useState('');
+  const duracaoDoVideo = (arq: File) =>
+    new Promise<number>((ok) => {
+      const v = document.createElement('video');
+      v.preload = 'metadata';
+      v.onloadedmetadata = () => { URL.revokeObjectURL(v.src); ok(v.duration || 0); };
+      v.onerror = () => ok(0);
+      v.src = URL.createObjectURL(arq);
+    });
+  const enviarVideoCasa = async (arq: File) => {
+    if (!local) return;
+    setErroVideo('');
+    if (arq.size > 50 * 1024 * 1024) { setErroVideo('O vídeo passou de 50 MB. Grave mais curto ou em qualidade menor.'); return; }
+    const dur = await duracaoDoVideo(arq);
+    if (dur > 61) { setErroVideo('O vídeo tem mais de 60 segundos. Corte e tente de novo.'); return; }
+    setEnviandoVideo(true);
+    const ext = (arq.name.split('.').pop() || 'mp4').toLowerCase();
+    const caminho = `${local.id}/video-${Date.now()}.${ext}`;
+    const { error } = await supabase.storage.from('videos-locais').upload(caminho, arq, { cacheControl: '3600', upsert: false, contentType: arq.type || 'video/mp4' });
+    setEnviandoVideo(false);
+    if (error) {
+      setErroVideo(error.message.toLowerCase().includes('not found') ? 'O envio de vídeo ainda não foi ligado. Fale com a equipe Dicas.' : `Não deu para enviar o vídeo: ${error.message}`);
+      return;
+    }
+    const url = supabase.storage.from('videos-locais').getPublicUrl(caminho).data.publicUrl;
+    setLocal({ ...local, video_url: url });
   };
 
   const removerFotoGaleria = (url: string) => {
@@ -854,6 +885,13 @@ export default function MinhaPaginaPage() {
                   {enviandoFoto ? <Loader2 className="animate-spin" size={16} /> : <Upload size={16} />}
                   {enviandoFoto ? 'Enviando...' : 'Adicionar foto à galeria'}
                 </button>
+                {/* 18/12/2026 — puxar foto ou vídeo do Instagram conectado da casa */}
+                <TrazerDoInstagram
+                  localId={local.id}
+                  desabilitado={local.galeria_fotos.length >= LIMITE_GALERIA_FOTOS}
+                  aoEscolherFoto={(url) => setLocal({ ...local, galeria_fotos: [...local.galeria_fotos.filter((f) => f !== url), url].slice(0, LIMITE_GALERIA_FOTOS) })}
+                  aoEscolherVideo={(link) => setLocal({ ...local, video_url: link })}
+                />
                 <p className="text-[10px] text-[#626274] mt-1">
                   {local.galeria_fotos.length}/{LIMITE_GALERIA_FOTOS} fotos — JPG, PNG ou WebP, até {TAMANHO_MAXIMO_MB}MB cada.
                 </p>
@@ -885,8 +923,31 @@ export default function MinhaPaginaPage() {
             const publicaNoApp = publicaRecursosNoApp(local.plano_comercial, local.plano_comercial_status);
             return (
               <>
+                {/* 18/12/2026 — vídeo de apresentação: enviar arquivo (até 60 s / 50 MB, bucket videos-locais, migração 197) ou colar link */}
+                <label className="text-[11px] font-bold text-[#A0A0B2] uppercase block mb-2">Vídeo de apresentação</label>
+                <input
+                  type="file"
+                  accept="video/mp4,video/quicktime,video/webm"
+                  className="hidden"
+                  id="enviar-video-casa"
+                  onChange={(e) => {
+                    const arq = e.target.files?.[0];
+                    e.target.value = '';
+                    if (arq) void enviarVideoCasa(arq);
+                  }}
+                />
+                <button
+                  type="button"
+                  disabled={enviandoVideo}
+                  onClick={() => document.getElementById('enviar-video-casa')?.click()}
+                  className="w-full bg-[#161520] border border-dashed border-[#232230] hover:border-[#E1306C]/50 rounded-xl py-3.5 px-4 text-[#D0D0E0] text-sm font-bold flex items-center justify-center gap-2 transition disabled:opacity-40 mb-2"
+                >
+                  {enviandoVideo ? <Loader2 className="animate-spin" size={16} /> : <Upload size={16} />}
+                  {enviandoVideo ? 'Enviando o vídeo...' : 'Enviar vídeo (até 60 segundos)'}
+                </button>
+                {!!erroVideo && <p className="text-xs text-[#FF6B9A] mb-2">{erroVideo}</p>}
                 <label className="text-[11px] font-bold text-[#A0A0B2] uppercase block mb-2">
-                  Vídeo (link do Instagram, Reels ou YouTube)
+                  Ou o link do Instagram, Reels ou YouTube
                 </label>
                 <input
                   type="url"
@@ -896,7 +957,7 @@ export default function MinhaPaginaPage() {
                   className="w-full bg-[#161520] border border-[#232230] rounded-xl py-3 px-4 text-white text-sm focus:outline-none focus:border-[#E1306C]"
                 />
                 <p className="text-[10px] text-[#626274] mt-2">
-                  Cole o link de um Reels, vídeo do Instagram ou YouTube. Sem upload de arquivo — só o link.
+                  Em pé, até 60 segundos: conte quem vocês são. Enviou o arquivo? Ele toca dentro do app. Link do Instagram/YouTube abre fora.
                 </p>
                 {fixados !== null && !!local.video_url && (
                   <div className="relative mt-2 h-9">{botaoFixar(local.video_url)}</div>

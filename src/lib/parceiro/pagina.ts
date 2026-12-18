@@ -63,6 +63,8 @@ export type Pagina = {
   acolhimento?: string[]; // 142 — ausente se a migração ainda não rodou
   atributos?: Record<string, unknown> | null; // jsonb livre (comodidades, convenio…)
   convenio: string | null; // atributos.convenio — só Saúde
+  /** 18/12 — posts fixos no topo do perfil (migração 196). null = coluna ainda não existe. */
+  fixados: string[] | null;
 };
 const CAMPOS = 'id, nome, categoria, subcategoria, descricao, bairro, bairro_exibicao, cidade, endereco, atendimento_tipo, especialidade, link_loja_online, lat, lng, instagram, contato_nome, contato_email, contato_telefone, foto_capa_url, logo_url, publico_tags, classificacao_lgbt, plano_comercial, plano_comercial_status, status, plano_destaque, horario_funcionamento, galeria_fotos, video_url, atributos';
 
@@ -88,7 +90,22 @@ export async function obterPagina(localId: string): Promise<Pagina> {
     contato_email: txt(d.contato_email), contato_telefone: txt(d.contato_telefone), video_url: txt(d.video_url),
     convenio: typeof d.atributos?.convenio === 'string' ? d.atributos.convenio : null,
     publico_tags: d.publico_tags || ['todos'], galeria_fotos: d.galeria_fotos || [], horario_funcionamento: normalizarHorario(d.horario_funcionamento),
+    fixados: await lerFixados(localId),
   } as Pagina;
+}
+
+// 18/12/2026 — posts fixos (locais.fixados, migração 196). Sem a coluna: null (some o botão Fixar).
+async function lerFixados(localId: string): Promise<string[] | null> {
+  const { data, error } = await supabase.from('locais').select('fixados').eq('id', localId).maybeSingle();
+  if (error) return null;
+  return ((data as { fixados: string[] | null } | null)?.fixados) || [];
+}
+
+/** Posts fixos por plano: Gratuito 0 · Intermediário 1 · Premium e Fundador 2 (o banco confere o mesmo). */
+export function limiteFixos(p: Pick<Pagina, 'plano_comercial' | 'plano_comercial_status'>): number {
+  if ((p.plano_comercial_status ?? 'ativo') !== 'ativo') return 0;
+  if (p.plano_comercial === 'premium' || p.plano_comercial === 'fundador') return 2;
+  return p.plano_comercial === 'intermediario' ? 1 : 0;
 }
 
 export type Secao = 'fotos' | 'sobre' | 'horarios' | 'contato' | 'endereco';
@@ -97,7 +114,13 @@ export type Secao = 'fotos' | 'sobre' | 'horarios' | 'contato' | 'endereco';
 export function camposDaSecao(secao: Secao, p: Pagina): Record<string, unknown> {
   const t = (v: string) => v.trim() || null;
   switch (secao) {
-    case 'fotos': return { foto_capa_url: p.foto_capa_url, logo_url: p.logo_url, galeria_fotos: p.galeria_fotos.slice(0, LIMITE_GALERIA), video_url: t(p.video_url) };
+    case 'fotos': {
+      const galeria = p.galeria_fotos.slice(0, LIMITE_GALERIA);
+      const video = t(p.video_url);
+      const base = { foto_capa_url: p.foto_capa_url, logo_url: p.logo_url, galeria_fotos: galeria, video_url: video };
+      // fixados só com o que ainda está na página (foto da galeria ou o vídeo); sem a coluna, não manda
+      return p.fixados === null ? base : { ...base, fixados: p.fixados.filter((f) => galeria.includes(f) || (!!video && f === video)) };
+    }
     case 'sobre': return { nome: p.nome.trim(), descricao: t(p.descricao), classificacao_lgbt: p.classificacao_lgbt || null, publico_tags: p.publico_tags.length ? p.publico_tags : ['todos'],
       ...(p.acolhimento ? { acolhimento: p.acolhimento } : {}) };
     case 'horarios': return { horario_funcionamento: limparHorario(p.horario_funcionamento) };

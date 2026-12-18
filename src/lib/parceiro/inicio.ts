@@ -24,6 +24,8 @@ export type Diagnostico = {
   festas: { total: number; proximas: number; destacadas: number } | null;
   /** 14/12/2026: a casa já conectou Instagram, Shotgun ou Sympla? null = não deu para saber. */
   conectado: boolean | null;
+  /** 18/12/2026: a casa pode fixar posts no topo do perfil (plano pago) e ainda não fixou nenhum. null = não deu para saber. */
+  semFixados?: boolean | null;
 };
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -94,8 +96,16 @@ export async function diagnosticar(local: LocalDoParceiro, pode: (p: Permissao) 
     } catch { conectado = null; }
   }
 
+  // 18/12/2026 — "Melhore seu perfil": plano pago que ainda não fixou nada no topo (sem a coluna: null)
+  let semFixados: boolean | null = null;
+  if (dono && local.plano_comercial && local.plano_comercial !== 'gratuito') {
+    const fx = await supabase.from('locais').select('fixados').eq('id', local.local_id).maybeSingle();
+    if (!fx.error) semFixados = !(((fx.data as { fixados: string[] | null } | null)?.fixados) || []).length;
+  }
+
   return {
     conectado,
+    semFixados,
     status: l?.status ?? null,
     perfilFaltando,
     agendaEstaSemana,
@@ -137,6 +147,15 @@ export function montarLembretes(local: LocalDoParceiro, d: Diagnostico, agora = 
   if (r.pedePagina && d.perfilFaltando.length > 0) {
     const essencial = d.perfilFaltando.includes('foto') || d.perfilFaltando.includes('descrição');
     l.push({ id: 'perfil', nivel: essencial ? 'agora' : 'dica', titulo: 'Complete a página do seu espaço', texto: `Ainda falta: ${d.perfilFaltando.join(', ')}. Uma página completa passa mais confiança para quem está escolhendo onde ir.`, rota: '/parceiro/pagina', acao: 'Completar agora' });
+  }
+
+  // 18/12/2026 — perfil novo: posts fixos no topo (vídeo se apresentando, foto, promoção)
+  if (r.pedePagina && d.semFixados && local.papel === 'dono') {
+    l.push({
+      id: 'perfil-fixos', nivel: 'dica', titulo: 'Melhore seu perfil no app',
+      texto: 'Fixe no topo do seu perfil um vídeo se apresentando ou sua melhor foto. É a primeira coisa que o público vê. Dá para puxar direto do seu Instagram.',
+      rota: '/parceiro/pagina-editar?secao=fotos', acao: 'Fixar no topo',
+    });
   }
 
   if (ehFesta && d.festas) {

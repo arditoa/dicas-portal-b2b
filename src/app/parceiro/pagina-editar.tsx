@@ -8,11 +8,15 @@ import { ActivityIndicator, Alert, Image, StyleSheet, Text, TouchableOpacity, Vi
 import { BarraSalvar, Campo, CampoHora, Chips, FotoUpload, Interruptor, estiloForm as f, useAvisoSairSemSalvar } from '../../components/parceiro/form';
 import { CP, ESP, RAIO, TelaParceiro, TituloSecao } from '../../components/parceiro/TelaParceiro';
 import TelaAdm from '../../components/adm/TelaAdm';
+import EscolherDoInstagram from '../../components/parceiro/EscolherDoInstagram';
+import * as ImagePicker from 'expo-image-picker';
+import { enviarVideo, LIMITE_VIDEO_S } from '../../lib/parceiro/videos';
+import { ehArquivoDeVideo, temVideoNativo } from '../../lib/videoNativo';
 import { CLASSIFICACOES_LGBT } from '../../lib/classificacaoLgbt';
 import { recursosDaCategoria, useModoParceiro } from '../../lib/modoParceiro';
 import {
   ATENDIMENTO, cidadeOpcional, coordenadasAqui, coordenadasDoEndereco, DIAS_SEMANA, LIMITE_GALERIA, MAX_DESCRICAO, obterPagina, Pagina,
-  premiumAtivo, PUBLICO_OPCOES, salvarSecao, Secao, telefoneCurto,
+  limiteFixos, premiumAtivo, PUBLICO_OPCOES, salvarSecao, Secao, telefoneCurto,
   ATENDIMENTO_SAUDE, CONVENIO, temAtendimento,
 } from '../../lib/parceiro/pagina';
 
@@ -43,6 +47,8 @@ export function EditorPagina({ localIdAdm }: { localIdAdm?: string }) {
   const [base, setBase] = useState('');
   const [salvando, setSalvando] = useState(false);
   const [buscando, setBuscando] = useState(false);
+  const [igAberto, setIgAberto] = useState(false);
+  const [enviandoVideo, setEnviandoVideo] = useState(false);
   const sujo = !!p && JSON.stringify(p) !== base;
   const voltar = useAvisoSairSemSalvar(sujo && !salvando);
 
@@ -87,6 +93,45 @@ export function EditorPagina({ localIdAdm }: { localIdAdm?: string }) {
 
   const r = recursosDaCategoria(p.categoria, p.subcategoria);
   const premium = premiumAtivo(p);
+  const limFix = limiteFixos(p);
+  const fixos = p.fixados || [];
+  const alternarFixo = (u: string) => {
+    if (p.fixados === null) return;
+    if (fixos.includes(u)) { mudar({ fixados: fixos.filter((f) => f !== u) }); return; }
+    if (limFix === 0) { Alert.alert('Fixar no topo', 'Seu plano não fixa posts. Com o Intermediário você fixa 1; com o Premium, 2.'); return; }
+    if (fixos.length >= limFix) {
+      Alert.alert('Fixar no topo', limFix === 1 ? 'Seu plano fixa 1 post. Para fixar 2, conheça o Premium. Tire o atual do topo para trocar.' : 'Você já fixou 2 posts. Tire um do topo para trocar.');
+      return;
+    }
+    mudar({ fixados: [...fixos, u] });
+  };
+  const pegarVideo = async (origem: 'camera' | 'galeria') => {
+    try {
+      const perm = origem === 'camera' ? await ImagePicker.requestCameraPermissionsAsync() : await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) { Alert.alert('Vídeo', origem === 'camera' ? 'Libere a câmera nos ajustes do celular para gravar.' : 'Libere as fotos nos ajustes do celular para escolher o vídeo.'); return; }
+      const opcoes: ImagePicker.ImagePickerOptions = { mediaTypes: ['videos'], videoMaxDuration: LIMITE_VIDEO_S, quality: 0.7, videoQuality: ImagePicker.UIImagePickerControllerQualityType.Medium, videoExportPreset: ImagePicker.VideoExportPreset.H264_1280x720 };
+      const r = origem === 'camera' ? await ImagePicker.launchCameraAsync(opcoes) : await ImagePicker.launchImageLibraryAsync(opcoes);
+      if (r.canceled || !r.assets?.[0]) return;
+      const at = r.assets[0];
+      setEnviandoVideo(true);
+      const url = await enviarVideo(p.id, at.uri, at.mimeType, at.duration);
+      const antigo = p.video_url.trim();
+      mudar({ video_url: url, fixados: p.fixados === null ? null : fixos.map((f) => (f === antigo ? url : f)) });
+      Alert.alert('Vídeo', 'Vídeo enviado! Toque em Salvar para colocar no perfil. Dica: fixe no topo para ser a primeira coisa que o público vê.');
+    } catch (e: any) {
+      Alert.alert('Vídeo', e?.message || 'Não deu para enviar o vídeo.');
+    } finally {
+      setEnviandoVideo(false);
+    }
+  };
+  const opcoesFoto = (u: string) => {
+    const fixa = fixos.includes(u);
+    Alert.alert('Foto da galeria', undefined, [
+      ...(p.fixados !== null ? [{ text: fixa ? 'Tirar do topo' : 'Fixar no topo do perfil', onPress: () => alternarFixo(u) }] : []),
+      { text: 'Tirar da galeria', style: 'destructive' as const, onPress: () => mudar({ galeria_fotos: p.galeria_fotos.filter((x) => x !== u), fixados: p.fixados === null ? null : fixos.filter((f) => f !== u) }) },
+      { text: 'Cancelar', style: 'cancel' as const },
+    ]);
+  };
 
   const buscarEndereco = async () => {
     setBuscando(true);
@@ -112,17 +157,82 @@ export function EditorPagina({ localIdAdm }: { localIdAdm?: string }) {
             <FotoUpload rotulo="Logo (opcional)" valor={p.logo_url} aoMudar={(u) => mudar({ logo_url: u })} bucket="fotos-locais" pasta={p.id} prefixo="logo" aspecto={[1, 1]} altura={120} encaixe="contain" ajuda="Sem logo, o app usa a foto de capa." />
             <TituloSecao texto={`Galeria (${p.galeria_fotos.length} de ${LIMITE_GALERIA})`} />
             {!premium && <Text style={a.premium}>A galeria e o vídeo aparecem no app nos planos Premium e Fundador. Você pode preencher desde já.</Text>}
+            {/* 18/12/2026 — "Seu perfil no app": posts fixos no topo (até 2, pelo plano) e fotos puxadas do Instagram */}
+            {p.fixados !== null && (
+              <View style={a.dica}>
+                <Feather name="star" size={16} color={CP.rosa} />
+                <Text style={a.dicaTxt}>
+                  <Text style={{ fontWeight: '800' }}>Seu perfil no app: </Text>
+                  {limFix > 0
+                    ? `fixe ${limFix === 1 ? '1 post' : 'até 2 posts'} no topo. Dica: um vídeo se apresentando primeiro e, depois, sua melhor foto ou promoção. Toque numa foto para fixar.`
+                    : 'com o plano Intermediário você fixa 1 post no topo do perfil; com o Premium, 2 (ex.: um vídeo se apresentando).'}
+                </Text>
+              </View>
+            )}
             <View style={a.galeria}>
-              {p.galeria_fotos.map((u) => (
-                <TouchableOpacity key={u} style={a.foto} onPress={() => Alert.alert('Foto da galeria', undefined, [{ text: 'Tirar da galeria', style: 'destructive', onPress: () => mudar({ galeria_fotos: p.galeria_fotos.filter((x) => x !== u) }) }, { text: 'Cancelar', style: 'cancel' }])} accessibilityLabel="Foto da galeria. Toque para tirar">
-                  <Image source={{ uri: u }} style={StyleSheet.absoluteFill} />
-                </TouchableOpacity>
-              ))}
+              {p.galeria_fotos.map((u) => {
+                const pos = fixos.indexOf(u);
+                return (
+                  <TouchableOpacity key={u} style={a.foto} onPress={() => opcoesFoto(u)} accessibilityLabel={`Foto da galeria${pos >= 0 ? `, fixada em ${pos + 1}º` : ''}. Toque para opções`}>
+                    <Image source={{ uri: u }} style={StyleSheet.absoluteFill} />
+                    {pos >= 0 && <View style={a.alfinete}><Feather name="bookmark" size={11} color="#FFFFFF" /><Text style={a.alfineteTxt}>{pos + 1}º</Text></View>}
+                  </TouchableOpacity>
+                );
+              })}
             </View>
             {p.galeria_fotos.length < LIMITE_GALERIA && (
-              <FotoUpload rotulo="Adicionar foto à galeria" valor={null} aoMudar={(u) => u && mudar({ galeria_fotos: [...p.galeria_fotos, u].slice(0, LIMITE_GALERIA) })} bucket="fotos-locais" pasta={p.id} prefixo="galeria" />
+              <>
+                <FotoUpload rotulo="Adicionar foto à galeria" valor={null} aoMudar={(u) => u && mudar({ galeria_fotos: [...p.galeria_fotos, u].slice(0, LIMITE_GALERIA) })} bucket="fotos-locais" pasta={p.id} prefixo="galeria" />
+                <TouchableOpacity style={a.igBotao} onPress={() => setIgAberto(true)} accessibilityRole="button">
+                  <Feather name="instagram" size={16} color={CP.rosa} />
+                  <Text style={a.igBotaoTxt}>Trazer do meu Instagram</Text>
+                </TouchableOpacity>
+              </>
             )}
-            <Campo rotulo="Vídeo (link)" valor={p.video_url} aoMudar={(v) => mudar({ video_url: v })} icone="video" teclado="url" autoCapitalize="none" exemplo="https://instagram.com/reel/…" ajuda="Só link: Instagram, Reels ou YouTube." />
+            {/* 18/12/2026 — vídeo de apresentação: gravar (versão nova do app) ou escolher do celular; ou colar um link */}
+            <TituloSecao texto="Vídeo de apresentação" />
+            <Text style={a.dicaTxt}>Até {LIMITE_VIDEO_S} segundos, em pé. Conte quem vocês são e o que o público vai encontrar aí.</Text>
+            {ehArquivoDeVideo(p.video_url) && (
+              <View style={[a.dica, { alignItems: 'center' }]}>
+                <Feather name="check-circle" size={16} color={CP.verde} />
+                <Text style={[a.dicaTxt, { flex: 1 }]}>Vídeo enviado.</Text>
+                <TouchableOpacity onPress={() => mudar({ video_url: '', fixados: p.fixados === null ? null : fixos.filter((f) => f !== p.video_url.trim()) })} accessibilityRole="button"><Text style={[a.dicaTxt, { color: CP.rosa, fontWeight: '700' }]}>Remover</Text></TouchableOpacity>
+              </View>
+            )}
+            <View style={{ flexDirection: 'row', gap: ESP.s }}>
+              {temVideoNativo && (
+                <TouchableOpacity style={[a.igBotao, { flex: 1 }]} disabled={enviandoVideo} onPress={() => void pegarVideo('camera')} accessibilityRole="button">
+                  <Feather name="video" size={16} color={CP.rosa} /><Text style={a.igBotaoTxt}>Gravar vídeo</Text>
+                </TouchableOpacity>
+              )}
+              <TouchableOpacity style={[a.igBotao, { flex: 1 }]} disabled={enviandoVideo} onPress={() => void pegarVideo('galeria')} accessibilityRole="button">
+                {enviandoVideo ? <ActivityIndicator color={CP.rosa} /> : <Feather name="film" size={16} color={CP.rosa} />}
+                <Text style={a.igBotaoTxt}>{enviandoVideo ? 'Enviando…' : 'Escolher do celular'}</Text>
+              </TouchableOpacity>
+            </View>
+            <Campo rotulo="Vídeo (link)" valor={p.video_url} aoMudar={(v) => mudar({ video_url: v, fixados: p.fixados === null ? null : fixos.filter((f) => f !== p.video_url) })} icone="video" teclado="url" autoCapitalize="none" exemplo="https://instagram.com/reel/…" ajuda="Link do Instagram, Reels ou YouTube. Ideal: um vídeo curto se apresentando." />
+            {p.fixados !== null && !!p.video_url.trim() && /^https?:\/\//i.test(p.video_url.trim()) && (
+              <TouchableOpacity style={a.igBotao} onPress={() => alternarFixo(p.video_url.trim())} accessibilityRole="button">
+                <Feather name="bookmark" size={16} color={fixos.includes(p.video_url.trim()) ? CP.rosa : CP.dim} />
+                <Text style={a.igBotaoTxt}>{fixos.includes(p.video_url.trim()) ? `Vídeo fixado no topo (${fixos.indexOf(p.video_url.trim()) + 1}º) · tirar` : 'Fixar o vídeo no topo do perfil'}</Text>
+              </TouchableOpacity>
+            )}
+            <EscolherDoInstagram
+              visivel={igAberto}
+              localId={p.id}
+              aoFechar={() => setIgAberto(false)}
+              aoEscolher={(url, _sg, post) => {
+                setIgAberto(false);
+                const usarFoto = () => mudar({ galeria_fotos: [...p.galeria_fotos.filter((x) => x !== url), url].slice(0, LIMITE_GALERIA) });
+                if (post?.tipo === 'VIDEO' && post.link) {
+                  Alert.alert('Post de vídeo', 'Como quer usar no seu perfil?', [
+                    { text: 'Como vídeo (link)', onPress: () => mudar({ video_url: post.link }) },
+                    { text: 'Só a capa, como foto', onPress: usarFoto },
+                    { text: 'Cancelar', style: 'cancel' },
+                  ]);
+                } else usarFoto();
+              }}
+            />
           </>
         )}
 
@@ -241,6 +351,12 @@ const a = StyleSheet.create({
   premium: { color: '#A86A00', fontSize: 12, lineHeight: 17, backgroundColor: '#A86A0014', borderRadius: RAIO.s, padding: ESP.m, marginTop: ESP.s },
   galeria: { flexDirection: 'row', flexWrap: 'wrap', gap: ESP.s, marginTop: ESP.s },
   foto: { width: 96, height: 96, borderRadius: RAIO.s, overflow: 'hidden', backgroundColor: CP.card },
+  alfinete: { position: 'absolute', top: 4, left: 4, flexDirection: 'row', alignItems: 'center', gap: 2, backgroundColor: '#E1306C', borderRadius: 8, paddingHorizontal: 5, paddingVertical: 2 },
+  alfineteTxt: { color: '#FFFFFF', fontSize: 10, fontWeight: '800' },
+  dica: { flexDirection: 'row', gap: ESP.s, alignItems: 'flex-start', backgroundColor: CP.card, borderRadius: RAIO.s, padding: ESP.m, marginTop: ESP.s },
+  dicaTxt: { flex: 1, color: CP.texto, fontSize: 13, lineHeight: 18 },
+  igBotao: { flexDirection: 'row', alignItems: 'center', gap: ESP.s, minHeight: 44, paddingHorizontal: ESP.m, borderRadius: RAIO.s, borderWidth: 1, borderColor: CP.borda, marginTop: ESP.s },
+  igBotaoTxt: { color: CP.texto, fontSize: 14, fontWeight: '700', flexShrink: 1 },
   dia: { marginTop: ESP.s, paddingBottom: ESP.s, borderBottomColor: CP.borda, borderBottomWidth: StyleSheet.hairlineWidth },
   duas: { flexDirection: 'row', gap: ESP.s },
   botao: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 46, borderRadius: RAIO.s, borderWidth: 1, borderColor: CP.borda },
