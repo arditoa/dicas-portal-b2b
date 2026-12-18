@@ -131,6 +131,11 @@ export default function MinhaPaginaPage() {
   const [erro, setErro] = useState('');
   const [enviandoFoto, setEnviandoFoto] = useState(false);
   const [enviandoLogo, setEnviandoLogo] = useState(false);
+  // 18/12/2026 — posts fixos no topo do perfil do app (migração 196: locais.fixados). null = sem a migração (some o botão).
+  const [fixados, setFixados] = useState<string[] | null>(null);
+  const [galeriaNoBanco, setGaleriaNoBanco] = useState<{ fotos: string[]; video: string | null }>({ fotos: [], video: null });
+  const [fixando, setFixando] = useState<string | null>(null);
+  const [avisoFixar, setAvisoFixar] = useState('');
   // 02/12/2026 — razão social (só leitura) + "usar nome fantasia" + várias categorias (migration 171).
   const [razaoSocial, setRazaoSocial] = useState('');
   const [usaNomeFantasia, setUsaNomeFantasia] = useState(true);
@@ -193,6 +198,9 @@ export default function MinhaPaginaPage() {
         ),
         galeria_fotos: (data as Local).galeria_fotos || [],
       });
+      setGaleriaNoBanco({ fotos: (data as Local).galeria_fotos || [], video: (data as Local).video_url || null });
+      const { data: fx, error: eFx } = await supabase.from('locais').select('fixados').eq('id', base.id).maybeSingle();
+      setFixados(eFx ? null : ((fx as { fixados: string[] | null } | null)?.fixados || []));
       setCarregando(false);
     })();
   }, [router]);
@@ -330,6 +338,49 @@ export default function MinhaPaginaPage() {
     setLocal({ ...local, galeria_fotos: local.galeria_fotos.filter((f) => f !== url) });
   };
 
+  // Fixar no topo: grava na hora (só a lista de fixos). Limite do plano: Gratuito 0 · Intermediário 1 · Premium e Fundador 2.
+  const limiteFixos = (() => {
+    if (!local || local.plano_comercial_status !== 'ativo') return 0;
+    if (local.plano_comercial === 'premium' || local.plano_comercial === 'fundador') return 2;
+    return local.plano_comercial === 'intermediario' ? 1 : 0;
+  })();
+  const alternarFixado = async (url: string) => {
+    if (!local || fixados === null) return;
+    setAvisoFixar('');
+    const jaFixo = fixados.includes(url);
+    if (!jaFixo) {
+      const noBanco = galeriaNoBanco.fotos.includes(url) || (!!galeriaNoBanco.video && galeriaNoBanco.video === url);
+      if (!noBanco) { setAvisoFixar('Salve a página primeiro e depois fixe este post.'); return; }
+      if (fixados.length >= limiteFixos) {
+        setAvisoFixar(limiteFixos === 0
+          ? 'Seu plano não fixa posts. Para fixar, conheça o Intermediário ou o Premium.'
+          : limiteFixos === 1 ? 'Seu plano fixa 1 post. Para fixar 2, conheça o Premium.' : 'Dá para fixar até 2 posts. Tire um para fixar outro.');
+        return;
+      }
+    }
+    const novo = jaFixo ? fixados.filter((f) => f !== url) : [...fixados, url];
+    setFixando(url);
+    const { error } = await supabase.from('locais').update({ fixados: novo }).eq('id', local.id);
+    setFixando(null);
+    if (error) { setAvisoFixar(error.message); return; }
+    setFixados(novo);
+  };
+  const botaoFixar = (url: string) => {
+    if (fixados === null) return null;
+    const pos = fixados.indexOf(url);
+    return (
+      <button
+        type="button"
+        onClick={() => void alternarFixado(url)}
+        disabled={fixando === url}
+        className={`absolute bottom-1 left-1 right-1 rounded-md text-[10px] font-bold py-1 px-1 transition ${pos >= 0 ? 'bg-[#E1306C] text-white' : 'bg-black/70 text-white hover:bg-black/85'}`}
+        title={pos >= 0 ? 'Tirar do topo' : 'Fixar no topo do perfil no app'}
+      >
+        {fixando === url ? '...' : pos >= 0 ? `📌 Fixado ${pos + 1}º · tirar` : '📌 Fixar no topo'}
+      </button>
+    );
+  };
+
   const salvar = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!local) return;
@@ -394,6 +445,12 @@ export default function MinhaPaginaPage() {
       if (eIns) { setErro(`Dados salvos, mas as categorias extras não: ${eIns.message}`); setSalvando(false); return; }
     }
     setLocal({ ...local, nome: nomeFinal, categoria: principal.categoria, subcategoria: subsPrincipal[0] ?? null });
+    setGaleriaNoBanco({ fotos: local.galeria_fotos, video: local.video_url || null });
+    // o banco tira dos fixos o que saiu da galeria: relê
+    if (fixados !== null) {
+      const { data: fx } = await supabase.from('locais').select('fixados').eq('id', local.id).maybeSingle();
+      setFixados((fx as { fixados: string[] | null } | null)?.fixados || []);
+    }
     setSalvo(true);
     setSalvando(false);
   };
@@ -764,6 +821,7 @@ export default function MinhaPaginaPage() {
                           alt="Foto da galeria"
                           className="w-full h-24 object-cover rounded-lg border border-[#232230]"
                         />
+                        {botaoFixar(url)}
                         <button
                           type="button"
                           onClick={() => removerFotoGaleria(url)}
@@ -799,6 +857,17 @@ export default function MinhaPaginaPage() {
                 <p className="text-[10px] text-[#626274] mt-1">
                   {local.galeria_fotos.length}/{LIMITE_GALERIA_FOTOS} fotos — JPG, PNG ou WebP, até {TAMANHO_MAXIMO_MB}MB cada.
                 </p>
+                {fixados !== null && (
+                  <p className="text-[11px] text-[#A0A0B2] mt-1">
+                    📌 Fixar no topo: o post aparece primeiro no perfil da casa no app, com um alfinete.{' '}
+                    {limiteFixos === 0 ? 'Seu plano não fixa posts.' : `Seu plano fixa ${limiteFixos} post${limiteFixos > 1 ? 's' : ''} (fixados: ${fixados.length}).`}
+                  </p>
+                )}
+                {!!avisoFixar && (
+                  <p className="text-xs text-[#E1A93A] bg-[#E1A93A]/10 border border-[#E1A93A]/30 rounded-xl p-3 mt-2">
+                    {avisoFixar}{avisoFixar.includes('conheça') && <> Veja em <Link href="/planos" className="underline hover:text-white">planos</Link>.</>}
+                  </p>
+                )}
                 {!publicaNoApp && (
                   <p className="text-xs text-[#E1A93A] bg-[#E1A93A]/10 border border-[#E1A93A]/30 rounded-xl p-3 mt-2">
                     Fica salvo aqui, mas só aparece pros usuários no app quando seu plano for{' '}
@@ -829,6 +898,9 @@ export default function MinhaPaginaPage() {
                 <p className="text-[10px] text-[#626274] mt-2">
                   Cole o link de um Reels, vídeo do Instagram ou YouTube. Sem upload de arquivo — só o link.
                 </p>
+                {fixados !== null && !!local.video_url && (
+                  <div className="relative mt-2 h-9">{botaoFixar(local.video_url)}</div>
+                )}
                 {!publicaNoApp && (
                   <p className="text-xs text-[#E1A93A] bg-[#E1A93A]/10 border border-[#E1A93A]/30 rounded-xl p-3 mt-2">
                     Fica salvo aqui, mas só aparece pros usuários no app quando seu plano for{' '}

@@ -15,9 +15,9 @@ import AcolhimentoDaCasa from '../../components/AcolhimentoDaCasa';
 import EscolhaBrinde from '../../components/EscolhaBrinde';
 import { AcaoVitrine, buscarMarcasAtivas, corDaMarca, marcaDoItem, textoRestam, useMarcasAtivas } from '../../lib/marcas';
 import * as Location from 'expo-location';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { registrarUltimaCasa } from '../../lib/ultimasCasas';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -57,6 +57,60 @@ import { COR, MARGEM, RAIO } from '../../components/publico/tema';
 import EnqueteDaCasa from '../../components/EnqueteDaCasa';
 import { BOTAO } from '../../components/ui/Botao';
 import { abrirWhatsApp } from '../../utils/abrirWhatsApp';
+// 18/12/2026 — perfil do local no novo formato (docs/PEDIDO_PERFIL_E_QUEM_ESTA_AQUI_18-12.md, Parte 1)
+import AnelDegrade from '../../components/perfil/AnelDegrade';
+import CardapioConteudo from '../../components/CardapioConteudo';
+import CartaoQuemEstaAqui from '../../components/perfil/CartaoQuemEstaAqui';
+import { CORES_PERFIL as CP } from '../../components/perfil/cores';
+import { Aba, AbasFeed, abasDoPerfil, ConteudoFeed, Midia, TipoPerfil } from '../../components/perfil/FeedDoLocal';
+import FolhaAtalho from '../../components/perfil/FolhaAtalho';
+import { BolinhaDef, FileiraBolinhas } from '../../components/perfil/IconeBolinha';
+import MiniMapa from '../../components/perfil/MiniMapa';
+import { assinatura, lerVistas, marcarVista } from '../../lib/bolinhasVistas';
+
+// 18/12/2026 — liga o perfil do local no novo formato. false = volta a página anterior (o código dela continua aqui embaixo).
+const PERFIL_NOVO = true;
+
+// Tipo de casa do perfil novo (a categoria do banco → bolinhas, botão principal e abas).
+function tipoDoPerfil(categoria: string): TipoPerfil {
+  if (categoria === 'eventos' || categoria === 'festas') return 'festa';
+  if (categoria === 'lojas' || categoria === 'produtos') return 'loja';
+  if (categoria === 'saude') return 'saude';
+  if (categoria === 'servicos' || categoria === 'beleza' || categoria === 'educacao' || categoria === 'espiritualidade') return 'servico';
+  if (categoria === 'turismo') return 'turismo';
+  if (categoria === 'artistas') return 'artista';
+  return 'bar'; // lugares, gastronomia, cultura, lazer, mais18
+}
+
+// Ordem das bolinhas por tipo (o pedido de 18/12). Só aparecem as que têm conteúdo.
+const ORDEM_BOLINHAS: Record<TipoPerfil, string[]> = {
+  bar: ['beneficios', 'fidelidade', 'enquete', 'cardapio', 'horarios', 'endereco', 'instagram', 'sobre'],
+  festa: ['ingressos', 'endereco', 'instagram', 'sobre'],
+  loja: ['cupom', 'horarios', 'endereco', 'instagram', 'sobre'],
+  servico: ['onde_atende', 'cupom', 'horarios', 'endereco', 'instagram', 'sobre'],
+  saude: ['especialidades', 'atende_online', 'horarios', 'endereco', 'sobre'],
+  turismo: ['pacotes', 'quartos', 'endereco', 'instagram', 'sobre'],
+  artista: ['shows', 'contratar', 'instagram', 'sobre'],
+};
+
+// Posts fixos por plano: Gratuito 0 · Intermediário 1 · Premium e Fundador 2 (o banco confere o mesmo, migração 196).
+function limiteFixados(local: { plano_comercial: string; plano_comercial_status: string }): number {
+  if (local.plano_comercial_status !== 'ativo') return 0;
+  if (local.plano_comercial === 'premium' || local.plano_comercial === 'fundador') return 2;
+  return local.plano_comercial === 'intermediario' ? 1 : 0;
+}
+
+// "ao vivo" do dia (horário de funcionamento › música ao vivo): "ao vivo às 19h", "ao vivo agora" ou nada.
+function aoVivoHoje(horario: any, aberto: boolean): string | null {
+  const agora = new Date();
+  const h = horario?.[CHAVES_POR_DIA_JS[agora.getDay()]];
+  if (!h?.aberto || !h.musica_ao_vivo) return null;
+  const m = minutosDe(h.musica_ao_vivo);
+  if (m === null) return null;
+  const min = agora.getHours() * 60 + agora.getMinutes();
+  if (min < m) return `ao vivo às ${horaCurta(h.musica_ao_vivo)}`;
+  return aberto ? 'ao vivo agora' : null;
+}
 
 // Precisam bater com o enum public.categoria_tipo real (só 6 valores —
 // a taxonomia de 10 categorias desenhada nas Rodadas 1-8 nunca chegou a
@@ -785,6 +839,76 @@ export default function BusinessDetailScreen() {
     return () => { vivo = false; };
   }, [localId, user?.id]);
 
+  // ---------- 18/12/2026: dados do perfil novo (cada consulta é tolerante: sem a migração, aquela parte some) ----------
+  type ExtrasPerfil = {
+    numeros: { checkins: number; salvaram: number; produtos: number } | null;
+    fixados: string[];
+    site: string | null;
+    atendimento: string | null;
+    especialidade: string | null;
+    hospedagem: boolean;
+    enquete: string | null;
+    cardapio: string | null; // assinatura do cardápio; null = a casa não tem cardápio
+    produtos: number;
+    proximas: { id: string; titulo: string; data_inicio: string; link_ingresso: string | null }[];
+    pacotes: { id: string; nome: string; preco_de: number | null }[];
+  };
+  const [extras, setExtras] = useState<ExtrasPerfil | null>(null);
+  const [vistas, setVistas] = useState<Record<string, string> | null>(null);
+  const [vistasIniciais, setVistasIniciais] = useState<Record<string, string> | null>(null);
+  const [folha, setFolha] = useState<number | null>(null);
+  const [aba, setAba] = useState<Aba | null>(null);
+  const [bioAberta, setBioAberta] = useState(false);
+  // Saiu da página (ex.: abriu uma festa a partir da folha): fecha a bolinha aberta.
+  useFocusEffect(useCallback(() => () => setFolha(null), []));
+  const localCategoria = local?.categoria;
+  useEffect(() => {
+    if (!PERFIL_NOVO || !localId) return;
+    let vivo = true;
+    const ok = <T,>(p: PromiseLike<{ data: T; error: any }>) => Promise.resolve(p).then((r) => (r.error ? null : r.data), () => null);
+    (async () => {
+      const ehTurismo = localCategoria === 'turismo';
+      const ehFestaOuArtista = ['eventos', 'festas', 'artistas'].includes(localCategoria || '');
+      const [nums, fx, cad, hosp, enq, card, cardItens, cardFotos, prods, prox, pac] = await Promise.all([
+        ok<any>(supabase.rpc('numeros_do_local', { p_local: localId })),
+        ok<any>((supabase.from('locais') as any).select('fixados').eq('id', localId).maybeSingle()),
+        ok<any>((supabase.from('locais') as any).select('link_loja_online, atendimento_tipo, especialidade').eq('id', localId).maybeSingle()),
+        ehTurismo ? ok<any>((supabase.from('locais') as any).select('tipo_hospedagem').eq('id', localId).maybeSingle()) : Promise.resolve(null),
+        ok<any>(supabase.rpc('enquete_da_casa', { p_local: localId })),
+        ok<any>((supabase.from('locais') as any).select('cardapio_url, cardapio_pdf_url').eq('id', localId).maybeSingle()),
+        Promise.resolve((supabase.from('produtos_catalogo') as any).select('id', { count: 'exact', head: true }).eq('local_id', localId).eq('ativo', true).not('secao', 'is', null))
+          .then((r: any) => (r.error ? 0 : r.count || 0), () => 0),
+        ok<any>((supabase.from('locais') as any).select('cardapio_fotos').eq('id', localId).maybeSingle()),
+        Promise.resolve((supabase.from('produtos_catalogo') as any).select('id', { count: 'exact', head: true }).eq('local_id', localId).eq('ativo', true).is('secao', null))
+          .then((r: any) => (r.error ? 0 : r.count || 0), () => 0),
+        ehFestaOuArtista
+          ? ok<any>((supabase.from('eventos') as any).select('id, titulo, data_inicio, link_ingresso').eq('local_id', localId).eq('status', 'aprovado')
+            .gte('data_inicio', new Date(Date.now() - 6 * 3600 * 1000).toISOString()).order('data_inicio').limit(6))
+          : Promise.resolve(null),
+        ehTurismo ? ok<any>((supabase.from('pacotes_turismo') as any).select('id, nome, preco_de').eq('local_id', localId).eq('ativo', true).order('ordem').limit(10)) : Promise.resolve(null),
+      ]);
+      if (!vivo) return;
+      const fotosCard: string[] = cardFotos?.cardapio_fotos || [];
+      const temCard = !!card?.cardapio_url || !!card?.cardapio_pdf_url || (cardItens as number) > 0 || fotosCard.length > 0;
+      setExtras({
+        numeros: nums ? { checkins: Number(nums.checkins) || 0, salvaram: Number(nums.salvaram) || 0, produtos: Number(nums.produtos) || 0 } : null,
+        fixados: (fx?.fixados as string[]) || [],
+        site: (cad?.link_loja_online as string) || null,
+        atendimento: (cad?.atendimento_tipo as string) || null,
+        especialidade: (cad?.especialidade as string) || null,
+        hospedagem: !!hosp?.tipo_hospedagem,
+        enquete: (enq?.id as string) || null,
+        cardapio: temCard ? assinatura([card?.cardapio_url, card?.cardapio_pdf_url, cardItens, fotosCard]) : null,
+        produtos: nums ? Number(nums.produtos) || 0 : (prods as number),
+        proximas: (prox as any[]) || [],
+        pacotes: (pac as any[]) || [],
+      });
+      const v = await lerVistas(localId);
+      if (vivo) { setVistas(v); setVistasIniciais(v); }
+    })().catch(() => {});
+    return () => { vivo = false; };
+  }, [localId, localCategoria]);
+
   if (loading) {
     return (
       <View style={[styles.container, styles.center]}>
@@ -949,6 +1073,804 @@ export default function BusinessDetailScreen() {
   };
 
   const temBeneficios = (pago && (cupons.length > 0 || !!acaoAqui || !!fid)) || !!festaVip;
+
+  // 18/12/2026 — rodapé (Fazer check-in · Rota · WhatsApp) e janelas: iguais nas duas versões da página.
+  const sobreposicoes = (
+    <>
+        {den.folha}
+  
+        {/* Estou aqui + Como chegar + WhatsApp/Reserva */}
+        <BotaoFixoRodape
+          titulo="Fazer check-in"
+          icone="map-pin"
+          onPress={() => void handleEstouAqui()}
+          carregando={estouAquiEnviando}
+          rotulo={pago ? 'Fazer check-in: conta a visita, libera o cupom e o brinde' : 'Fazer check-in: entrar no termômetro da casa'}
+        >
+          <BotaoQuadrado icone="navigation" rotulo="Como chegar" curto="Rota" onPress={handleAbrirMapa} />
+          {/* 03/12/2026 (Andrea): reserva pelo app saiu do rodapé (com 4 botões o "Fazer check-in" cortava) e foi para o bloco
+              Cardápio · Endereço · Instagram. Reserva por WhatsApp continua aqui no lugar do botão de WhatsApp. */}
+          {temReserva && reserva!.modo === 'whatsapp' && (
+            <BotaoQuadrado
+              icone="message-circle"
+              rotulo="WhatsApp e reserva"
+              curto="WhatsApp"
+              onPress={abrirReserva}
+            />
+          )}
+          {!(temReserva && reserva!.modo === 'whatsapp') && !!whatsLocal && (
+            <BotaoQuadrado
+              icone="message-circle"
+              rotulo={`Falar com ${local.nome} no WhatsApp`}
+              curto="WhatsApp"
+              onPress={() => {
+                void abrirWhatsApp(whatsLocal, 'Olá! Encontrei vocês no app Dicas LGBT+ e gostaria de mais informações.');
+              }}
+            />
+          )}
+        </BotaoFixoRodape>
+  
+        {!!escolha && (
+          <EscolhaBrinde
+            visivel
+            marca={escolha.acao.marca}
+            pergunta={escolha.acao.brinde_pergunta}
+            opcoes={escolha.acao.brinde_opcoes || []}
+            cor={corDaMarca(escolha.acao)}
+            aoFechar={() => setEscolha(null)}
+            aoEscolher={(opcao) => {
+              const e = escolha;
+              setEscolha(null);
+              setBrindeEscolhido((b) => ({ ...b, [e.cupomId]: opcao }));
+              supabase.rpc('registrar_escolha_brinde', { p_acao: e.acao.id, p_cupom: e.cupomId, p_opcao: opcao }).then(() => {}, () => {});
+              e.seguir();
+            }}
+          />
+        )}
+  
+        {/* Como está aí? (sinais opcionais do termômetro) */}
+        <Modal visible={sinaisAberto} transparent animationType="fade" onRequestClose={() => setSinaisAberto(false)}>
+          <Pressable style={styles.modalOverlay} onPress={() => setSinaisAberto(false)} accessibilityLabel="Fechar">
+            <Pressable style={styles.modalCaixa} onPress={() => {}}>
+              <Text style={styles.modalTitle}>Como está o {local.nome} agora?</Text>
+              <Text style={styles.sinaisNota}>Opcional. Ninguém vê quem está lá, só o movimento.</Text>
+              {GRUPOS_SINAIS.map((g) => (
+                <View key={g.k} style={{ marginTop: 12 }}>
+                  <Text style={styles.sinaisGrupo}>{g.tit}</Text>
+                  <View style={{ flexDirection: 'row', gap: 6 }}>
+                    {[1, 2, 3].map((n) => {
+                      const on = sinais[g.k] === n;
+                      return (
+                        <Pressable
+                          key={n}
+                          style={[styles.sinal, on && styles.sinalOn]}
+                          onPress={() => setSinais({ ...sinais, [g.k]: on ? undefined : n })}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: on }}
+                        >
+                          <Text style={[styles.sinalTxt, on && { color: COR.textoSobreRosa }]}>{ROTULO[g.k][n]}</Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
+              ))}
+              <Pressable style={[styles.modalBotao, { marginTop: 18 }]} onPress={() => void enviarSinais()} disabled={enviandoSinais} accessibilityRole="button">
+                {enviandoSinais ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.modalBotaoTxt}>Enviar</Text>}
+              </Pressable>
+              <Pressable style={styles.modalPular} onPress={() => setSinaisAberto(false)} accessibilityRole="button">
+                <Text style={styles.modalPularTxt}>Agora não</Text>
+              </Pressable>
+            </Pressable>
+          </Pressable>
+        </Modal>
+  
+        {/* ZOOM DE FOTO */}
+        <Modal visible={!!fotoZoom} transparent animationType="fade" onRequestClose={() => setFotoZoom(null)}>
+          <Pressable style={styles.zoomOverlay} onPress={() => setFotoZoom(null)} accessibilityLabel="Fechar foto">
+            {!!fotoZoom && <Image source={{ uri: fotoZoom }} style={styles.zoomImagem} resizeMode="contain" />}
+            <View style={[styles.zoomFechar, { top: insets.top + 12 }]}>
+              <Feather name="x" size={20} color="#FFF" />
+            </View>
+          </Pressable>
+        </Modal>
+  
+        {/* MODAL DE AVALIAÇÃO */}
+        <Modal visible={showReviewModal} transparent animationType="slide" onRequestClose={() => setShowReviewModal(false)}>
+          <Pressable style={styles.modalOverlay} onPress={() => setShowReviewModal(false)}>
+            <Pressable style={styles.modalCaixa} onPress={() => {}}>
+              <Text style={styles.modalTitle}>{minhaAvaliacao ? 'Editar avaliação' : 'Avaliar'} {local.nome}</Text>
+              <View style={styles.estrelas}>
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <Pressable key={n} onPress={() => setNotaEscolhida(n)} accessibilityRole="button" accessibilityLabel={`${n} estrela${n > 1 ? 's' : ''}`} accessibilityState={{ selected: n <= notaEscolhida }} style={{ padding: 4 }}>
+                    <Ionicons name={n <= notaEscolhida ? 'star' : 'star-outline'} size={32} color={n <= notaEscolhida ? COR.dourado : '#5A5070'} />
+                  </Pressable>
+                ))}
+              </View>
+              <TextInput
+                style={styles.reviewInput}
+                placeholder="Conte como foi sua experiência (opcional)"
+                placeholderTextColor={COR.fraco}
+                multiline
+                numberOfLines={4}
+                value={comentario}
+                onChangeText={setComentario}
+                editable={!enviandoReview}
+                keyboardAppearance="dark"
+              />
+              {/* 03/12/2026 — mesmo modelo do botão "Fazer check-in" */}
+              <BotaoPrincipal
+                style={{ marginTop: 14 }}
+                icone="send"
+                titulo={minhaAvaliacao ? 'Atualizar avaliação' : 'Enviar avaliação'}
+                subtitulo={`Sua nota: ${notaEscolhida} de 5 ${notaEscolhida === 1 ? 'estrela' : 'estrelas'}`}
+                onPress={handleEnviarReview}
+                carregando={enviandoReview}
+              />
+              {!!minhaAvaliacao && (
+                <Pressable onPress={apagarMinhaAvaliacao} style={{ minHeight: 44, alignItems: 'center', justifyContent: 'center', marginTop: 4 }} accessibilityRole="button">
+                  <Text style={{ color: COR.vermelho, fontSize: 15, fontWeight: '700' }}>Apagar minha avaliação</Text>
+                </Pressable>
+              )}
+            </Pressable>
+          </Pressable>
+        </Modal>
+    </>
+  );
+
+  // =====================================================================================================
+  // 18/12/2026 — PERFIL DO LOCAL (novo formato). Mesmas funções e regras de plano da página anterior;
+  // muda só o layout: topo · cabeçalho (logo + números + nome + etiquetas + bio + benefício + botões) ·
+  // bolinhas de informação (abrem na FolhaAtalho) · Quem está aqui (EM BREVE) · feed com abas · rodapé igual.
+  // =====================================================================================================
+  if (PERFIL_NOVO) {
+    const tipoPerfil = tipoDoPerfil(local.categoria);
+    const ex = extras;
+    const fecharFolhaE = (fn: () => void) => { setFolha(null); setTimeout(fn, 380); };
+
+    // ----- números do cabeçalho -----
+    const primeiroNumero = tipoPerfil === 'loja'
+      ? { v: ex ? ex.produtos : null, r: 'produtos' }
+      : tipoPerfil === 'servico' || tipoPerfil === 'saude' || tipoPerfil === 'artista'
+        ? { v: local.rating_total, r: 'avaliações' }
+        : { v: ex?.numeros ? ex.numeros.checkins : null, r: 'check-ins' };
+    const nota = local.rating_total >= 5 ? local.rating_media.toFixed(1).replace('.', ',') : 'Novo';
+    const numerosTopo = [
+      primeiroNumero,
+      { v: nota, r: local.rating_total >= 5 ? 'nota' : 'sem nota ainda' },
+      { v: ex?.numeros ? ex.numeros.salvaram : null, r: 'salvaram' },
+    ];
+    const fmt = (v: number | string | null) => (v == null ? '–' : typeof v === 'number' ? (v >= 10000 ? `${Math.round(v / 1000)} mil` : v.toLocaleString('pt-BR')) : v);
+
+    // ----- status: aberto/fechado + ao vivo -----
+    const semHorario = !temHorarios;
+    const lojaOnline = tipoPerfil === 'loja' && semHorario;
+    const aoVivo = agora && !lojaOnline ? aoVivoHoje(local.horario_funcionamento, agora.aberto) : null;
+    const textoStatus = agora ? `${agora.texto}${aoVivo ? ` · ${aoVivo}` : ''}` : '';
+    const aoVivoSeparado = !!aoVivo && textoStatus.length > 34;
+
+    // ----- linha do benefício -----
+    const cupomAgora = pago ? valeAgora[0] : undefined;
+    const linhaBeneficio: string | null = cupomAgora
+      ? `${semPontoFinal(cupomAgora.titulo)}${cupomAgora.hora_inicio && cupomAgora.hora_fim ? ` · ${horaCurta(cupomAgora.hora_inicio)} às ${horaCurta(cupomAgora.hora_fim)}` : ''}`
+      : pago && acaoAqui ? `Prove grátis · ${acaoAqui.marca}${acaoAqui.brinde ? ` · ${acaoAqui.brinde}` : ''}`
+        : fid ? `${fid.recompensa} · a cada ${fid.visitas_necessarias} visita${fid.visitas_necessarias === 1 ? '' : 's'}${fid.janela === 'mes' ? ' no mês' : ''}`
+          : festaVip ? `Lista VIP · ${festaVip.titulo}`
+            : null;
+
+    // ----- botão principal por tipo -----
+    const proxIngresso = (ex?.proximas || []).find((e) => e.link_ingresso && /^https?:/i.test(e.link_ingresso));
+    const instaUrl = local.instagram ? (local.instagram.startsWith('http') ? local.instagram : `https://instagram.com/${local.instagram.trim().replace(/^@/, '')}`) : null;
+    let principal: { titulo: string; icone: React.ComponentProps<typeof Feather>['name']; acao: () => void; rotulo?: string } | null = null;
+    if ((tipoPerfil === 'bar' || tipoPerfil === 'turismo') && temReserva) {
+      principal = { titulo: reserva?.modo === 'app' && reserva?.chamada ? reserva.chamada : 'Reservar', icone: 'calendar', acao: abrirReserva, rotulo: reserva?.modo === 'whatsapp' ? 'Reservar pelo WhatsApp' : 'Reservar' };
+    } else if (tipoPerfil === 'festa' && proxIngresso) {
+      principal = { titulo: 'Comprar ingresso', icone: 'tag', acao: () => void Linking.openURL(proxIngresso.link_ingresso!), rotulo: `Comprar ingresso: ${proxIngresso.titulo}` };
+    } else if (tipoPerfil === 'festa' && festaVip) {
+      principal = { titulo: festaVip.meuStatus ? (STATUS_VIP[festaVip.meuStatus] || 'Lista VIP') : 'Entrar na Lista', icone: 'list', acao: () => router.push(`/evento/${festaVip.id}` as any) };
+    } else if (tipoPerfil === 'loja' && (ex?.site || instaUrl)) {
+      const destino = (ex?.site || instaUrl)!;
+      const site = /^https?:/i.test(destino) ? destino : `https://${destino}`;
+      principal = ex?.site
+        ? { titulo: 'Comprar no site', icone: 'shopping-bag', acao: () => void Linking.openURL(site) }
+        : { titulo: 'Ver no Instagram', icone: 'instagram', acao: handleAbrirInstagram };
+    } else if ((tipoPerfil === 'servico' || tipoPerfil === 'saude') && whatsLocal) {
+      principal = { titulo: 'Agendar', icone: 'calendar', acao: () => { registrarCliqueWhatsapp(local.id); void abrirWhatsApp(whatsLocal, 'Oi! Vi vocês no Dicas LGBT+ e quero agendar'); }, rotulo: 'Agendar pelo WhatsApp' };
+    } else if (tipoPerfil === 'artista' && whatsLocal) {
+      principal = { titulo: 'Contratar', icone: 'mic', acao: () => { registrarCliqueWhatsapp(local.id); void abrirWhatsApp(whatsLocal, 'Oi! Vi você no Dicas LGBT+ e quero saber como contratar um show.'); }, rotulo: 'Contratar pelo WhatsApp' };
+    }
+    const botaoSalvar = (compacto: boolean) => (
+      <Pressable
+        onPress={handleToggleFavorito}
+        disabled={favoritoLoading}
+        style={({ pressed }) => [compacto ? pn.salvarDiscreto : pn.salvar, isFavorito && !compacto && { borderColor: CP.rosa }, pressed && { opacity: 0.8 }]}
+        accessibilityRole="button"
+        accessibilityLabel={isFavorito ? 'Tirar dos salvos' : 'Salvar'}
+        accessibilityState={{ selected: isFavorito, busy: favoritoLoading }}
+      >
+        {favoritoLoading ? <ActivityIndicator size="small" color="#FFF" /> : <Ionicons name={isFavorito ? 'bookmark' : 'bookmark-outline'} size={compacto ? 20 : 22} color={isFavorito ? CP.rosa : '#FFF'} />}
+      </Pressable>
+    );
+
+    // ----- bolinhas -----
+    const comCheckin = tipoPerfil === 'bar' || (tipoPerfil === 'festa' && local.lat != null && local.lng != null);
+    const temCupons = pago && cupons.length > 0;
+    const temBenef = (pago && (cupons.length > 0 || !!acaoAqui)) || !!festaVip;
+    const atendTxt = ex?.atendimento === 'presencial' ? 'No local' : ex?.atendimento === 'online' ? 'Online' : ex?.atendimento === 'ambos' ? 'No local e online' : null;
+    const defs: Record<string, BolinhaDef | null> = {
+      beneficios: temBenef ? { chave: 'beneficios', titulo: 'Seus benefícios aqui', curto: 'Benefícios', icone: 'tag', cor: '#F59E0B', corIcone: '#1A1300', sigla: cupomAgora ? siglaDoCupom(cupomAgora.titulo) : undefined, assinatura: assinatura([cupons.map((c) => [c.id, c.titulo, c.dias_semana, c.hora_inicio, c.hora_fim]), acaoAqui?.id, festaVip?.lista.id]) } : null,
+      cupom: temCupons ? { chave: 'cupom', titulo: 'Cupom', curto: 'Cupom', icone: 'tag', cor: '#F59E0B', corIcone: '#1A1300', sigla: siglaDoCupom(cupons[0].titulo), assinatura: assinatura(cupons.map((c) => [c.id, c.titulo, c.dias_semana, c.hora_inicio, c.hora_fim])) } : null,
+      fidelidade: fid ? { chave: 'fidelidade', titulo: fid.nome || 'Cartão fidelidade', curto: 'Fidelidade', icone: 'gift', cor: COR.roxo, sigla: user ? `${Math.min(fid.visitas, fid.visitas_necessarias)}/${fid.visitas_necessarias}` : undefined, assinatura: assinatura([fid.programa_id, fid.recompensa, fid.visitas_necessarias, fid.beneficio_vip]) } : null,
+      enquete: pago && ex?.enquete ? { chave: 'enquete', titulo: 'Enquete da casa', curto: 'Enquete', icone: 'bar-chart-2', cor: COR.verde, corIcone: '#0B2A1F', assinatura: assinatura(ex.enquete) } : null,
+      cardapio: ex?.cardapio ? { chave: 'cardapio', titulo: 'Cardápio', curto: 'Cardápio', icone: 'book-open', cor: '#FB923C', assinatura: ex.cardapio } : null,
+      horarios: temHorarios ? { chave: 'horarios', titulo: tipoPerfil === 'loja' ? 'Horários e showroom' : 'Horários', curto: 'Horários', icone: 'clock', cor: '#6D5BD0', assinatura: assinatura(local.horario_funcionamento) } : null,
+      endereco: endereco ? { chave: 'endereco', titulo: 'Endereço', curto: 'Endereço', icone: 'map-pin', cor: '#3B82F6', assinatura: assinatura([endereco, local.lat, local.lng]) } : null,
+      instagram: local.instagram ? { chave: 'instagram', titulo: 'Instagram', curto: 'Instagram', icone: 'instagram', cor: '#C13584', assinatura: assinatura(local.instagram) } : null,
+      // Sobre: sempre (tem pelo menos o "O que dizem" com o Avaliar)
+      sobre: true ? { chave: 'sobre', titulo: 'Sobre', curto: 'Sobre', icone: 'info', cor: '#4B3F72', assinatura: assinatura([local.descricao, local.classificacao_lgbt, selo?.tem_selo, avaliacoes.map((a) => a.id)]) } : null,
+      ingressos: proxIngresso || festaVip ? { chave: 'ingressos', titulo: proxIngresso ? 'Ingressos' : 'Lista VIP', curto: proxIngresso ? 'Ingressos' : 'Lista VIP', icone: 'tag', cor: COR.verde, corIcone: '#0B2A1F', sigla: !proxIngresso ? 'VIP' : undefined, assinatura: assinatura([proxIngresso?.id, festaVip?.lista.id]) } : null,
+      onde_atende: atendTxt ? { chave: 'onde_atende', titulo: 'Onde atende', curto: 'Onde atende', icone: 'home', cor: '#0EA5E9', assinatura: assinatura(ex?.atendimento) } : null,
+      especialidades: ex?.especialidade ? { chave: 'especialidades', titulo: 'Especialidades', curto: 'Especialidades', icone: 'heart', cor: '#EC4899', assinatura: assinatura(ex.especialidade) } : null,
+      atende_online: ex?.atendimento === 'online' || ex?.atendimento === 'ambos' ? { chave: 'atende_online', titulo: 'Atende online', curto: 'Online', icone: 'video', cor: '#0EA5E9', assinatura: assinatura(ex?.atendimento) } : null,
+      pacotes: (ex?.pacotes.length || 0) > 0 ? { chave: 'pacotes', titulo: 'Pacotes', curto: 'Pacotes', icone: 'briefcase', cor: '#14B8A6', assinatura: assinatura(ex!.pacotes.map((p) => [p.id, p.nome, p.preco_de])) } : null,
+      quartos: ex?.hospedagem ? { chave: 'quartos', titulo: 'Quartos e hospedagem', curto: 'Quartos', icone: 'moon', cor: '#6366F1', assinatura: assinatura('hospedagem') } : null,
+      shows: (ex?.proximas.length || 0) > 0 ? { chave: 'shows', titulo: 'Próximos shows', curto: 'Shows', icone: 'mic', cor: COR.rosa, assinatura: assinatura(ex!.proximas.map((e) => e.id)) } : null,
+      contratar: whatsLocal ? { chave: 'contratar', titulo: 'Contratar', curto: 'Contratar', icone: 'briefcase', cor: '#F59E0B', corIcone: '#1A1300', assinatura: 'contratar' } : null,
+    };
+    // Bar sem plano pago: Benefícios só com Lista VIP (as regras de plano continuam as mesmas: pago já filtra o resto).
+    const naOrdem = ORDEM_BOLINHAS[tipoPerfil].map((k) => defs[k]).filter((b): b is BolinhaDef => !!b);
+    const ehNova = (b: BolinhaDef, v: Record<string, string> | null) => !!v && v[b.chave] !== b.assinatura;
+    // A ordem usa o que estava visto ao abrir a página (não pula enquanto a pessoa navega); o anel some na hora.
+    const bolinhas = vistasIniciais ? [...naOrdem.filter((b) => ehNova(b, vistasIniciais)), ...naOrdem.filter((b) => !ehNova(b, vistasIniciais))] : naOrdem;
+    const novas = new Set(bolinhas.filter((b) => ehNova(b, vistas)).map((b) => b.chave));
+    const naFolha = bolinhas.filter((b) => b.chave !== 'instagram');
+    const verBolinha = (b: BolinhaDef) => { void marcarVista(local.id, b.chave, b.assinatura).then(setVistas); };
+    const abrirBolinha = (i: number) => {
+      const b = bolinhas[i];
+      verBolinha(b);
+      if (b.chave === 'instagram') return handleAbrirInstagram();
+      setFolha(naFolha.findIndex((x) => x.chave === b.chave));
+    };
+    const mudarFolha = (i: number) => { const b = naFolha[i]; if (b) { verBolinha(b); setFolha(i); } };
+    const abrirPorChave = (...chaves: string[]) => {
+      const i = bolinhas.findIndex((b) => chaves.includes(b.chave));
+      if (i >= 0) abrirBolinha(i);
+    };
+
+    // ----- conteúdo das bolinhas (os mesmos componentes da página de hoje) -----
+    const linhasCupons = () => cupons.map((cupom) => {
+      const vale = dentroDaJanela(cupom.dias_semana, cupom.hora_inicio, cupom.hora_fim);
+      const janela = textoJanela(cupom.dias_semana, cupom.hora_inicio, cupom.hora_fim);
+      const noCheckin = checkinValendo && meuCheckin?.cupom_id === cupom.id;
+      const detalhe = [cupom.descricao, vale ? `Vale agora${cupom.hora_fim ? ` · até ${horaCurta(cupom.hora_fim)}` : ''}` : janela ? `Vale ${janela}` : 'Fora do horário hoje'].filter(Boolean).join(' · ');
+      return (
+        <LinhaLista
+          key={cupom.id}
+          sigla={siglaDoCupom(cupom.titulo)}
+          icone="tag"
+          corFundo="#F59E0B"
+          corIcone="#1A1300"
+          titulo={semPontoFinal(cupom.titulo)}
+          detalhe={detalhe}
+          destaque={cupom.id === cupomAlvo}
+          abaixo={
+            <>
+              <SeloMarca tipo="cupom" id={cupom.id} />
+              {!!brindeEscolhido[cupom.id] && <Text style={styles.brindeEscolhido}>Seu brinde: {brindeEscolhido[cupom.id]}</Text>}
+            </>
+          }
+          acao={noCheckin ? 'Liberado' : vale ? (fazendoCheckin ? '...' : 'Usar') : undefined}
+          acaoApagada={noCheckin}
+          desabilitado={fazendoCheckin}
+          rotulo={vale && !noCheckin ? `Usar o cupom ${cupom.titulo}` : `${cupom.titulo}. ${detalhe}`}
+          // a escolha do brinde abre outra janela: fecha a folha antes (iPhone não abre duas janelas juntas)
+          onPress={vale && !noCheckin ? () => fecharFolhaE(() => usarComEscolha(cupom.id, () => (checkinSemCupom ? handleUsarCupom(cupom.id) : handleFazerCheckin(cupom.id)))) : undefined}
+        />
+      );
+    });
+    const linhaVip = festaVip ? (
+      <LinhaLista
+        sigla="VIP"
+        corFundo={COR.verde}
+        corIcone="#0B2A1F"
+        titulo={`Lista VIP · ${festaVip.titulo}`}
+        detalhe={(festaVip.meuStatus && STATUS_VIP[festaVip.meuStatus]) || festaVip.lista.descricao || (festaVip.lista.vagas_limite ? `Restam ${Math.max(0, festaVip.lista.vagas_limite - festaVip.lista.vagas_ocupadas)} vagas` : `Hoje às ${horaCurta(hora(festaVip.data_inicio))}`)}
+        acao={festaVip.meuStatus ? 'Ver' : 'Entrar'}
+        onPress={() => fecharFolhaE(() => router.push(`/evento/${festaVip.id}` as any))}
+      />
+    ) : null;
+    const blocoFidelidade = () => {
+      if (!fid) return null;
+      const n = fid.visitas_necessarias;
+      const v = Math.min(fid.visitas, n);
+      const noMes = fid.janela === 'mes';
+      const noPeriodo = fid.visitas_periodo ?? fid.visitas;
+      const total = Math.max(fid.visitas_total ?? noPeriodo, noPeriodo);
+      const vipN = fid.visitas_vip ?? null;
+      const ehVip = !!vipN && noPeriodo >= vipN;
+      return (
+        <View style={styles.fid}>
+          <Text style={styles.fidRegra}>
+            A cada {n} visita{n === 1 ? '' : 's'}{noMes ? ' no mês' : ''}, ganhe: <Text style={{ color: COR.dourado }}>{fid.recompensa}</Text>
+          </Text>
+          {!!fid.descricao && <Text style={styles.fidTexto}>{fid.descricao}</Text>}
+          {n <= 12 ? (
+            <View style={styles.fidBolinhas} accessibilityLabel={`${v} de ${n} visitas`}>
+              {Array.from({ length: n }).map((_, i) => (
+                <View key={i} style={[styles.fidBolinha, i < v && styles.fidBolinhaOn]}>
+                  {i < v && <Feather name="check" size={11} color="#1A1300" />}
+                </View>
+              ))}
+            </View>
+          ) : (
+            <View style={styles.fidBarra}><View style={[styles.fidBarraOn, { width: `${Math.round((v / n) * 100)}%` }]} /></View>
+          )}
+          <Text style={styles.fidTexto}>
+            {!user
+              ? 'Entre no app para acompanhar suas visitas.'
+              : fid.ja_ganhou
+                ? noMes ? 'Você já ganhou o brinde deste mês! A contagem recomeça no dia 1º.' : 'Brinde conquistado! Uma nova contagem começou.'
+                : fid.visitas >= n
+                  ? 'Meta batida! Mostre esta tela ao atendente para ganhar seu brinde.'
+                  : `Você tem ${fid.visitas} de ${n} visitas${noMes ? ' neste mês' : ''}.`}
+          </Text>
+          {!!user && total > noPeriodo && <Text style={styles.fidTexto}>{total} visitas no total nesta casa.</Text>}
+          {!!vipN && !!fid.beneficio_vip && (
+            <View style={[styles.fidVip, ehVip && styles.fidVipOn]}>
+              <Feather name="star" size={14} color={ehVip ? '#1A1300' : COR.dourado} />
+              <Text style={[styles.fidVipTxt, ehVip && { color: '#1A1300' }]}>
+                {ehVip ? `Cliente VIP! ${fid.beneficio_vip}` : `Nível VIP: com ${vipN} visitas${noMes ? ' no mês' : ''} você ganha ${fid.beneficio_vip}${user ? ` (faltam ${Math.max(0, vipN - noPeriodo)})` : ''}`}
+              </Text>
+            </View>
+          )}
+          {!fid.ja_ganhou && fid.visitas < n && (
+            <Pressable onPress={() => void handleEstouAqui()} disabled={estouAquiEnviando} style={({ pressed }) => [styles.fidBotao, pressed && { opacity: 0.85 }]} accessibilityRole="button" accessibilityLabel="Fazer check-in: contar a visita de hoje">
+              {estouAquiEnviando ? <ActivityIndicator color="#FFF" /> : (
+                <>
+                  <Feather name="map-pin" size={16} color="#FFF" />
+                  <Text style={styles.fidBotaoTxt}>Fazer check-in · contar a visita de hoje</Text>
+                </>
+              )}
+            </Pressable>
+          )}
+          {!!user && fid.visitas >= n && !fid.ja_ganhou && (
+            <View style={styles.fidResgate}>
+              <Feather name="gift" size={16} color="#1A1300" />
+              <Text style={styles.fidResgateTxt}>Mostre esta tela no balcão para ganhar {fid.recompensa}</Text>
+            </View>
+          )}
+        </View>
+      );
+    };
+    const listaHorarios = () => (
+      <View style={pn.cartao}>
+        {DIAS_SEMANA.map((d) => {
+          const dia = local.horario_funcionamento?.[d.chave];
+          const hoje = d.chave === chaveHoje;
+          const aberto = !!dia?.aberto;
+          return (
+            <View key={d.chave} style={[styles.horario, hoje && pn.horarioHoje]} accessible accessibilityLabel={`${d.label}${hoje ? ', hoje' : ''}: ${aberto ? (dia.abre && dia.fecha ? `${dia.abre} às ${dia.fecha}` : 'aberto') : 'fechado'}${aberto && dia.musica_ao_vivo ? `, música ao vivo às ${dia.musica_ao_vivo}` : ''}`}>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <Text style={[styles.horarioDia, !aberto && { color: COR.fraco }, hoje && { color: '#FFF' }]}>{d.label}</Text>
+                  {hoje && <Text style={[styles.horarioHojeTag, { color: '#FFF' }]}>HOJE</Text>}
+                </View>
+                {aberto && !!dia.musica_ao_vivo && (
+                  <View style={styles.musicaLinha}>
+                    <Feather name="music" size={10} color={COR.rosa} />
+                    <Text style={styles.musicaTxt}>ao vivo {dia.musica_ao_vivo}</Text>
+                  </View>
+                )}
+              </View>
+              <Text style={[styles.horarioValor, !aberto && { color: COR.fraco }, hoje && aberto && { color: '#FFF', fontWeight: '700' }]}>
+                {aberto ? (dia.abre && dia.fecha ? `${dia.abre} – ${dia.fecha}` : 'Aberto') : 'Fechado'}
+              </Text>
+            </View>
+          );
+        })}
+      </View>
+    );
+    const blocoSobre = () => (
+      <View>
+        {!!selo?.tem_selo && (
+          <View style={[styles.chip, { backgroundColor: 'rgba(52,211,153,0.16)', alignSelf: 'flex-start', marginBottom: 10 }]} accessibilityLabel="Selo Lugar seguro, dado por quem esteve aqui">
+            <Feather name="shield" size={11} color={COR.verde} />
+            <Text style={[styles.chipTxt, { color: COR.verde }]}>Lugar seguro</Text>
+          </View>
+        )}
+        {local.classificacao_lgbt && (() => {
+          const classificacao = CLASSIFICACOES_LGBT.find((c) => c.value === local.classificacao_lgbt);
+          if (!classificacao) return null;
+          return (
+            <View style={[pn.cartao, styles.classificacao, { marginTop: 0, marginBottom: 10 }]}>
+              <Text style={{ fontSize: 17 }}>{classificacao.emoji}</Text>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.classificacaoLabel}>{classificacao.label}</Text>
+                <Text style={styles.classificacaoDescricao}>{classificacao.descricao}</Text>
+              </View>
+            </View>
+          );
+        })()}
+        {!!local.descricao?.trim() && <View style={pn.cartao}><Text style={styles.sobreTexto}>{local.descricao.trim()}</Text></View>}
+        <AcolhimentoDaCasa localId={local.id} />
+        <TituloSecao
+          texto="O que dizem"
+          direita={
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              {local.rating_total > 0 && (
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }} accessibilityLabel={`Nota ${local.rating_media.toFixed(1)}, ${local.rating_total} avaliações`}>
+                  <Ionicons name="star" size={13} color={COR.dourado} />
+                  <Text style={styles.contagem}>{local.rating_media.toFixed(1).replace('.', ',')} ({local.rating_total})</Text>
+                </View>
+              )}
+              <Pressable onPress={() => fecharFolhaE(handleAbrirReview)} style={styles.avaliarBtn} accessibilityRole="button">
+                <Text style={styles.avaliarTxt}>{minhaAvaliacao ? 'Editar' : 'Avaliar'}</Text>
+              </Pressable>
+            </View>
+          }
+        />
+        <View style={pn.cartao}>
+          {!!selo && selo.respostas >= 5 && (
+            <View style={styles.dizemSelo}>
+              <View style={styles.quemFoi}>
+                {([['Acolhimento', selo.acolhimento], ['Saída segura', selo.saida], ['Equipe', selo.equipe]] as const).map(([r, v]) => (
+                  <View key={r} style={styles.quemFoiItem} accessible accessibilityLabel={`${r}: ${v != null ? v.toFixed(1).replace('.', ',') : 'sem nota'} de 5`}>
+                    <Text style={styles.quemFoiNota}>{v != null ? v.toFixed(1).replace('.', ',') : '–'}</Text>
+                    <Text style={styles.quemFoiRotulo}>{r}</Text>
+                  </View>
+                ))}
+              </View>
+              <Text style={styles.dizemSeloTxt}>
+                {selo.tem_selo ? `Selo Lugar seguro · ${selo.respostas} pessoas que estiveram aqui nos últimos 12 meses` : `Notas de ${selo.respostas} pessoas nos últimos 12 meses`}
+              </Text>
+            </View>
+          )}
+          {avaliacoes.length === 0 ? (
+            <Text style={styles.vazio}>Ainda não há avaliações. Seja a primeira pessoa a avaliar!</Text>
+          ) : (
+            (todasAvaliacoes ? avaliacoes : avaliacoes.slice(0, 2)).map((av, i) => (
+              <View key={av.id} style={[styles.review, i > 0 && styles.reviewBorda]}>
+                <View style={styles.reviewTopo}>
+                  <Text style={styles.reviewAutor} numberOfLines={1}>{av.perfis_publicos?.display_name || 'Usuário Dicas LGBT+'}</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }} accessibilityLabel={`${av.nota} de 5 estrelas`}>
+                    {[1, 2, 3, 4, 5].map((n) => <Ionicons key={n} name="star" size={12} color={n <= av.nota ? COR.dourado : '#3A3150'} />)}
+                    {av.user_id !== user?.id && (
+                      <Pressable onPress={() => fecharFolhaE(() => handleOpcoesAvaliacao(av))} hitSlop={14} style={{ marginLeft: 8, paddingHorizontal: 4 }} accessibilityRole="button" accessibilityLabel="Opções da avaliação: denunciar ou bloquear">
+                        <Feather name="more-horizontal" size={16} color={COR.detalhe} />
+                      </Pressable>
+                    )}
+                  </View>
+                </View>
+                {!!av.comentario && <Text style={styles.reviewTexto}>{av.comentario}</Text>}
+              </View>
+            ))
+          )}
+          {avaliacoes.length > 2 && (
+            <Pressable onPress={() => setTodasAvaliacoes((x) => !x)} accessibilityRole="button" style={{ minHeight: 36, justifyContent: 'center' }}>
+              <Text style={styles.verMais}>{todasAvaliacoes ? 'Ver menos' : `Ver todas (${local.rating_total > avaliacoes.length ? local.rating_total : avaliacoes.length})`}</Text>
+            </Pressable>
+          )}
+        </View>
+      </View>
+    );
+    const conteudoFolha = (chave: string): React.ReactNode => {
+      switch (chave) {
+        case 'beneficios':
+          return (
+            <>
+              <GrupoLista>
+                {pago ? linhasCupons() : null}
+                {pago && acaoAqui ? (
+                  <LinhaLista
+                    sigla="GRÁTIS"
+                    corFundo="#FFFFFF"
+                    corIcone="#1C1530"
+                    titulo={`Prove grátis · ${acaoAqui.marca}`}
+                    detalhe={[acaoAqui.brinde || acaoAqui.chamada, textoRestam(acaoAqui)].filter(Boolean).join(' · ') || acaoAqui.nome}
+                    acao="Quero"
+                    rotulo={`Prove grátis, ${acaoAqui.marca}. Ver a ação e ganhar o brinde`}
+                    onPress={() => fecharFolhaE(() => router.push(`/marca/${acaoAqui.id}` as any))}
+                  />
+                ) : null}
+                {linhaVip}
+              </GrupoLista>
+              {pago && <Text style={styles.comoUsarTxt}>Faça o <Text style={styles.passoForte}>check-in</Text> ao chegar e mostre a tela para a equipe.</Text>}
+            </>
+          );
+        case 'cupom':
+          return (
+            <>
+              <GrupoLista>{linhasCupons()}</GrupoLista>
+              <Text style={styles.comoUsarTxt}>Faça o <Text style={styles.passoForte}>check-in</Text> ao chegar e mostre a tela para a equipe.</Text>
+            </>
+          );
+        case 'fidelidade':
+          return blocoFidelidade();
+        case 'enquete':
+          return <GrupoLista><EnqueteDaCasa localId={local.id} naLista /></GrupoLista>;
+        case 'cardapio':
+          return <CardapioConteudo localId={local.id} />;
+        case 'horarios':
+          return listaHorarios();
+        case 'endereco':
+          return (
+            <View>
+              <View style={pn.cartao}><Text style={styles.sobreTexto}>{endereco}{local.cidade ? ` · ${nomeBonito(local.cidade)}` : ''}</Text></View>
+              {local.lat != null && local.lng != null && <MiniMapa lat={local.lat} lng={local.lng} aoTocar={handleAbrirMapa} />}
+              <BotaoPrincipal style={{ marginTop: 12 }} icone="navigation" titulo="Como chegar" onPress={handleAbrirMapa} />
+            </View>
+          );
+        case 'sobre':
+          return blocoSobre();
+        case 'ingressos':
+          return (
+            <GrupoLista>
+              {(ex?.proximas || []).filter((e) => e.link_ingresso && /^https?:/i.test(e.link_ingresso)).map((e) => (
+                <LinhaLista key={e.id} icone="tag" corFundo={COR.verde} corIcone="#0B2A1F" titulo={e.titulo}
+                  detalhe={new Date(e.data_inicio).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
+                  acao="Comprar" onPress={() => void Linking.openURL(e.link_ingresso!)} />
+              ))}
+              {linhaVip}
+            </GrupoLista>
+          );
+        case 'onde_atende':
+          return <View style={pn.cartao}><Text style={styles.sobreTexto}>{atendTxt}</Text></View>;
+        case 'especialidades':
+          return <View style={pn.cartao}><Text style={styles.sobreTexto}>{ex?.especialidade}</Text></View>;
+        case 'atende_online':
+          return (
+            <View>
+              <View style={pn.cartao}><Text style={styles.sobreTexto}>{ex?.atendimento === 'ambos' ? 'Atende no local e também online.' : 'Atende online.'}</Text></View>
+              {!!principal && <BotaoPrincipal style={{ marginTop: 12 }} icone={principal.icone} titulo={principal.titulo} onPress={principal.acao} rotulo={principal.rotulo} />}
+            </View>
+          );
+        case 'pacotes':
+          return (
+            <GrupoLista>
+              {(ex?.pacotes || []).map((p) => (
+                <LinhaLista key={p.id} icone="briefcase" corFundo="#14B8A6" titulo={p.nome}
+                  detalhe={p.preco_de != null ? `a partir de R$ ${Number(p.preco_de).toFixed(2).replace('.', ',')}` : undefined}
+                  onPress={() => fecharFolhaE(() => router.push('/pacotes' as any))} />
+              ))}
+            </GrupoLista>
+          );
+        case 'quartos':
+          return <HospedagemDetalhes localId={local.id} lat={local.lat} lng={local.lng} cidade={local.cidade} premium={publicaRecursosPremium(local)} />;
+        case 'shows':
+          return (
+            <GrupoLista>
+              {(ex?.proximas || []).map((e) => (
+                <LinhaLista key={e.id} icone="mic" corFundo={COR.rosa} titulo={e.titulo}
+                  detalhe={new Date(e.data_inicio).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
+                  onPress={() => fecharFolhaE(() => router.push(`/evento/${e.id}` as any))} />
+              ))}
+            </GrupoLista>
+          );
+        case 'contratar':
+          return (
+            <View>
+              <View style={pn.cartao}><Text style={styles.sobreTexto}>Quer {local.nome} no seu evento? Mande uma mensagem pelo WhatsApp com a data, a cidade e o tipo de evento.</Text></View>
+              <BotaoPrincipal style={{ marginTop: 12 }} icone="message-circle" titulo="Contratar pelo WhatsApp" onPress={() => { registrarCliqueWhatsapp(local.id); void abrirWhatsApp(whatsLocal, 'Oi! Vi você no Dicas LGBT+ e quero saber como contratar um show.'); }} />
+            </View>
+          );
+        default:
+          return null;
+      }
+    };
+
+    // ----- feed -----
+    const temCatalogo = (ex?.produtos || 0) > 0;
+    const abas = abasDoPerfil(tipoPerfil, temCatalogo);
+    const abaAtual: Aba = aba && abas.includes(aba) ? aba : abas[0];
+    const capaDoVideo = local.galeria_fotos?.[0] || local.foto_capa_url || null;
+    const premium = publicaRecursosPremium(local);
+    const fixadosUrls = (ex?.fixados || []).slice(0, limiteFixados(local));
+    const paraMidia = (u: string): Midia => (u === local.video_url ? { url: u, video: true, capa: capaDoVideo } : { url: u, video: false });
+    const fixados = fixadosUrls.filter((u) => u === local.video_url || (local.galeria_fotos || []).includes(u)).map(paraMidia);
+    // Fotos e vídeo da galeria: Premium/Fundador (regra de plano de sempre). A capa é de todo mundo.
+    const midias: Midia[] = [
+      ...(premium && local.video_url ? [paraMidia(local.video_url)] : []),
+      ...(premium ? (local.galeria_fotos || []).map(paraMidia) : []),
+      ...(local.foto_capa_url && !(premium && (local.galeria_fotos || []).includes(local.foto_capa_url)) ? [paraMidia(local.foto_capa_url)] : []),
+    ].filter((m) => !fixadosUrls.includes(m.url));
+    const comAbas = abas.length > 1;
+
+    return (
+      <View style={[styles.container, { backgroundColor: CP.fundo }]}>
+        {/* 1. Barra do topo: Voltar · nome curto · compartilhar · bandeira (denunciar) */}
+        <View style={[pn.topo, { paddingTop: insets.top + 4 }]}>
+          <Pressable style={pn.topoBtn} onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Voltar">
+            <Feather name="chevron-left" size={24} color="#FFF" />
+          </Pressable>
+          <Text style={pn.topoNome} numberOfLines={1}>{local.nome}</Text>
+          <Pressable
+            style={pn.topoBtn}
+            onPress={() => Share.share({ message: `${local.nome}${local.bairro ? ` · ${nomeBonito(local.bairro)}` : ''} — vi no app Dicas LGBT+ 🏳️‍🌈\n${linkDoBar(local.id)}` }).catch(() => {})}
+            accessibilityRole="button"
+            accessibilityLabel="Compartilhar"
+          >
+            <Feather name="share-2" size={19} color="#FFF" />
+          </Pressable>
+          <Pressable style={pn.topoBtn} onPress={() => den.abrir({ tipo: 'local', id: local.id, titulo: 'Denunciar este local' })} accessibilityRole="button" accessibilityLabel="Denunciar este local">
+            <Feather name="flag" size={18} color="#FFF" />
+          </Pressable>
+        </View>
+
+        <ScrollView
+          contentContainerStyle={{ paddingBottom: ALTURA_BOTAO_FIXO + insets.bottom + 24 }}
+          showsVerticalScrollIndicator={false}
+          stickyHeaderIndices={comAbas ? [1] : undefined}
+        >
+          {/* 2. Cabeçalho */}
+          <View style={{ paddingHorizontal: MARGEM, paddingTop: 8 }}>
+            <View style={pn.cabeca}>
+              <ComSeloFundador ativo={ehFundador} tamanho={30} sobra={0}>
+                <AnelDegrade tamanho={88}>
+                  {local.logo_url ? <FotoRedonda logo={local.logo_url} raio={44} />
+                    : local.foto_capa_url ? <FotoRedonda foto={local.foto_capa_url} raio={44} />
+                      : <Text style={[styles.logoInicial, { fontSize: 28 }]}>{local.nome.trim().slice(0, 2).toUpperCase()}</Text>}
+                </AnelDegrade>
+              </ComSeloFundador>
+              <View style={pn.numeros}>
+                {numerosTopo.map((x) => (
+                  <View key={x.r} style={pn.numero} accessible accessibilityLabel={`${fmt(x.v)} ${x.r}`}>
+                    <Text style={pn.numeroValor} numberOfLines={1}>{fmt(x.v)}</Text>
+                    <Text style={pn.numeroRotulo} numberOfLines={1}>{x.r}</Text>
+                  </View>
+                ))}
+              </View>
+            </View>
+
+            <View style={pn.nomeLinha}>
+              <Text style={pn.nome} accessibilityRole="header">{local.nome}</Text>
+              {!principal && botaoSalvar(true)}
+            </View>
+
+            {/* Etiquetas: tipo · público · aberto/fechado (+ ao vivo) */}
+            <View style={styles.chips}>
+              {!!tipoCurto && (
+                <View style={[styles.chip, { backgroundColor: CP.cartao }]}>
+                  <Text style={[styles.chipTxt, { color: '#DCD5E8', fontWeight: '600' }]} numberOfLines={1}>{[tipoCurto, distancia].filter(Boolean).join(' · ')}</Text>
+                </View>
+              )}
+              {!!textoPublico && (
+                <Pressable
+                  style={[styles.chip, { backgroundColor: 'rgba(179,157,219,0.14)' }]}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Público da casa: ${textoPublico}. Toque para saber mais`}
+                  onPress={() => Alert.alert('Público da casa', `${textoPublico}. Quem informa é a própria casa, no cadastro. Todo mundo é bem-vindo.`)}
+                >
+                  <Feather name="users" size={11} color="#C9A7FF" />
+                  <Text style={[styles.chipTxt, { color: '#E6DAFF' }]} numberOfLines={1}>{textoPublico}</Text>
+                </Pressable>
+              )}
+              {lojaOnline ? (
+                <View style={[styles.chip, { backgroundColor: 'rgba(139,92,246,0.18)' }]}>
+                  <Feather name="globe" size={11} color="#C9A7FF" />
+                  <Text style={[styles.chipTxt, { color: '#E6DAFF' }]}>Loja online</Text>
+                </View>
+              ) : agora ? (
+                <View style={[styles.chip, { backgroundColor: agora.aberto ? 'rgba(52,211,153,0.12)' : 'rgba(248,113,113,0.12)' }]} accessibilityLabel={textoStatus}>
+                  <View style={[styles.agoraPonto, { backgroundColor: agora.aberto ? COR.verde : COR.vermelho }]} />
+                  <Text style={[styles.chipTxt, { color: agora.aberto ? COR.verde : COR.vermelho }]} numberOfLines={1}>
+                    {agora.texto}
+                    {aoVivo && !aoVivoSeparado ? <Text style={{ color: CP.rosa }}>{` · ${aoVivo}`}</Text> : null}
+                  </Text>
+                </View>
+              ) : null}
+              {aoVivoSeparado && (
+                <View style={[styles.chip, { backgroundColor: 'rgba(240,73,143,0.14)' }]}>
+                  <Feather name="music" size={11} color={CP.rosa} />
+                  <Text style={[styles.chipTxt, { color: CP.rosa }]}>{aoVivo}</Text>
+                </View>
+              )}
+              {!!selo?.tem_selo && (
+                <View style={[styles.chip, { backgroundColor: 'rgba(52,211,153,0.16)' }]} accessibilityLabel="Selo Lugar seguro, dado por quem esteve aqui">
+                  <Feather name="shield" size={11} color={COR.verde} />
+                  <Text style={[styles.chipTxt, { color: COR.verde }]}>Lugar seguro</Text>
+                </View>
+              )}
+              {ehFundador && !!fundadorNumero && (
+                <View style={[styles.chip, { backgroundColor: 'rgba(245,196,81,0.16)' }]}>
+                  <Text style={[styles.chipTxt, { color: COR.dourado }]}>{`Fundador Nº ${String(fundadorNumero).padStart(2, '0')}`}</Text>
+                </View>
+              )}
+              {!!textoTermo && (
+                <Pressable style={[styles.chip, { backgroundColor: 'rgba(240,73,143,0.10)' }]} onPress={() => router.push('/termometro' as any)} accessibilityRole="button" accessibilityLabel={`Termômetro da noite: ${textoTermo}`}>
+                  <View style={styles.termoPonto} />
+                  <Text style={[styles.chipTxt, { color: '#DCD5E8' }]} numberOfLines={1}>{textoTermo}</Text>
+                </Pressable>
+              )}
+            </View>
+
+            {/* Bio: 3 linhas, "mais" expande */}
+            {!!local.descricao?.trim() && (
+              <Pressable onPress={() => setBioAberta((v) => !v)} accessibilityRole="button" accessibilityLabel={bioAberta ? 'Mostrar menos da descrição' : 'Mostrar a descrição toda'} style={{ marginTop: 10 }}>
+                <Text style={pn.bio} numberOfLines={bioAberta ? undefined : 3}>{local.descricao.trim()}</Text>
+                {local.descricao.trim().length > 120 && <Text style={pn.mais}>{bioAberta ? 'menos' : 'mais'}</Text>}
+              </Pressable>
+            )}
+
+            {/* Linha do benefício */}
+            {!!linhaBeneficio && (
+              <Pressable style={pn.beneficio} onPress={() => abrirPorChave('beneficios', 'cupom', 'fidelidade', 'ingressos')} accessibilityRole="button" accessibilityLabel={`${linhaBeneficio}. Ver benefícios`}>
+                <Feather name="gift" size={15} color={COR.dourado} />
+                <Text style={pn.beneficioTxt} numberOfLines={1}>{linhaBeneficio}</Text>
+                <Feather name="chevron-right" size={16} color={CP.fraco} />
+              </Pressable>
+            )}
+
+            {/* Botões: principal (modelo do Fazer check-in, compacto) + Salvar. Rota e WhatsApp ficam no rodapé. */}
+            {!!principal && (
+              <View style={pn.botoes}>
+                <BotaoPrincipal style={{ flex: 1 }} icone={principal.icone} titulo={principal.titulo} onPress={principal.acao} rotulo={principal.rotulo} />
+                {botaoSalvar(false)}
+              </View>
+            )}
+
+            {/* Check-in de hoje: código ou confirmação para mostrar no balcão (igual à página anterior) */}
+            {!!user && meuCheckin && (
+              <View style={[styles.checkinCard, { backgroundColor: CP.cartao }]}>
+                {confirmado ? (
+                  <>
+                    <Feather name="check-circle" size={28} color={COR.verde} />
+                    <Text style={styles.checkinTitulo}>Check-in confirmado</Text>
+                    <Text style={styles.checkinSub}>{nomeCliente} · {hora(meuCheckin.validado_em)}</Text>
+                    <Text style={styles.checkinSub}>
+                      {cupomDoCheckin ? `${cupomDoCheckin.titulo}: mostre esta tela ao atendente para usar o cupom.` : 'Visita contada. Mostre esta tela ao atendente.'}
+                    </Text>
+                  </>
+                ) : !checkinExpirado ? (
+                  <>
+                    <Text style={styles.checkinSub}>Mostre este código no caixa (a casa confirma, ou confirma sozinho no fim da noite)</Text>
+                    <Text style={styles.checkinCodigo}>{meuCheckin.codigo}</Text>
+                    <Text style={styles.checkinSub}>Válido até {hora(meuCheckin.expira_em)}{cupomDoCheckin ? ` · ${cupomDoCheckin.titulo}` : ''}</Text>
+                  </>
+                ) : (
+                  <Text style={styles.checkinSub}>Seu código anterior expirou. Faça o check-in de novo para gerar outro.</Text>
+                )}
+              </View>
+            )}
+
+            {/* 3. Bolinhas de informação */}
+            {bolinhas.length > 0 && <View style={{ marginTop: 18 }}><FileiraBolinhas itens={bolinhas} novas={novas} aoAbrir={abrirBolinha} /></View>}
+
+            {/* 7. Quem está aqui agora — EM BREVE */}
+            {comCheckin && (
+              <CartaoQuemEstaAqui localId={local.id} userId={user?.id ?? null} pedirLogin={() => exigirLogin('Crie sua conta ou entre para receber o aviso.')} />
+            )}
+
+            {/* Foto da galera (Premium/Fundador), como na página anterior */}
+            {premium && <View style={{ marginTop: 12 }}><FotoDaGalera localId={local.id} nomeCasa={local.nome} miniatura /></View>}
+            {!comAbas && <View style={{ marginTop: 8 }}><TituloSecao texto="Fotos e vídeos" /></View>}
+          </View>
+
+          {/* 5. Feed com abas (a barra de abas fica presa no topo ao rolar) */}
+          {comAbas ? <AbasFeed abas={abas} aba={abaAtual} aoMudar={setAba} /> : <View />}
+          <ConteudoFeed
+            aba={abaAtual}
+            primeira={abas[0]}
+            localId={local.id}
+            nomeCasa={local.nome}
+            tipo={tipoPerfil}
+            fixados={fixados}
+            midias={midias}
+            site={ex?.site ? (/^https?:/i.test(ex.site) ? ex.site : `https://${ex.site}`) : null}
+            userId={user?.id ?? null}
+            pedirLogin={() => exigirLogin('Crie sua conta ou entre para marcar que vai.')}
+            aoAbrirVideo={(u) => void Linking.openURL(u)}
+          />
+        </ScrollView>
+
+        {/* 4. Bolinha aberta */}
+        <FolhaAtalho itens={naFolha} indice={folha} aoMudar={mudarFolha} aoFechar={() => setFolha(null)} conteudo={conteudoFolha} />
+
+        {/* 6. Rodapé: igual ao de hoje (Fazer check-in · Rota · WhatsApp) + janelas */}
+        {sobreposicoes}
+      </View>
+    );
+  }
+
 
   return (
     <View style={styles.container}>
@@ -1479,144 +2401,7 @@ export default function BusinessDetailScreen() {
       >
         <Feather name="flag" size={16} color="#FFF" />
       </Pressable>
-      {den.folha}
-
-      {/* Estou aqui + Como chegar + WhatsApp/Reserva */}
-      <BotaoFixoRodape
-        titulo="Fazer check-in"
-        icone="map-pin"
-        onPress={() => void handleEstouAqui()}
-        carregando={estouAquiEnviando}
-        rotulo={pago ? 'Fazer check-in: conta a visita, libera o cupom e o brinde' : 'Fazer check-in: entrar no termômetro da casa'}
-      >
-        <BotaoQuadrado icone="navigation" rotulo="Como chegar" curto="Rota" onPress={handleAbrirMapa} />
-        {/* 03/12/2026 (Andrea): reserva pelo app saiu do rodapé (com 4 botões o "Fazer check-in" cortava) e foi para o bloco
-            Cardápio · Endereço · Instagram. Reserva por WhatsApp continua aqui no lugar do botão de WhatsApp. */}
-        {temReserva && reserva!.modo === 'whatsapp' && (
-          <BotaoQuadrado
-            icone="message-circle"
-            rotulo="WhatsApp e reserva"
-            curto="WhatsApp"
-            onPress={abrirReserva}
-          />
-        )}
-        {!(temReserva && reserva!.modo === 'whatsapp') && !!whatsLocal && (
-          <BotaoQuadrado
-            icone="message-circle"
-            rotulo={`Falar com ${local.nome} no WhatsApp`}
-            curto="WhatsApp"
-            onPress={() => {
-              void abrirWhatsApp(whatsLocal, 'Olá! Encontrei vocês no app Dicas LGBT+ e gostaria de mais informações.');
-            }}
-          />
-        )}
-      </BotaoFixoRodape>
-
-      {!!escolha && (
-        <EscolhaBrinde
-          visivel
-          marca={escolha.acao.marca}
-          pergunta={escolha.acao.brinde_pergunta}
-          opcoes={escolha.acao.brinde_opcoes || []}
-          cor={corDaMarca(escolha.acao)}
-          aoFechar={() => setEscolha(null)}
-          aoEscolher={(opcao) => {
-            const e = escolha;
-            setEscolha(null);
-            setBrindeEscolhido((b) => ({ ...b, [e.cupomId]: opcao }));
-            supabase.rpc('registrar_escolha_brinde', { p_acao: e.acao.id, p_cupom: e.cupomId, p_opcao: opcao }).then(() => {}, () => {});
-            e.seguir();
-          }}
-        />
-      )}
-
-      {/* Como está aí? (sinais opcionais do termômetro) */}
-      <Modal visible={sinaisAberto} transparent animationType="fade" onRequestClose={() => setSinaisAberto(false)}>
-        <Pressable style={styles.modalOverlay} onPress={() => setSinaisAberto(false)} accessibilityLabel="Fechar">
-          <Pressable style={styles.modalCaixa} onPress={() => {}}>
-            <Text style={styles.modalTitle}>Como está o {local.nome} agora?</Text>
-            <Text style={styles.sinaisNota}>Opcional. Ninguém vê quem está lá, só o movimento.</Text>
-            {GRUPOS_SINAIS.map((g) => (
-              <View key={g.k} style={{ marginTop: 12 }}>
-                <Text style={styles.sinaisGrupo}>{g.tit}</Text>
-                <View style={{ flexDirection: 'row', gap: 6 }}>
-                  {[1, 2, 3].map((n) => {
-                    const on = sinais[g.k] === n;
-                    return (
-                      <Pressable
-                        key={n}
-                        style={[styles.sinal, on && styles.sinalOn]}
-                        onPress={() => setSinais({ ...sinais, [g.k]: on ? undefined : n })}
-                        accessibilityRole="button"
-                        accessibilityState={{ selected: on }}
-                      >
-                        <Text style={[styles.sinalTxt, on && { color: COR.textoSobreRosa }]}>{ROTULO[g.k][n]}</Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              </View>
-            ))}
-            <Pressable style={[styles.modalBotao, { marginTop: 18 }]} onPress={() => void enviarSinais()} disabled={enviandoSinais} accessibilityRole="button">
-              {enviandoSinais ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.modalBotaoTxt}>Enviar</Text>}
-            </Pressable>
-            <Pressable style={styles.modalPular} onPress={() => setSinaisAberto(false)} accessibilityRole="button">
-              <Text style={styles.modalPularTxt}>Agora não</Text>
-            </Pressable>
-          </Pressable>
-        </Pressable>
-      </Modal>
-
-      {/* ZOOM DE FOTO */}
-      <Modal visible={!!fotoZoom} transparent animationType="fade" onRequestClose={() => setFotoZoom(null)}>
-        <Pressable style={styles.zoomOverlay} onPress={() => setFotoZoom(null)} accessibilityLabel="Fechar foto">
-          {!!fotoZoom && <Image source={{ uri: fotoZoom }} style={styles.zoomImagem} resizeMode="contain" />}
-          <View style={[styles.zoomFechar, { top: insets.top + 12 }]}>
-            <Feather name="x" size={20} color="#FFF" />
-          </View>
-        </Pressable>
-      </Modal>
-
-      {/* MODAL DE AVALIAÇÃO */}
-      <Modal visible={showReviewModal} transparent animationType="slide" onRequestClose={() => setShowReviewModal(false)}>
-        <Pressable style={styles.modalOverlay} onPress={() => setShowReviewModal(false)}>
-          <Pressable style={styles.modalCaixa} onPress={() => {}}>
-            <Text style={styles.modalTitle}>{minhaAvaliacao ? 'Editar avaliação' : 'Avaliar'} {local.nome}</Text>
-            <View style={styles.estrelas}>
-              {[1, 2, 3, 4, 5].map((n) => (
-                <Pressable key={n} onPress={() => setNotaEscolhida(n)} accessibilityRole="button" accessibilityLabel={`${n} estrela${n > 1 ? 's' : ''}`} accessibilityState={{ selected: n <= notaEscolhida }} style={{ padding: 4 }}>
-                  <Ionicons name={n <= notaEscolhida ? 'star' : 'star-outline'} size={32} color={n <= notaEscolhida ? COR.dourado : '#5A5070'} />
-                </Pressable>
-              ))}
-            </View>
-            <TextInput
-              style={styles.reviewInput}
-              placeholder="Conte como foi sua experiência (opcional)"
-              placeholderTextColor={COR.fraco}
-              multiline
-              numberOfLines={4}
-              value={comentario}
-              onChangeText={setComentario}
-              editable={!enviandoReview}
-              keyboardAppearance="dark"
-            />
-            {/* 03/12/2026 — mesmo modelo do botão "Fazer check-in" */}
-            <BotaoPrincipal
-              style={{ marginTop: 14 }}
-              icone="send"
-              titulo={minhaAvaliacao ? 'Atualizar avaliação' : 'Enviar avaliação'}
-              subtitulo={`Sua nota: ${notaEscolhida} de 5 ${notaEscolhida === 1 ? 'estrela' : 'estrelas'}`}
-              onPress={handleEnviarReview}
-              carregando={enviandoReview}
-            />
-            {!!minhaAvaliacao && (
-              <Pressable onPress={apagarMinhaAvaliacao} style={{ minHeight: 44, alignItems: 'center', justifyContent: 'center', marginTop: 4 }} accessibilityRole="button">
-                <Text style={{ color: COR.vermelho, fontSize: 15, fontWeight: '700' }}>Apagar minha avaliação</Text>
-              </Pressable>
-            )}
-          </Pressable>
-        </Pressable>
-      </Modal>
+      {sobreposicoes}
     </View>
   );
 }
@@ -1755,4 +2540,27 @@ const styles = StyleSheet.create({
   sinalTxt: { color: COR.texto, fontSize: 12, fontWeight: '700' },
   estrelas: { flexDirection: 'row', justifyContent: 'center', marginVertical: 12 },
   reviewInput: { minHeight: 90, borderRadius: 12, backgroundColor: COR.fundo, padding: 14, color: COR.texto, fontSize: 14, textAlignVertical: 'top', marginBottom: 16 },
+});
+
+// 18/12/2026 — estilos do perfil novo (cores do pedido: fundo #0F0B1A, cartões #1C1730, rosa #F0498F, roxo #8B5CF6).
+const pn = StyleSheet.create({
+  topo: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingBottom: 6, backgroundColor: CP.fundo, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: CP.borda },
+  topoBtn: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  topoNome: { flex: 1, color: CP.texto, fontSize: 17, fontWeight: '800', textAlign: 'center' },
+  cabeca: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  numeros: { flex: 1, flexDirection: 'row' },
+  numero: { flex: 1, alignItems: 'center' },
+  numeroValor: { color: CP.texto, fontSize: 19, fontWeight: '800' },
+  numeroRotulo: { color: CP.detalhe, fontSize: 12, marginTop: 2 },
+  nomeLinha: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 12, marginBottom: 8 },
+  nome: { flex: 1, color: CP.texto, fontSize: 22, lineHeight: 27, fontWeight: '800' },
+  bio: { color: '#DCD5E8', fontSize: 14.5, lineHeight: 21 },
+  mais: { color: CP.fraco, fontSize: 14, fontWeight: '700', marginTop: 2 },
+  beneficio: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 12, minHeight: 44, paddingHorizontal: 12, borderRadius: 12, backgroundColor: 'rgba(245,196,81,0.10)', borderWidth: 1, borderColor: 'rgba(245,196,81,0.30)' },
+  beneficioTxt: { flex: 1, color: CP.texto, fontSize: 14, fontWeight: '700' },
+  botoes: { flexDirection: 'row', gap: 8, marginTop: 12 },
+  salvar: { width: 48, height: 48, borderRadius: 12, backgroundColor: CP.cartao, borderWidth: 1, borderColor: CP.borda, alignItems: 'center', justifyContent: 'center' },
+  salvarDiscreto: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  cartao: { backgroundColor: CP.cartao, borderRadius: 16, padding: 14 },
+  horarioHoje: { backgroundColor: CP.roxo },
 });

@@ -56,6 +56,8 @@ export default function ResumoAdm() {
   const [atualizando, setAtualizando] = useState(false);
   const [maisFerramentas, setMaisFerramentas] = useState(false);
   const [enviandoResumo, setEnviandoResumo] = useState(false);
+  // 18/12/2026 — "Me avise quando chegar" do cartão Quem está aqui agora (migração 196): só contagens, nunca quem pediu.
+  const [querQuem, setQuerQuem] = useState<{ total: number; porCasa: { id: string; n: number }[] } | null>(null);
   // Dez/2026 — entrega justa (migração 181): casas pagas abaixo do combinado, planos com algo por colocar no app, reservas de vaga.
   const [entrega, setEntrega] = useState<{ abaixo: { cidade: string | null }[]; pendentes: { cidade: string | null }[]; reservas: number }>({ abaixo: [], pendentes: [], reservas: 0 });
 
@@ -78,6 +80,12 @@ export default function ResumoAdm() {
       supabase.rpc('admin_lembretes_casas'),
     ]);
     setCasas((c.data as Casa[]) || []);
+    void (supabase.from('interesse_recursos') as any).select('local_id').eq('recurso', 'quem_esta_aqui').limit(20000).then(({ data, error }: any) => {
+      if (error) return setQuerQuem(null); // sem a migração 196
+      const m = new Map<string, number>();
+      for (const x of (data as { local_id: string }[]) || []) m.set(x.local_id, (m.get(x.local_id) || 0) + 1);
+      setQuerQuem({ total: (data || []).length, porCasa: Array.from(m.entries()).map(([id, n]) => ({ id, n })).sort((a, b) => b.n - a.n) });
+    }, () => setQuerQuem(null));
     void (async () => {
       const pagas = ((c.data as Casa[]) || []).filter((x) => x.status === 'aprovado' && pago(x));
       const [en, sx, rv] = await Promise.all([
@@ -310,6 +318,26 @@ export default function ResumoAdm() {
               <View style={e.caixa}><Text style={e.valor}>{reaisAdm(r.numeros.taxa_ingressos_mes_centavos)}</Text><Text style={e.rot}>taxa de ingressos no mês</Text></View>
               <View style={e.caixa}><Text style={e.valor}>{r.numeros.usuarios}</Text><Text style={e.rot}>pessoas com conta (+{r.numeros.usuarios_7d} em 7 dias)</Text></View>
             </View>
+          )}
+
+          {querQuem && (
+            <>
+              <Text style={sa.secao}>QUEM ESTÁ AQUI · EM BREVE</Text>
+              <View style={e.grade}>
+                <View style={e.caixa}><Text style={[e.valor, { color: CA.rosa }]}>{querQuem.total}</Text><Text style={e.rot}>Querem o Quem está aqui</Text></View>
+              </View>
+              {querQuem.porCasa.length > 0 && (
+                <View style={[sa.lista, { marginTop: 8 }]}>
+                  {querQuem.porCasa.slice(0, 10).map((q, i, arr) => (
+                    <TouchableOpacity key={q.id} style={[sa.linha, i < arr.length - 1 && sa.borda]} onPress={() => router.push(`/adm/local/${q.id}` as any)} accessibilityRole="button">
+                      <Text style={[sa.tit, { flex: 1, fontSize: 13.5 }]} numberOfLines={1}>{(casas || []).find((c) => c.id === q.id)?.nome || 'Casa'}</Text>
+                      <Text style={[sa.tit, { fontSize: 13.5 }]}>{q.n}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              )}
+              <Text style={[sa.vazio, { marginTop: 4 }]}>Pessoas que tocaram em "Me avise quando chegar". A casa não vê quem pediu.</Text>
+            </>
           )}
 
           <Text style={sa.secao}>POR CATEGORIA</Text>
