@@ -8,4 +8,4 @@ echo "=== Enviando atualização: $MSG ==="
 EXPO_PUBLIC_SUPABASE_URL=https://fyisfucgzpdwupjterlh.supabase.co \
 EXPO_PUBLIC_SUPABASE_ANON_KEY=sb_publishable_qSAiGoo7ZEGZ0IboqClunQ_NyJ8OnbY \
 npx eas-cli@latest update --channel production --platform all --message "$MSG" \
-  && echo "Pronto! Quem tem o app recebe ao abrir (aplica na 2ª abertura)."
+  && echo "Pronto! Quem tem o app recebe ao abrir: aparece 'Atualizando o app…' e já abre na versão nova (internet lenta: na abertura seguinte)."
