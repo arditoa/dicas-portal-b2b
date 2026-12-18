@@ -54,7 +54,15 @@
         "expo-image-picker",
         {
           "photosPermission": "Usamos suas fotos somente quando você escolhe: uma foto de perfil (opcional) ou provas anexadas a uma ocorrência. Os arquivos ficam em área privada, visíveis só para você e, no caso de ocorrências, para a equipe responsável.",
-          "cameraPermission": "Usamos a câmera só quando você escolhe tirar uma foto: a foto com a moldura de uma ação no app, a foto de perfil ou a foto de conferência da Lista VIP. A foto fica no seu celular, a menos que você decida enviar."
+          "cameraPermission": "Usamos a câmera só quando você escolhe tirar uma foto ou gravar um vídeo: a foto com a moldura de uma ação no app, a foto de perfil, a foto de conferência da Lista VIP ou, para casas parceiras, o vídeo de apresentação. Nada é enviado sem você decidir.",
+          "microphonePermission": "Usamos o microfone só quando uma casa parceira grava o vídeo de apresentação do seu perfil no app."
+        }
+      ],
+      [
+        "expo-video",
+        {
+          "supportsBackgroundPlayback": false,
+          "supportsPictureInPicture": false
         }
       ],
       [
