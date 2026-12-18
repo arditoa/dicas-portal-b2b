@@ -80,15 +80,16 @@ const TEXTOS: Record<Idioma, Textos> = {
 const META: { foto: any; cor: string; itens: string[] }[] = [
   // 18/11 — visual mais "fofo": bolhas com emoji no lugar dos ícones de linha.
   { foto: require('../assets/images/onboarding/ob-1-boas-vindas.jpg'), cor: '#F472B6', itens: [] },
-  { foto: require('../assets/images/onboarding/ob-2-descubra.jpg'), cor: '#E879F9', itens: ['🍹', '🛍️', '🗺️'] },
-  { foto: require('../assets/images/onboarding/ob-3-viaje.jpg'), cor: '#38BDF8', itens: ['🧭', '🏝️', '🌎'] },
+  // 18/12/2026 (Andrea): ícones do app (Feather, os mesmos das listas) no lugar dos emojis. '18+' = selo de texto.
+  { foto: require('../assets/images/onboarding/ob-2-descubra.jpg'), cor: '#E879F9', itens: ['moon', 'shopping-bag', 'map'] },
+  { foto: require('../assets/images/onboarding/ob-3-viaje.jpg'), cor: '#38BDF8', itens: ['compass', 'sun', 'globe'] },
   // Segurança: verde (cor de "espaço seguro").
-  { foto: require('../assets/images/onboarding/ob-4-seguranca.jpg'), cor: '#34D399', itens: ['🙂', '🚩', '🔞', '🌐'] },
+  { foto: require('../assets/images/onboarding/ob-4-seguranca.jpg'), cor: '#34D399', itens: ['user', 'flag', '18+', 'globe'] },
 ];
 // Emoji e cor pastel de cada categoria da 1ª tela (mesma ordem nos 3 idiomas).
 const EMOJI_CAT = ['🍹', '🍽️', '🎉', '🎤', '🎭', '✈️', '💅', '👗', '🛍️', '🧰', '🩺', '🎡', '📚', '🤝', '🔞'];
 const PASTEIS = ['#F472B6', '#FB923C', '#FACC15', '#4ADE80', '#38BDF8', '#A78BFA'];
-const EMOJI_TAG = ['', '✨', '🧳', '💚'];
+const ICONE_TAG = ['', 'star', 'briefcase', 'heart'];
 
 const FUNDO = '#0B0B0E';
 
@@ -175,7 +176,7 @@ export default function Onboarding() {
               {/* Rodada 141 — sem a etiqueta "Bem-vinde" na 1ª tela (pedido da Andrea); as demais mantêm. */}
               {n > 0 && (
                 <View style={[styles.pilula, { backgroundColor: `${META[n].cor}33` }]}>
-                  <Text style={styles.pilulaEmoji}>{EMOJI_TAG[n]}</Text>
+                  {!!ICONE_TAG[n] && <Feather name={ICONE_TAG[n] as any} size={13} color={META[n].cor} />}
                   <Text style={[styles.pilulaTxt, { color: META[n].cor }]}>{s.tag}</Text>
                 </View>
               )}
@@ -212,8 +213,10 @@ export default function Onboarding() {
                 <View style={styles.grupo}>
                   {s.itens.map((txt, k) => (
                     <View key={k} style={styles.item}>
-                      <View style={[styles.itemCirculo, { backgroundColor: `${META[n].cor}33` }]}>
-                        <Text style={styles.itemEmoji}>{META[n].itens[k]}</Text>
+                      <View style={[styles.itemCirculo, { backgroundColor: META[n].cor }]}>
+                        {META[n].itens[k] === '18+'
+                          ? <Text style={styles.item18}>18+</Text>
+                          : <Feather name={META[n].itens[k] as any} size={19} color="#FFFFFF" />}
                       </View>
                       <View style={[styles.itemMiolo, k < s.itens.length - 1 && styles.itemBorda]}>
                         <Text style={styles.itemTxt}>{txt}</Text>
@@ -259,7 +262,6 @@ const styles = StyleSheet.create({
   conteudo: { paddingHorizontal: 16 },
   pilula: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 5, marginBottom: 10 },
   pilulaPonto: { width: 7, height: 7, borderRadius: 4 },
-  pilulaEmoji: { fontSize: 13 },
   pilulaTxt: { fontSize: 12, fontWeight: '800', letterSpacing: 0.2 },
   titulo: { color: '#FFFFFF', fontSize: 22, fontWeight: '800', lineHeight: 28, letterSpacing: -0.2, marginBottom: 16, textShadowColor: 'rgba(0,0,0,0.45)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 6 },
   cartao: { borderRadius: 26, padding: 18 },
@@ -278,7 +280,7 @@ const styles = StyleSheet.create({
   itemMiolo: { flex: 1, paddingVertical: 14, paddingRight: 14 },
   itemBorda: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(255,255,255,0.08)' },
   itemCirculo: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  itemEmoji: { fontSize: 19 },
+  item18: { color: '#FFFFFF', fontSize: 13, fontWeight: '900' },
   itemTxt: { color: '#FFFFFF', fontSize: 14.5, lineHeight: 20, fontWeight: '600' },
   rodape: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 16, paddingTop: 12, backgroundColor: 'rgba(11,11,14,0.94)' },
   pontos: { flexDirection: 'row', justifyContent: 'center', gap: 7, marginBottom: 14 },

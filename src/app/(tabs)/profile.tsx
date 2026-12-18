@@ -880,16 +880,15 @@ export default function ProfileScreen() {
           {!session?.user?.is_anonymous && (
             <>
               <Text style={styles.grupoTituloNovo}>{t('conta.seuNegocio')}</Text>
-              <View style={styles.grupoNovo}>
-                <Pressable style={({ pressed }) => [styles.linhaNova, { minHeight: 64 }, pressed && { backgroundColor: '#2A2142' }]} onPress={() => router.push('/acesso-equipe' as any)} accessibilityRole="link" accessibilityLabel={`${t('conta.negocioTit')} ${t('conta.negocioSub')}`}>
-                  <View style={[styles.iconeNovo, { backgroundColor: '#D0206F' }]}><Feather name="briefcase" size={15} color="#FFF" /></View>
-                  <View style={{ flex: 1, gap: 2 }}>
-                    <Text style={[styles.linhaNovaTxt, { flex: 0 }]}>{t('conta.negocioTit')}</Text>
-                    <Text style={{ color: '#B8B0C8', fontSize: 12 }}>{t('conta.negocioSub')}</Text>
-                  </View>
-                  <Feather name="chevron-right" size={16} color="#8E86A3" />
-                </Pressable>
-              </View>
+              {/* 18/12/2026 (Andrea): mesmo formato dos cartões de cima (Privacidade, App), na cor rosa */}
+              <Pressable style={({ pressed }) => [styles.grupoCabeca, { backgroundColor: '#D0206F24', borderColor: '#D0206F55' }, pressed && { opacity: 0.8 }]} onPress={() => router.push('/acesso-equipe' as any)} accessibilityRole="link" accessibilityLabel={`${t('conta.negocioTit')} ${t('conta.negocioSub')}`}>
+                <View style={[styles.iconeNovo, { backgroundColor: '#D0206F' }]}><Feather name="briefcase" size={15} color="#FFF" /></View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.grupoCabecaTxt} numberOfLines={1}>{t('conta.negocioTit')}</Text>
+                  <Text style={styles.grupoResumo} numberOfLines={1}>{t('conta.negocioSub')}</Text>
+                </View>
+                <Feather name="chevron-right" size={18} color="#CFC6E4" />
+              </Pressable>
             </>
           )}
           {isLogado && (
