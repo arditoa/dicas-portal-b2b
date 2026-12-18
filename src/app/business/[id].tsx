@@ -1816,7 +1816,7 @@ export default function BusinessDetailScreen() {
             {/* Botões: principal (modelo do Fazer check-in, compacto) + Salvar. Rota e WhatsApp ficam no rodapé. */}
             {!!principal && (
               <View style={pn.botoes}>
-                <BotaoPrincipal style={{ flex: 1 }} icone={principal.icone} titulo={principal.titulo} onPress={principal.acao} rotulo={principal.rotulo} />
+                <BotaoPrincipal style={{ flex: 1 }} textoMenor icone={principal.icone} titulo={principal.titulo} onPress={principal.acao} rotulo={principal.rotulo} />
                 {botaoSalvar(false)}
               </View>
             )}

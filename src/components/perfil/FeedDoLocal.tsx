@@ -42,12 +42,15 @@ export function AbasFeed({ abas, aba, aoMudar }: { abas: Aba[]; aba: Aba; aoMuda
         const on = a === aba;
         const nome = a === 'fotos' && tres ? 'Fotos' : NOME_ABA[a];
         return (
-          <Pressable key={a} onPress={() => aoMudar(a)} style={[s.aba, a === 'quem' && { flex: 1.9 }, on && s.abaOn]} accessibilityRole="tab" accessibilityState={{ selected: on }}
+          <Pressable key={a} onPress={() => aoMudar(a)} style={[s.aba, tres && s.abaTres, on && s.abaOn]} accessibilityRole="tab" accessibilityState={{ selected: on }}
             accessibilityLabel={a === 'quem' ? 'Quem está aqui, em breve' : nome}>
             {!tres && <Feather name={a === 'fotos' ? 'grid' : a === 'produtos' ? 'shopping-bag' : a === 'roteiros' ? 'map' : a === 'shows' ? 'mic' : 'calendar'} size={15} color={on ? C.texto : C.fraco} />}
-            <Text style={[s.abaTxt, on && { color: C.texto }]} numberOfLines={1}>{nome}</Text>
-            {/* Parte 2: quando o recurso for ligado, a etiqueta vira um contador rosa com o número de visíveis */}
-            {a === 'quem' && <View style={s.emBreve}><Text style={s.emBreveTxt}>EM BREVE</Text></View>}
+            {/* 18/12 (Andrea): 3 abas do mesmo tamanho, texto centralizado; o "EM BREVE" fica pequeno, embaixo do nome.
+                Parte 2: quando o recurso for ligado, vira um contador rosa com o número de visíveis. */}
+            <View style={s.abaMiolo}>
+              <Text style={[s.abaTxt, on && { color: C.texto }]} numberOfLines={1}>{nome}</Text>
+              {a === 'quem' && <Text style={s.emBreveTxt}>EM BREVE</Text>}
+            </View>
           </Pressable>
         );
       })}
@@ -257,8 +260,9 @@ const s = StyleSheet.create({
   aba: { flex: 1, minHeight: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderBottomWidth: 2, borderBottomColor: 'transparent' },
   abaOn: { borderBottomColor: C.rosa },
   abaTxt: { color: C.fraco, fontSize: 14, fontWeight: '700', flexShrink: 1 },
-  emBreve: { backgroundColor: C.amarelo, borderRadius: 4, paddingHorizontal: 4, paddingVertical: 1 },
-  emBreveTxt: { color: '#1A1300', fontSize: 8.5, fontWeight: '900', letterSpacing: 0.4 },
+  abaTres: { minHeight: 52 },
+  abaMiolo: { alignItems: 'center', justifyContent: 'center', flexShrink: 1 },
+  emBreveTxt: { color: C.amarelo, fontSize: 9, fontWeight: '900', letterSpacing: 0.8, marginTop: 2 },
   grade: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, rowGap: 10 },
   celula: { borderRadius: 10, overflow: 'hidden', backgroundColor: C.cartao, alignItems: 'center', justifyContent: 'center' },
   play: { width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center' },
