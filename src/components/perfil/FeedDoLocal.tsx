@@ -19,27 +19,35 @@ import { CORES_PERFIL as C } from './cores';
 import FolhaAtalho from './FolhaAtalho';
 
 export type TipoPerfil = 'bar' | 'festa' | 'loja' | 'servico' | 'saude' | 'turismo' | 'artista';
-export type Aba = 'agenda' | 'festas' | 'produtos' | 'roteiros' | 'shows' | 'fotos';
+export type Aba = 'agenda' | 'festas' | 'produtos' | 'roteiros' | 'shows' | 'quem' | 'fotos';
 export type Midia = { url: string; video: boolean; capa?: string | null };
 
-const NOME_ABA: Record<Aba, string> = { agenda: 'Agenda', festas: 'Festas', produtos: 'Produtos', roteiros: 'Roteiros', shows: 'Shows', fotos: 'Fotos e vídeos' };
+const NOME_ABA: Record<Aba, string> = { agenda: 'Agenda', festas: 'Festas', produtos: 'Produtos', roteiros: 'Roteiros', shows: 'Shows', quem: 'Quem está aqui', fotos: 'Fotos e vídeos' };
 
-/** Primeira aba de cada tipo (null = só Fotos e vídeos). Loja só tem Produtos com catálogo. */
-export function abasDoPerfil(tipo: TipoPerfil, temCatalogo: boolean): Aba[] {
+/** Primeira aba de cada tipo (null = só Fotos e vídeos). Loja só tem Produtos com catálogo.
+ *  18/12/2026 (ajuste): casas com check-in ganham a aba "Quem está aqui" no meio (Agenda · Quem está aqui · Fotos). */
+export function abasDoPerfil(tipo: TipoPerfil, temCatalogo: boolean, comCheckin = false): Aba[] {
   const primeira: Aba | null = tipo === 'bar' ? 'agenda' : tipo === 'festa' ? 'festas' : tipo === 'loja' ? (temCatalogo ? 'produtos' : null)
     : tipo === 'turismo' ? 'roteiros' : tipo === 'artista' ? 'shows' : null;
+  if (comCheckin) return primeira ? [primeira, 'quem', 'fotos'] : ['quem', 'fotos'];
   return primeira ? [primeira, 'fotos'] : ['fotos'];
 }
 
 export function AbasFeed({ abas, aba, aoMudar }: { abas: Aba[]; aba: Aba; aoMudar: (a: Aba) => void }) {
+  // com 3 abas: rótulos curtos ("Fotos") e sem ícone, para caber o "Quem está aqui" com a etiqueta EM BREVE
+  const tres = abas.length >= 3;
   return (
     <View style={s.abas} accessibilityRole="tablist">
       {abas.map((a) => {
         const on = a === aba;
+        const nome = a === 'fotos' && tres ? 'Fotos' : NOME_ABA[a];
         return (
-          <Pressable key={a} onPress={() => aoMudar(a)} style={[s.aba, on && s.abaOn]} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={NOME_ABA[a]}>
-            <Feather name={a === 'fotos' ? 'grid' : a === 'produtos' ? 'shopping-bag' : a === 'roteiros' ? 'map' : a === 'shows' ? 'mic' : 'calendar'} size={15} color={on ? C.texto : C.fraco} />
-            <Text style={[s.abaTxt, on && { color: C.texto }]}>{NOME_ABA[a]}</Text>
+          <Pressable key={a} onPress={() => aoMudar(a)} style={[s.aba, a === 'quem' && { flex: 1.9 }, on && s.abaOn]} accessibilityRole="tab" accessibilityState={{ selected: on }}
+            accessibilityLabel={a === 'quem' ? 'Quem está aqui, em breve' : nome}>
+            {!tres && <Feather name={a === 'fotos' ? 'grid' : a === 'produtos' ? 'shopping-bag' : a === 'roteiros' ? 'map' : a === 'shows' ? 'mic' : 'calendar'} size={15} color={on ? C.texto : C.fraco} />}
+            <Text style={[s.abaTxt, on && { color: C.texto }]} numberOfLines={1}>{nome}</Text>
+            {/* Parte 2: quando o recurso for ligado, a etiqueta vira um contador rosa com o número de visíveis */}
+            {a === 'quem' && <View style={s.emBreve}><Text style={s.emBreveTxt}>EM BREVE</Text></View>}
           </Pressable>
         );
       })}
@@ -52,7 +60,7 @@ type Pacote = { id: string; nome: string; preco_de: number | null; foto_url: str
 const reais = (n: number | null) => (n == null ? null : `R$ ${Number(n).toFixed(2).replace('.', ',')}`);
 
 export function ConteudoFeed({
-  aba, primeira, localId, nomeCasa, tipo, fixados, midias, site, userId, pedirLogin, aoAbrirVideo,
+  aba, primeira, localId, nomeCasa, tipo, fixados, midias, site, userId, pedirLogin, aoAbrirVideo, quem, primeiroQuadradoFotos,
 }: {
   aba: Aba;
   /** a 1ª aba (onde ficam os fixos) */
@@ -67,6 +75,10 @@ export function ConteudoFeed({
   userId: string | null;
   pedirLogin: () => void;
   aoAbrirVideo: (url: string) => void;
+  /** conteúdo da aba "Quem está aqui" */
+  quem?: React.ReactNode;
+  /** 1º quadrado da aba Fotos (ex.: "Sua foto · Guarde e envie para a casa"), no tamanho da célula */
+  primeiroQuadradoFotos?: (tamanho: { largura: number; altura: number }) => React.ReactNode;
 }) {
   const router = useRouter();
   const { width } = useWindowDimensions();
@@ -191,9 +203,14 @@ export function ConteudoFeed({
         {pacotes.length === 0 && <Text style={s.vazio}>Nenhum roteiro ainda</Text>}
       </>
     );
+  } else if (aba === 'quem') {
+    corpo = quem ?? null;
   } else {
     const todas = [...fixosAqui.map((m) => ({ m, fixo: true })), ...midias.map((m) => ({ m, fixo: false }))];
-    corpo = todas.length ? <View style={s.grade}>{todas.map((x, i) => celulaMidia(x.m, x.fixo, i))}</View> : <Text style={s.vazio}>Nenhuma foto ainda</Text>;
+    const primeiro = primeiroQuadradoFotos?.({ largura: lado3, altura: Math.round(lado3 * 1.25) }) ?? null;
+    corpo = todas.length || primeiro
+      ? <View style={s.grade}>{primeiro}{todas.map((x, i) => celulaMidia(x.m, x.fixo, i))}</View>
+      : <Text style={s.vazio}>Nenhuma foto ainda</Text>;
   }
 
   // Folha do dia da agenda do bar: flyer grande, dia/hora, Eu vou · Reservar · Compartilhar.
@@ -239,7 +256,9 @@ const s = StyleSheet.create({
   abas: { flexDirection: 'row', backgroundColor: C.fundo, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.borda, paddingHorizontal: 16 },
   aba: { flex: 1, minHeight: 46, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderBottomWidth: 2, borderBottomColor: 'transparent' },
   abaOn: { borderBottomColor: C.rosa },
-  abaTxt: { color: C.fraco, fontSize: 14, fontWeight: '700' },
+  abaTxt: { color: C.fraco, fontSize: 14, fontWeight: '700', flexShrink: 1 },
+  emBreve: { backgroundColor: C.amarelo, borderRadius: 4, paddingHorizontal: 4, paddingVertical: 1 },
+  emBreveTxt: { color: '#1A1300', fontSize: 8.5, fontWeight: '900', letterSpacing: 0.4 },
   grade: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, rowGap: 10 },
   celula: { borderRadius: 10, overflow: 'hidden', backgroundColor: C.cartao, alignItems: 'center', justifyContent: 'center' },
   play: { width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center' },

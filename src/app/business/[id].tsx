@@ -60,7 +60,7 @@ import { abrirWhatsApp } from '../../utils/abrirWhatsApp';
 // 18/12/2026 — perfil do local no novo formato (docs/PEDIDO_PERFIL_E_QUEM_ESTA_AQUI_18-12.md, Parte 1)
 import AnelDegrade from '../../components/perfil/AnelDegrade';
 import CardapioConteudo from '../../components/CardapioConteudo';
-import CartaoQuemEstaAqui from '../../components/perfil/CartaoQuemEstaAqui';
+import { AbaQuemEstaAqui } from '../../components/perfil/CartaoQuemEstaAqui';
 import { CORES_PERFIL as CP } from '../../components/perfil/cores';
 import { Aba, AbasFeed, abasDoPerfil, ConteudoFeed, Midia, TipoPerfil } from '../../components/perfil/FeedDoLocal';
 import FolhaAtalho from '../../components/perfil/FolhaAtalho';
@@ -84,7 +84,8 @@ function tipoDoPerfil(categoria: string): TipoPerfil {
 
 // Ordem das bolinhas por tipo (o pedido de 18/12). Só aparecem as que têm conteúdo.
 const ORDEM_BOLINHAS: Record<TipoPerfil, string[]> = {
-  bar: ['beneficios', 'fidelidade', 'enquete', 'cardapio', 'horarios', 'endereco', 'instagram', 'sobre'],
+  // 18/12 (Andrea): Fidelidade fica dentro de Benefícios; ordem fixa.
+  bar: ['beneficios', 'cardapio', 'horarios', 'endereco', 'enquete', 'instagram', 'sobre'],
   festa: ['ingressos', 'endereco', 'instagram', 'sobre'],
   loja: ['cupom', 'horarios', 'endereco', 'instagram', 'sobre'],
   servico: ['onde_atende', 'cupom', 'horarios', 'endereco', 'instagram', 'sobre'],
@@ -859,6 +860,7 @@ export default function BusinessDetailScreen() {
   const [folha, setFolha] = useState<number | null>(null);
   const [aba, setAba] = useState<Aba | null>(null);
   const [bioAberta, setBioAberta] = useState(false);
+  const [bioLonga, setBioLonga] = useState(false);
   // Saiu da página (ex.: abriu uma festa a partir da folha): fecha a bolinha aberta.
   useFocusEffect(useCallback(() => () => setFolha(null), []));
   const localCategoria = local?.categoria;
@@ -1295,10 +1297,10 @@ export default function BusinessDetailScreen() {
     // ----- bolinhas -----
     const comCheckin = tipoPerfil === 'bar' || (tipoPerfil === 'festa' && local.lat != null && local.lng != null);
     const temCupons = pago && cupons.length > 0;
-    const temBenef = (pago && (cupons.length > 0 || !!acaoAqui)) || !!festaVip;
+    const temBenef = (pago && (cupons.length > 0 || !!acaoAqui)) || !!festaVip || (tipoPerfil === 'bar' && !!fid);
     const atendTxt = ex?.atendimento === 'presencial' ? 'No local' : ex?.atendimento === 'online' ? 'Online' : ex?.atendimento === 'ambos' ? 'No local e online' : null;
     const defs: Record<string, BolinhaDef | null> = {
-      beneficios: temBenef ? { chave: 'beneficios', titulo: 'Seus benefícios aqui', curto: 'Benefícios', icone: 'tag', cor: '#F59E0B', corIcone: '#1A1300', sigla: cupomAgora ? siglaDoCupom(cupomAgora.titulo) : undefined, assinatura: assinatura([cupons.map((c) => [c.id, c.titulo, c.dias_semana, c.hora_inicio, c.hora_fim]), acaoAqui?.id, festaVip?.lista.id]) } : null,
+      beneficios: temBenef ? { chave: 'beneficios', titulo: 'Seus benefícios aqui', curto: 'Benefícios', icone: 'tag', cor: '#F59E0B', corIcone: '#1A1300', sigla: cupomAgora ? siglaDoCupom(cupomAgora.titulo) : undefined, assinatura: assinatura([cupons.map((c) => [c.id, c.titulo, c.dias_semana, c.hora_inicio, c.hora_fim]), acaoAqui?.id, festaVip?.lista.id, fid?.programa_id, fid?.recompensa, fid?.visitas_necessarias]) } : null,
       cupom: temCupons ? { chave: 'cupom', titulo: 'Cupom', curto: 'Cupom', icone: 'tag', cor: '#F59E0B', corIcone: '#1A1300', sigla: siglaDoCupom(cupons[0].titulo), assinatura: assinatura(cupons.map((c) => [c.id, c.titulo, c.dias_semana, c.hora_inicio, c.hora_fim])) } : null,
       fidelidade: fid ? { chave: 'fidelidade', titulo: fid.nome || 'Cartão fidelidade', curto: 'Fidelidade', icone: 'gift', cor: COR.roxo, sigla: user ? `${Math.min(fid.visitas, fid.visitas_necessarias)}/${fid.visitas_necessarias}` : undefined, assinatura: assinatura([fid.programa_id, fid.recompensa, fid.visitas_necessarias, fid.beneficio_vip]) } : null,
       enquete: pago && ex?.enquete ? { chave: 'enquete', titulo: 'Enquete da casa', curto: 'Enquete', icone: 'bar-chart-2', cor: COR.verde, corIcone: '#0B2A1F', assinatura: assinatura(ex.enquete) } : null,
@@ -1321,7 +1323,8 @@ export default function BusinessDetailScreen() {
     const naOrdem = ORDEM_BOLINHAS[tipoPerfil].map((k) => defs[k]).filter((b): b is BolinhaDef => !!b);
     const ehNova = (b: BolinhaDef, v: Record<string, string> | null) => !!v && v[b.chave] !== b.assinatura;
     // A ordem usa o que estava visto ao abrir a página (não pula enquanto a pessoa navega); o anel some na hora.
-    const bolinhas = vistasIniciais ? [...naOrdem.filter((b) => ehNova(b, vistasIniciais)), ...naOrdem.filter((b) => !ehNova(b, vistasIniciais))] : naOrdem;
+    // 18/12 (Andrea): ordem fixa; a novidade só aparece no anel rosa.
+    const bolinhas = naOrdem;
     const novas = new Set(bolinhas.filter((b) => ehNova(b, vistas)).map((b) => b.chave));
     const naFolha = bolinhas.filter((b) => b.chave !== 'instagram');
     const verBolinha = (b: BolinhaDef) => { void marcarVista(local.id, b.chave, b.assinatura).then(setVistas); };
@@ -1574,6 +1577,8 @@ export default function BusinessDetailScreen() {
                 ) : null}
                 {linhaVip}
               </GrupoLista>
+              {/* 18/12 (Andrea): o cartão fidelidade mora dentro de Benefícios */}
+              {tipoPerfil === 'bar' && fid ? <View style={{ marginTop: 12 }}>{blocoFidelidade()}</View> : null}
               {pago && <Text style={styles.comoUsarTxt}>Faça o <Text style={styles.passoForte}>check-in</Text> ao chegar e mostre a tela para a equipe.</Text>}
             </>
           );
@@ -1660,7 +1665,7 @@ export default function BusinessDetailScreen() {
 
     // ----- feed -----
     const temCatalogo = (ex?.produtos || 0) > 0;
-    const abas = abasDoPerfil(tipoPerfil, temCatalogo);
+    const abas = abasDoPerfil(tipoPerfil, temCatalogo, comCheckin);
     const abaAtual: Aba = aba && abas.includes(aba) ? aba : abas[0];
     const capaDoVideo = local.galeria_fotos?.[0] || local.foto_capa_url || null;
     const premium = publicaRecursosPremium(local);
@@ -1783,12 +1788,20 @@ export default function BusinessDetailScreen() {
               )}
             </View>
 
-            {/* Bio: 3 linhas, "mais" expande */}
+            {/* Bio: 3 linhas; o botão + / − só aparece quando o texto passa de 3 linhas (18/12, Andrea) */}
             {!!local.descricao?.trim() && (
-              <Pressable onPress={() => setBioAberta((v) => !v)} accessibilityRole="button" accessibilityLabel={bioAberta ? 'Mostrar menos da descrição' : 'Mostrar a descrição toda'} style={{ marginTop: 10 }}>
-                <Text style={pn.bio} numberOfLines={bioAberta ? undefined : 3}>{local.descricao.trim()}</Text>
-                {local.descricao.trim().length > 120 && <Text style={pn.mais}>{bioAberta ? 'menos' : 'mais'}</Text>}
-              </Pressable>
+              <View style={{ marginTop: 10 }}>
+                {/* medida invisível: conta as linhas do texto inteiro */}
+                <Text style={[pn.bio, pn.bioMedida]} onTextLayout={(e) => setBioLonga(e.nativeEvent.lines.length > 3)} accessible={false} importantForAccessibility="no-hide-descendants">{local.descricao.trim()}</Text>
+                <Pressable disabled={!bioLonga} onPress={() => setBioAberta((v) => !v)} accessibilityRole={bioLonga ? 'button' : 'text'} accessibilityLabel={bioLonga ? (bioAberta ? 'Mostrar menos da descrição' : 'Mostrar a descrição toda') : undefined} style={pn.bioLinha}>
+                  <Text style={[pn.bio, { flex: 1 }]} numberOfLines={bioAberta ? undefined : 3}>{local.descricao.trim()}</Text>
+                  {bioLonga && (
+                    <View style={pn.bioMais}>
+                      <Feather name={bioAberta ? 'minus' : 'plus'} size={16} color={CP.texto} />
+                    </View>
+                  )}
+                </Pressable>
+              </View>
             )}
 
             {/* Linha do benefício */}
@@ -1835,14 +1848,10 @@ export default function BusinessDetailScreen() {
             {/* 3. Bolinhas de informação */}
             {bolinhas.length > 0 && <View style={{ marginTop: 18 }}><FileiraBolinhas itens={bolinhas} novas={novas} aoAbrir={abrirBolinha} /></View>}
 
-            {/* 7. Quem está aqui agora — EM BREVE */}
-            {comCheckin && (
-              <CartaoQuemEstaAqui localId={local.id} userId={user?.id ?? null} pedirLogin={() => exigirLogin('Crie sua conta ou entre para receber o aviso.')} />
-            )}
-
-            {/* Foto da galera (Premium/Fundador), como na página anterior */}
-            {premium && <View style={{ marginTop: 12 }}><FotoDaGalera localId={local.id} nomeCasa={local.nome} miniatura /></View>}
+            {/* 18/12/2026 (ajuste): logo abaixo das bolinhas vêm as abas, sem nada no meio. O "Quem está aqui" virou aba
+                e o "Sua foto" virou o 1º quadrado da aba Fotos. */}
             {!comAbas && <View style={{ marginTop: 8 }}><TituloSecao texto="Fotos e vídeos" /></View>}
+            {comAbas && <View style={{ height: 14 }} />}
           </View>
 
           {/* 5. Feed com abas (a barra de abas fica presa no topo ao rolar) */}
@@ -1859,6 +1868,9 @@ export default function BusinessDetailScreen() {
             userId={user?.id ?? null}
             pedirLogin={() => exigirLogin('Crie sua conta ou entre para marcar que vai.')}
             aoAbrirVideo={(u) => void Linking.openURL(u)}
+            quem={comCheckin ? <AbaQuemEstaAqui localId={local.id} userId={user?.id ?? null} pedirLogin={() => exigirLogin('Crie sua conta ou entre para receber o aviso.')} /> : undefined}
+            // Foto da galera (Premium/Fundador, a mesma regra de antes), como 1º quadrado tracejado da aba Fotos
+            primeiroQuadradoFotos={premium ? (t) => <FotoDaGalera localId={local.id} nomeCasa={local.nome} miniatura tamanhoMini={t} /> : undefined}
           />
         </ScrollView>
 
@@ -2556,6 +2568,9 @@ const pn = StyleSheet.create({
   nome: { flex: 1, color: CP.texto, fontSize: 22, lineHeight: 27, fontWeight: '800' },
   bio: { color: '#DCD5E8', fontSize: 14.5, lineHeight: 21 },
   mais: { color: CP.fraco, fontSize: 14, fontWeight: '700', marginTop: 2 },
+  bioMedida: { position: 'absolute', left: 0, right: 44, opacity: 0 },
+  bioLinha: { flexDirection: 'row', alignItems: 'flex-end', gap: 12 },
+  bioMais: { width: 32, height: 32, borderRadius: 16, backgroundColor: '#251F3A', borderWidth: 1, borderColor: '#3A3352', alignItems: 'center', justifyContent: 'center' },
   beneficio: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 12, minHeight: 44, paddingHorizontal: 12, borderRadius: 12, backgroundColor: 'rgba(245,196,81,0.10)', borderWidth: 1, borderColor: 'rgba(245,196,81,0.30)' },
   beneficioTxt: { flex: 1, color: CP.texto, fontSize: 14, fontWeight: '700' },
   botoes: { flexDirection: 'row', gap: 8, marginTop: 12 },

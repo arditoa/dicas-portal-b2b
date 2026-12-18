@@ -3,11 +3,12 @@
 // A casa nunca vê quem pediu; a equipe vê só o total (Modo equipe › Resumo).
 import { Feather } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, StyleProp, StyleSheet, Text, View, ViewStyle, useWindowDimensions } from 'react-native';
+import Svg, { Circle, Defs, Ellipse, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { supabase } from '../../lib/supabase';
 import { CORES_PERFIL as C } from './cores';
 
-export default function CartaoQuemEstaAqui({ localId, userId, pedirLogin }: { localId: string; userId: string | null; pedirLogin: () => void }) {
+export default function CartaoQuemEstaAqui({ localId, userId, pedirLogin, style }: { localId: string; userId: string | null; pedirLogin: () => void; style?: StyleProp<ViewStyle> }) {
   const [pediu, setPediu] = useState(false);
   const [enviando, setEnviando] = useState(false);
 
@@ -30,7 +31,7 @@ export default function CartaoQuemEstaAqui({ localId, userId, pedirLogin }: { lo
   };
 
   return (
-    <View style={s.cartao}>
+    <View style={[s.cartao, style]}>
       <View style={s.linha}>
         <View style={s.icone}><Feather name="users" size={18} color="#FFF" /></View>
         <Text style={s.titulo} numberOfLines={1}>Quem está aqui agora</Text>
@@ -56,7 +57,64 @@ export default function CartaoQuemEstaAqui({ localId, userId, pedirLogin }: { lo
   );
 }
 
+// 18/12/2026 (ajuste) — aba "Quem está aqui" (EM BREVE): 6 cartazes 4:5 de EXEMPLO, desfocados (só degradês e
+// silhuetas desenhadas, nenhuma foto real), e por cima o cartão com "Me avise quando chegar".
+const PALETAS: [string, string, string][] = [
+  ['#F0498F', '#8B5CF6', '#FDBA74'], ['#8B5CF6', '#22D3EE', '#F0498F'], ['#F59E0B', '#F0498F', '#8B5CF6'],
+  ['#34D399', '#8B5CF6', '#F0498F'], ['#F0498F', '#F59E0B', '#22D3EE'], ['#6366F1', '#F0498F', '#34D399'],
+];
+
+function CartazDesfocado({ i, largura }: { i: number; largura: number }) {
+  const altura = Math.round(largura * 1.25);
+  const [a, b, c] = PALETAS[i % PALETAS.length];
+  const id = `qea${i}`;
+  return (
+    <View style={{ width: largura, height: altura, borderRadius: 10, overflow: 'hidden', backgroundColor: C.cartao }}>
+      <Svg width={largura} height={altura}>
+        <Defs>
+          <LinearGradient id={`${id}f`} x1="0" y1="0" x2="1" y2="1">
+            <Stop offset="0" stopColor={a} stopOpacity="0.55" />
+            <Stop offset="1" stopColor={b} stopOpacity="0.55" />
+          </LinearGradient>
+          <RadialGradient id={`${id}l`} cx="50%" cy="50%" r="50%">
+            <Stop offset="0" stopColor={c} stopOpacity="0.7" />
+            <Stop offset="1" stopColor={c} stopOpacity="0" />
+          </RadialGradient>
+          {/* silhueta "desfocada": borda que some aos poucos */}
+          <RadialGradient id={`${id}s`} cx="50%" cy="50%" r="50%">
+            <Stop offset="0" stopColor="#0F0B1A" stopOpacity="0.75" />
+            <Stop offset="0.7" stopColor="#0F0B1A" stopOpacity="0.45" />
+            <Stop offset="1" stopColor="#0F0B1A" stopOpacity="0" />
+          </RadialGradient>
+        </Defs>
+        <Rect x="0" y="0" width={largura} height={altura} fill={`url(#${id}f)`} />
+        <Circle cx={largura * (i % 2 ? 0.25 : 0.75)} cy={altura * 0.25} r={largura * 0.6} fill={`url(#${id}l)`} />
+        <Circle cx={largura / 2} cy={altura * 0.42} r={largura * 0.26} fill={`url(#${id}s)`} />
+        <Ellipse cx={largura / 2} cy={altura * 0.98} rx={largura * 0.52} ry={altura * 0.32} fill={`url(#${id}s)`} />
+      </Svg>
+    </View>
+  );
+}
+
+export function AbaQuemEstaAqui({ localId, userId, pedirLogin }: { localId: string; userId: string | null; pedirLogin: () => void }) {
+  const { width } = useWindowDimensions();
+  const lado = Math.floor((width - 32 - 8) / 3);
+  return (
+    <View>
+      <View style={s.grade} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        {Array.from({ length: 6 }).map((_, i) => <CartazDesfocado key={i} i={i} largura={lado} />)}
+      </View>
+      <View style={s.sobre} pointerEvents="box-none">
+        <CartaoQuemEstaAqui localId={localId} userId={userId} pedirLogin={pedirLogin} style={s.cartaoSobre} />
+      </View>
+    </View>
+  );
+}
+
 const s = StyleSheet.create({
+  grade: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
+  sobre: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, justifyContent: 'center', paddingHorizontal: 12 },
+  cartaoSobre: { marginTop: 0, backgroundColor: 'rgba(28,23,48,0.96)', borderWidth: 1, borderColor: C.borda },
   cartao: { marginTop: 16, backgroundColor: C.cartao, borderRadius: 16, padding: 14 },
   linha: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   icone: { width: 36, height: 36, borderRadius: 18, backgroundColor: C.roxo, alignItems: 'center', justifyContent: 'center' },

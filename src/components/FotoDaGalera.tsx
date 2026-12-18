@@ -19,7 +19,8 @@ function Caixa({ marcado, onTocar, children, desabilitado }: { marcado: boolean;
 }
 
 // 03/12/2026 — miniatura: vira a última foto da fileira "Fotos" da casa ("+ Sua foto"), em vez de um card à parte.
-export default function FotoDaGalera({ localId, nomeCasa, miniatura }: { localId: string; nomeCasa: string; miniatura?: boolean }) {
+// 18/12/2026: tamanhoMini = largura/altura do quadrado (1º quadrado da aba Fotos do perfil novo); sem ele, 120×120 como antes.
+export default function FotoDaGalera({ localId, nomeCasa, miniatura, tamanhoMini }: { localId: string; nomeCasa: string; miniatura?: boolean; tamanhoMini?: { largura: number; altura: number } }) {
   const router = useRouter();
   const { user } = useAuth();
   const [foto, setFoto] = useState<string | null>(null);
@@ -58,7 +59,7 @@ export default function FotoDaGalera({ localId, nomeCasa, miniatura }: { localId
   return (
     <>
       {miniatura ? (
-        <TouchableOpacity style={s.mini} onPress={() => void tirar()} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel="Foto da galera: tirar uma foto, guardar em Minhas memórias e, se quiser, enviar para a casa">
+        <TouchableOpacity style={[s.mini, tamanhoMini && { width: tamanhoMini.largura, height: tamanhoMini.altura, borderRadius: 10 }]} onPress={() => void tirar()} activeOpacity={0.85} accessibilityRole="button" accessibilityLabel="Foto da galera: tirar uma foto, guardar em Minhas memórias e, se quiser, enviar para a casa">
           <View style={s.miniIcone}><Feather name="camera" size={18} color="#FFF" /></View>
           <Text style={s.miniTit}>Sua foto</Text>
           <Text style={s.miniSub}>Guarde e envie para a casa</Text>

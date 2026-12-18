@@ -20,13 +20,13 @@ export type BolinhaDef = {
   assinatura: string;
 };
 
-export default function IconeBolinha({ def, tamanho = 64 }: { def: BolinhaDef; tamanho?: number }) {
+export default function IconeBolinha({ def, tamanho = 56 }: { def: BolinhaDef; tamanho?: number }) {
   const cor = def.corIcone || '#FFFFFF';
   return (
     <View style={{ width: tamanho, height: tamanho, borderRadius: tamanho / 2, backgroundColor: def.cor, alignItems: 'center', justifyContent: 'center' }}>
       {def.sigla
         ? <Text style={{ color: cor, fontSize: tamanho * 0.27, fontWeight: '900' }} numberOfLines={1}>{def.sigla}</Text>
-        : <Feather name={def.icone} size={Math.round(tamanho * 0.4)} color={cor} />}
+        : <Feather name={def.icone} size={Math.round(tamanho * 0.43)} color={cor} />}
     </View>
   );
 }
@@ -34,7 +34,7 @@ export default function IconeBolinha({ def, tamanho = 64 }: { def: BolinhaDef; t
 export function FileiraBolinhas({ itens, novas, aoAbrir }: { itens: BolinhaDef[]; novas: Set<string>; aoAbrir: (i: number) => void }) {
   if (!itens.length) return null;
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -16 }} contentContainerStyle={{ gap: 14, paddingHorizontal: 16, paddingVertical: 4 }}>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -16 }} contentContainerStyle={{ gap: 16, paddingHorizontal: 16, paddingVertical: 4 }}>
       {itens.map((b, i) => {
         const nova = novas.has(b.chave);
         return (
@@ -51,8 +51,8 @@ export function FileiraBolinhas({ itens, novas, aoAbrir }: { itens: BolinhaDef[]
 }
 
 const s = StyleSheet.create({
-  item: { width: 72, alignItems: 'center' },
-  // anel de 2 px + 2 px de respiro: a bolinha de 64 fica com 72 por fora
-  anel: { width: 72, height: 72, borderRadius: 36, borderWidth: 2, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
-  rotulo: { color: C.detalhe, fontSize: 12, fontWeight: '600', marginTop: 5, maxWidth: 72, textAlign: 'center' },
+  item: { width: 64, alignItems: 'center' },
+  // anel de 2 px + 2 px de respiro: a bolinha de 56 fica com 64 por fora (tamanho dos destaques do Instagram)
+  anel: { width: 64, height: 64, borderRadius: 32, borderWidth: 2, borderColor: 'transparent', alignItems: 'center', justifyContent: 'center' },
+  rotulo: { color: C.detalhe, fontSize: 12, fontWeight: '600', marginTop: 5, maxWidth: 68, textAlign: 'center' },
 });

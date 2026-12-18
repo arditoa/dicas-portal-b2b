@@ -5,6 +5,7 @@
 import { Loader2, Send } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
+import TextosProntosPush, { PALAVRAS_EXPOEM, TEM_LACUNA } from './TextosProntosPush';
 
 type Tipo = 'festas' | 'cupons' | 'lembretes' | 'novidades';
 const TIPOS: { v: Tipo; rotulo: string; dica: string }[] = [
@@ -83,6 +84,10 @@ export default function PainelPush() {
     setMsg(null);
     if (titulo.trim().length < 2 || corpo.trim().length < 2) {
       setMsg({ ok: false, texto: 'Preencha o título e a mensagem.' });
+      return;
+    }
+    if (TEM_LACUNA.test(titulo + corpo)) {
+      setMsg({ ok: false, texto: 'Troque o que está entre chaves, como {casa} ou {destino}, antes de enviar.' });
       return;
     }
     if (!soTeste) {
@@ -181,18 +186,30 @@ export default function PainelPush() {
           <p className="text-[11px] text-[#626274] mt-2">Usa só os gostos de festa de quem ligou "Dicas do seu jeito". Nunca orientação sexual nem identidade de gênero.</p>
         </div>
 
+        {/* 14/12/2026 — Textos prontos (fórmula iFood/Shein) que preenchem casa, festa, dia e hora */}
+        <TextosProntosPush tipo={tipo} aoAplicar={(t, c, r) => { setTitulo(t); setCorpo(c); setRota(r ?? ''); }} />
+
         <div>
-          <label className="text-xs font-bold text-[#A0A0B2]">Título ({titulo.length}/60)</label>
-          <input className={`${campo} mt-1.5`} maxLength={60} value={titulo} onChange={(e) => setTitulo(e.target.value)} placeholder="Ex.: Sábado tem festa!" />
+          <label className="text-xs font-bold text-[#A0A0B2]">Título ({titulo.length}/35 ideal · máx. 60)</label>
+          <input className={`${campo} mt-1.5`} maxLength={60} value={titulo} onChange={(e) => setTitulo(e.target.value)} placeholder="Ex.: Já tem rolê pra sábado?" />
+          {titulo.length > 35 && <p className="text-[11px] text-[#F59E0B] mt-1">Acima de 35 caracteres o celular corta o título com "…".</p>}
         </div>
         <div>
-          <label className="text-xs font-bold text-[#A0A0B2]">Mensagem ({corpo.length}/170)</label>
-          <textarea className={`${campo} mt-1.5 h-24`} maxLength={170} value={corpo} onChange={(e) => setCorpo(e.target.value)} placeholder="Texto curto e direto. Sem promessas que você não possa cumprir." />
+          <label className="text-xs font-bold text-[#A0A0B2]">Mensagem ({corpo.length}/90 ideal · máx. 170)</label>
+          <textarea className={`${campo} mt-1.5 h-24`} maxLength={170} value={corpo} onChange={(e) => setCorpo(e.target.value)} placeholder="Um benefício e um prazo. Ex.: 20% OFF na sua conta até 22h." />
+          {corpo.length > 90 && <p className="text-[11px] text-[#F59E0B] mt-1">Acima de 90 caracteres a tela bloqueada mostra só o começo.</p>}
+          {PALAVRAS_EXPOEM.test(titulo + ' ' + corpo) && (
+            <p className="text-[11px] text-[#F59E0B] mt-1">Cuidado: o aviso aparece na tela bloqueada para quem estiver olhando o celular. Evite palavras que exponham a pessoa (ex.: LGBT, gay, sapatão).</p>
+          )}
+          {TEM_LACUNA.test(titulo + corpo) && <p className="text-[11px] text-[#F59E0B] mt-1">Ainda falta trocar o que está entre chaves.</p>}
         </div>
         <div>
           <label className="text-xs font-bold text-[#A0A0B2]">Ao tocar, abrir</label>
           <select className={`${campo} mt-1.5`} value={rota} onChange={(e) => setRota(e.target.value)}>
             {DESTINOS.map((d) => <option key={d.v} value={d.v}>{d.rotulo}</option>)}
+            {rota && !DESTINOS.some((d) => d.v === rota) && (
+              <option value={rota}>{rota.startsWith('/evento/') ? 'Página da festa escolhida' : rota.startsWith('/business/') ? 'Página da casa escolhida' : rota}</option>
+            )}
           </select>
         </div>
 
