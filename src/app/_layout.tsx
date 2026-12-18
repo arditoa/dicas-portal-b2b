@@ -10,6 +10,7 @@ import { ModoParceiroProvider } from '../lib/modoParceiro';
 import EntradaModoParceiro from '../components/EntradaModoParceiro';
 import { configurarNotificacoes, ouvirToqueNaNotificacao } from '../lib/push';
 import { ligarAlertaNoNavegador } from '../lib/alertaWeb';
+import { AtualizacaoRapida } from '../lib/atualizacaoRapida';
 
 ligarAlertaNoNavegador();
 
@@ -50,6 +51,7 @@ export default function RootLayout() {
               <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
               <Stack.Screen name="parceiro" options={{ headerShown: false }} />
             </Stack>
+            <AtualizacaoRapida />
           </ModoParceiroProvider>
         </AuthProvider>
       </I18nProvider>

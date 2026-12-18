@@ -13,6 +13,9 @@ import { registrarCliqueWhatsapp } from '../lib/analytics';
 import { abrirWhatsApp } from '../utils/abrirWhatsApp';
 import { TITULO_SECAO } from '../constants/theme';
 import ZoomImagem from './ZoomImagem';
+import BotaoReservar, { EspacoReservar } from './BotaoReservar';
+import { minhasReservas, podeReservarNoDia, StatusReserva } from '../lib/reservaDia';
+import { useAuth } from '../lib/authContext';
 
 type Linha = { chave: string; dia: string; ordem: number; titulo: string; hora: string | null; festaId: string | null; temFlyer?: boolean };
 type Flyer = { id: string; titulo: string; quando: string; foto: string; festa: boolean; agendaId?: string; data?: string; lista?: boolean; link?: string | null;
@@ -36,6 +39,9 @@ export default function OQueRolaAqui({ localId, cor = '#E1306C', titulo = 'O que
   // 17/12/2026 — "Reservar" em cada dia, se a casa recebe reservas (Meu espaço › Reservas) naquele dia da semana.
   const [reserva, setReserva] = useState<{ modo: string; whatsapp: string | null; dias: number[] } | null>(null);
   const [naLista, setNaLista] = useState<Set<string>>(new Set()); // "agendaId:data" em que a pessoa já está na lista
+  const { user } = useAuth();
+  const [reservado, setReservado] = useState<Record<string, StatusReserva>>({}); // "local:data" → status da reserva da pessoa
+  useEffect(() => { void minhasReservas(user?.id, [localId]).then(setReservado); }, [user?.id, localId]);
 
   useEffect(() => {
     let vivo = true;
@@ -143,19 +149,8 @@ export default function OQueRolaAqui({ localId, cor = '#E1306C', titulo = 'O que
     ]);
   };
   const diaDo = (f: Flyer) => f.data || null;
-  const podeReservar = (f: Flyer) => {
-    const d = diaDo(f);
-    if (!reserva || !d) return false;
-    const [a, m, dd] = d.split('-').map(Number);
-    return !reserva.dias.length || reserva.dias.includes(new Date(a, m - 1, dd).getDay());
-  };
-  const reservar = (f: Flyer) => {
-    if (!reserva) return;
-    const d = diaDo(f);
-    if (reserva.modo === 'app') return router.push({ pathname: `/reserva/${localId}`, params: d ? { dia: d } : {} } as any);
-    registrarCliqueWhatsapp(localId);
-    void abrirWhatsApp(reserva.whatsapp, `Oi! Vi no app Dicas LGBT+ e quero reservar para ${f.quando.split(' · ')[0].toLowerCase()} (${f.titulo}). Somos __ pessoas.`);
-  };
+  // 17/12/2026: dia aceito pela casa e de hoje em diante (lib/reservaDia). Festa com ingresso usa o Ingresso.
+  const podeReservar = (f: Flyer) => !(f.ingresso && /^https?:/i.test(f.ingresso)) && podeReservarNoDia(reserva as any, diaDo(f));
   const euVou = async (f: Flyer) => {
     try {
       await marcar(f.festa ? { evento: f.id } : { agenda: f.agendaId!, data: f.data! });
@@ -167,6 +162,7 @@ export default function OQueRolaAqui({ localId, cor = '#E1306C', titulo = 'O que
 
   if (!linhas || (linhas.length === 0 && !cartaz && flyers.length === 0)) return null;
   const visiveis = todas ? linhas : linhas.slice(0, 4);
+  const algumReserva = flyers.some(podeReservar);
   // 02/12/2026 — redesenho: título fora do cartão (igual às outras seções da página), o cartaz da semana
   // em destaque na largura toda (é o que a casa divulga e o público reconhece) e a lista dos dias embaixo,
   // com "Hoje" marcado. Antes: título dentro do cartão, cartaz pequeno e três linhas de texto repetidas.
@@ -216,12 +212,15 @@ export default function OQueRolaAqui({ localId, cor = '#E1306C', titulo = 'O que
                 );
                 // 17/12/2026 (Andrea: "não ficar feio"): Reservar e Ingresso viram um botão redondo na MESMA linha do "Eu vou",
                 // e todos os cartões ficam com a mesma altura (o cartaz da semana não tem reserva).
+                // 17/12/2026 (Andrea): Ingresso continua redondo na linha do "Eu vou"; Reservar ganhou texto, numa linha própria
+                // ("Reservar" / "Reservado ✓" / "Aguardando"). Os outros cartões da fileira guardam o espaço, para ficarem alinhados.
                 const extra = f.ingresso && /^https?:/i.test(f.ingresso)
                   ? <TouchableOpacity style={[s.redondo, { backgroundColor: cor }]} onPress={() => void Linking.openURL(f.ingresso!)} accessibilityRole="link" accessibilityLabel={`Comprar ingresso: ${f.titulo}`}><Feather name="tag" size={15} color="#FFF" /></TouchableOpacity>
-                  : podeReservar(f)
-                    ? <TouchableOpacity style={[s.redondo, { backgroundColor: cor }]} onPress={() => reservar(f)} accessibilityRole="button" accessibilityLabel={`Reservar para ${f.quando}`}><Feather name={reserva?.modo === 'whatsapp' ? 'message-circle' : 'calendar'} size={15} color="#FFF" /></TouchableOpacity>
-                    : null;
-                if (f.festa || !f.lista) return <View style={s.acoes}>{botaoVou}{extra}</View>;
+                  : null;
+                const linhaReserva = podeReservar(f)
+                  ? <BotaoReservar localId={localId} data={f.data!} cfg={reserva as any} status={reservado[`${localId}:${f.data}`]} titulo={f.titulo} cor={cor} />
+                  : algumReserva ? <EspacoReservar /> : null;
+                if (f.festa || !f.lista) return <><View style={s.acoes}>{botaoVou}{extra}</View>{linhaReserva}</>;
                 return (
                   <>
                   <View style={s.acoes}>
@@ -232,6 +231,7 @@ export default function OQueRolaAqui({ localId, cor = '#E1306C', titulo = 'O que
                     </TouchableOpacity>
                     {extra}
                   </View>
+                  {linhaReserva}
                   </>
                 );
               })()}

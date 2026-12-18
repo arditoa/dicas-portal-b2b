@@ -2,7 +2,7 @@
   "expo": {
     "name": "Dicas LGBT+",
     "slug": "dicas-lgbt",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "icon": "./assets/images/icon.png",
@@ -88,9 +88,7 @@
         }
       ]
     ],
-    "runtimeVersion": {
-      "policy": "appVersion"
-    },
+    "runtimeVersion": "1.0.0",
     "updates": {
       "url": "https://u.expo.dev/c72d7cda-e9b2-4390-bd03-43d1befcbaec",
       "fallbackToCacheTimeout": 0

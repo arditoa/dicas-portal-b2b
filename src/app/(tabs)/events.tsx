@@ -10,6 +10,8 @@ import { normTxt, SUBCATEGORIAS, useSubcategorias } from '../../lib/subcategoria
 import { EstadoSubcategorias, buscarEstadoSubcategorias, buscarSubcategoriasDesligadas, buscarIdsFundadores, buscarVagas } from '../../lib/vitrine';
 import MarcaApp from '../../components/MarcaApp';
 import { EuVouCompacto } from '../../components/EuVou';
+import BotaoReservar, { EspacoReservar } from '../../components/BotaoReservar';
+import { CfgReserva, configsDeReserva, minhasReservas, podeReservarNoDia, StatusReserva } from '../../lib/reservaDia';
 import FaixaMarcas from '../../components/FaixaMarcas';
 import { marcaDoItem, useMarcasAtivas } from '../../lib/marcas';
 import * as Location from 'expo-location';
@@ -382,6 +384,22 @@ export default function EventsScreen() {
   // Sem casa paga na cidade, a vitrine fica sem banner — não puxa casa de outra cidade.
   const locaisVitrineCidade = useMemo(() => locaisVitrine.filter((l: any) => daCidade(l.cidade)), [locaisVitrine, alvoCidadeEv]);
   const locaisBaresCidade = useMemo(() => locaisBares.filter((l: any) => daCidade(l.cidade)), [locaisBares, alvoCidadeEv]);
+  // 17/12/2026 — "Reservar" nos cartões dos bares (só casas que recebem reserva naquele dia) e o status da reserva da pessoa.
+  const [cfgReserva, setCfgReserva] = useState<Record<string, CfgReserva>>({});
+  const [minhasRes, setMinhasRes] = useState<Record<string, StatusReserva>>({});
+  const idsBares = useMemo(() => Array.from(new Set(agendaBares.map((a: any) => a.local_id as string))).sort().join(','), [agendaBares]);
+  useEffect(() => {
+    let vivo = true;
+    const ids = idsBares ? idsBares.split(',') : [];
+    void configsDeReserva(ids).then((c) => { if (vivo) setCfgReserva(c); });
+    void minhasReservas(user?.id, ids).then((m) => { if (vivo) setMinhasRes(m); });
+    return () => { vivo = false; };
+  }, [idsBares, user?.id]);
+  const botaoReservaBar = (a: AgendaBar, dia: string) => {
+    const cfg = cfgReserva[a.local_id];
+    if (!podeReservarNoDia(cfg, dia)) return null;
+    return <BotaoReservar localId={a.local_id} data={dia} cfg={cfg} status={minhasRes[`${a.local_id}:${dia}`]} titulo={a.titulo === 'Programação do dia' ? null : a.titulo} />;
+  };
   const [diasAbertos, setDiasAbertos] = useState<Set<string>>(new Set()); // 03/12/2026: dias da agenda com "Ver todos" aberto
   const [verTodaAgenda, setVerTodaAgenda] = useState(false); // 23/11: "Nos bares" mostra 6 por vez
   const [cartazAberto, setCartazAberto] = useState<AgendaBar | null>(null);
@@ -933,6 +951,7 @@ export default function EventsScreen() {
           contagem={euVou[`a:${a.id}:${dia}`]}
           aoMudar={(c) => setEuVou((x) => ({ ...x, [`a:${a.id}:${dia}`]: c }))}
         />
+        {!!botaoReservaBar(a, dia) && <View style={{ width: 104, marginLeft: 8, marginTop: -6 }}>{botaoReservaBar(a, dia)}</View>}
       </View>
     );
   };
@@ -959,6 +978,7 @@ export default function EventsScreen() {
     const semFlyer = aberto ? semFlyerTodos : semFlyerTodos.slice(0, 3);
     const sobraLista = semFlyerTodos.length - semFlyer.length;
     const abrirDia = () => setDiasAbertos((x) => new Set(x).add(dia));
+    const algumReserva = comFlyer.some((a) => !!botaoReservaBar(a, dia));
     return (
       <>
         {(comFlyer.length > 0 || festas.length > 0) && (
@@ -977,6 +997,7 @@ export default function EventsScreen() {
                   contagem={euVou[`a:${a.id}:${dia}`]}
                   aoMudar={(c) => setEuVou((x) => ({ ...x, [`a:${a.id}:${dia}`]: c }))}
                 />
+                {botaoReservaBar(a, dia) || (algumReserva ? <EspacoReservar /> : null)}
               </View>
             ))}
             {sobraFlyer > 0 && (

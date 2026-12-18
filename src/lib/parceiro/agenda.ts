@@ -234,7 +234,8 @@ export const nomeDoMes = (data: string) => dataDaChave(data).toLocaleDateString(
 // Link que abre a página da casa no app (esquema "dicaslgbt" do app.json). Ainda não há página pública
 // da casa na web; quando houver, troque aqui (vale para todo o Modo parceiro).
 export const URL_SITE = 'https://www.dicaslgbt.com.br';
-export const linkDaCasa = (localId: string) => `dicaslgbt://business/${localId}`;
+// 17/12/2026: link https (abre no WhatsApp com o flyer de hoje); antes era dicaslgbt://, que não abria fora do app.
+export const linkDaCasa = (localId: string) => `https://www.dicaslgbt.com.br/c/${localId}`;
 
 export function textoDaAgenda(nomeLocal: string, localId: string, dias: DiaAgenda[], cartaz: CartazAgenda): string {
   const fmt = (k: string) => {

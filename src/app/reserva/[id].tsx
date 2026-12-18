@@ -41,6 +41,10 @@ export default function FazerReserva() {
   const [cfg, setCfg] = useState<Config | null>(null);
   const [areas, setAreas] = useState<Area[]>([]);
   const [minha, setMinha] = useState<Minha | null>(null);
+  // 17/12/2026 (Andrea: a reserva aparecia em todo dia): "Sua reserva" só para o dia pedido. Reserva de outro dia vira
+  // uma linha de aviso e o formulário abre normalmente (a regra do banco é 1 reserva por pessoa, casa e dia).
+  const [outras, setOutras] = useState<Minha[]>([]);
+  const [novaOutroDia, setNovaOutroDia] = useState(false);
   const [carregando, setCarregando] = useState(true);
   const [area, setArea] = useState<Area | null>(null);
   // 17/12/2026: veio do "Reservar" de um dia da página da casa: já abre nesse dia.
@@ -52,6 +56,7 @@ export default function FazerReserva() {
   const [enviando, setEnviando] = useState(false);
   const [enviada, setEnviada] = useState(false);
 
+  const diaValido = typeof diaPedido === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(diaPedido) ? diaPedido : null;
   const carregar = useCallback(async () => {
     if (!id) return;
     setCarregando(true);
@@ -62,16 +67,21 @@ export default function FazerReserva() {
       supabase.from('reserva_areas').select('id, nome, descricao, tipo_mesa, indicado_para, hora_inicio, hora_limite, min_pessoas, max_pessoas').eq('local_id', id).eq('ativo', true).order('ordem'),
       user
         ? supabase.from('reservas').select('id, area_nome, data, horario, pessoas, status, resposta, created_at').eq('local_id', id).eq('user_id', user.id)
-            .gte('data', hoje).in('status', ['aguardando', 'confirmada']).order('data').limit(1).maybeSingle()
+            .gte('data', hoje).in('status', ['aguardando', 'confirmada']).order('data').limit(10)
         : Promise.resolve({ data: null }),
     ]);
     setNomeLocal((l.data as { nome: string } | null)?.nome || '');
     setWhatsCasa((c.data as { whatsapp?: string | null } | null)?.whatsapp || (l.data as { contato_telefone?: string | null } | null)?.contato_telefone || null);
     setCfg((c.data as Config) || null);
     setAreas(((a.data as Area[]) || []).map((x) => ({ ...x, hora_inicio: x.hora_inicio.slice(0, 5), hora_limite: x.hora_limite.slice(0, 5) })));
-    setMinha((m.data as Minha) || null);
+    const todas = ((m.data as Minha[] | null) || []);
+    const doDia = diaValido ? todas.find((x) => x.data === diaValido) : null;
+    // Com dia pedido: mostra só a reserva daquele dia. Sem dia (botão geral da casa): mostra a próxima.
+    const mostrar = diaValido ? doDia || null : todas[0] || null;
+    setMinha(mostrar);
+    setOutras(todas.filter((x) => x.id !== mostrar?.id));
     setCarregando(false);
-  }, [id, user]);
+  }, [id, user, diaValido]);
   useEffect(() => { void carregar(); }, [carregar]);
 
   const dias = useMemo(() => {
@@ -112,6 +122,8 @@ export default function FazerReserva() {
     return () => { vivo = false; };
   }, [area, dia]);
 
+  const jaReservadas = [...(novaOutroDia && minha ? [minha] : []), ...outras];
+  const diasOcupados = new Set(jaReservadas.map((x) => x.data));
   const avisarNoWhats = (r: { area_nome: string; data: string; horario: string; pessoas: number }) => {
     const nome = (user as any)?.user_metadata?.nome || (user as any)?.user_metadata?.full_name || '';
     void abrirWhatsApp(whatsCasa, `Oi! Acabei de pedir uma reserva pelo app Dicas LGBT+ 🏳️‍🌈\n${r.area_nome} · ${diaBonito(r.data)} às ${r.horario.slice(0, 5)} · ${r.pessoas} pessoa${r.pessoas > 1 ? 's' : ''}${nome ? `\nEm nome de: ${nome}` : ''}\nVocês confirmam pelo app (Modo parceiro › Aprovações)?`);
@@ -146,7 +158,7 @@ export default function FazerReserva() {
           <Feather name="arrow-left" size={18} color={C.texto} />
         </TouchableOpacity>
         <Text style={s.local}>{nomeLocal}</Text>
-        <Text style={s.titulo}>{minha ? 'Sua reserva' : cfg?.chamada || 'Faça sua reserva'}</Text>
+        <Text style={s.titulo}>{minha && !novaOutroDia ? 'Sua reserva' : cfg?.chamada || 'Faça sua reserva'}</Text>
         {!!cfg?.aviso && <Text style={s.aviso}>{cfg.aviso}</Text>}
         {/* 05/12/2026 — regra de antecedência da casa, à vista antes de escolher */}
         {!!cfg && cfg.modo === 'app' && cfg.antecedencia_horas >= 2 && (
@@ -157,7 +169,7 @@ export default function FazerReserva() {
           <ActivityIndicator color={C.rosa} style={{ marginTop: 32 }} />
         ) : !cfg || cfg.modo !== 'app' || !areas.length ? (
           <Text style={s.vazio}>Esta casa não está recebendo reservas pelo app agora.</Text>
-        ) : minha ? (
+        ) : minha && !novaOutroDia ? (
           <View style={s.minha}>
             <View style={[s.status, { backgroundColor: (STATUS[minha.status]?.cor || C.dim) + '26' }]}>
               <Feather name={minha.status === 'confirmada' ? 'check-circle' : 'clock'} size={14} color={STATUS[minha.status]?.cor || C.dim} />
@@ -175,9 +187,20 @@ export default function FazerReserva() {
               </TouchableOpacity>
             )}
             <TouchableOpacity onPress={cancelar} style={{ marginTop: 12 }}><Text style={s.cancelar}>Cancelar reserva</Text></TouchableOpacity>
+            {!diaValido && (
+              <TouchableOpacity onPress={() => { setNovaOutroDia(true); setDia(null); }} style={{ marginTop: 14 }} accessibilityRole="button">
+                <Text style={s.outroDia}>Reservar outro dia</Text>
+              </TouchableOpacity>
+            )}
           </View>
         ) : (
           <>
+            {jaReservadas.length > 0 && (
+              <View style={s.jaTem}>
+                <Feather name="info" size={14} color={C.dim} />
+                <Text style={s.jaTemTxt}>Você já tem reserva aqui em {jaReservadas.map((o) => `${diaBonito(o.data)} às ${o.horario.slice(0, 5)}`).join(', ')}.</Text>
+              </View>
+            )}
             <Passo n={1} titulo="Onde você quer ficar?" />
             <View style={{ gap: 8 }}>
               {areas.map((a) => {
@@ -203,7 +226,7 @@ export default function FazerReserva() {
               <>
                 <Passo n={2} titulo="Que dia?" />
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-                  {dias.map((d) => (
+                  {dias.filter((d) => !diasOcupados.has(d)).map((d) => (
                     <TouchableOpacity key={d} style={[s.chip, dia === d && s.chipOn]} onPress={() => setDia(d)}>
                       <Text style={[s.chipTxt, dia === d && { color: '#FFF' }]}>{d === chave(new Date()) ? 'Hoje' : diaBonito(d)}</Text>
                     </TouchableOpacity>
@@ -313,6 +336,9 @@ const s = StyleSheet.create({
   enviar: { backgroundColor: C.rosa, borderRadius: 14, minHeight: 52, alignItems: 'center', justifyContent: 'center', marginTop: 10 },
   enviarTxt: { color: '#FFF', fontSize: 16, fontWeight: '800' },
   nota: { color: C.fraco, fontSize: 11, textAlign: 'center', marginTop: 8 },
+  outroDia: { color: C.rosa, fontSize: 14, fontWeight: '800' },
+  jaTem: { flexDirection: 'row', gap: 8, alignItems: 'flex-start', marginTop: 16, backgroundColor: C.card, borderRadius: 12, padding: 12 },
+  jaTemTxt: { color: C.dim, fontSize: 13, lineHeight: 18, flex: 1 },
   minha: { backgroundColor: C.card, borderColor: C.borda, borderWidth: 1, borderRadius: 16, padding: 16, marginTop: 24 },
   status: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', borderRadius: 10, paddingHorizontal: 10, paddingVertical: 5 },
   statusTxt: { fontSize: 12, fontWeight: '800' },

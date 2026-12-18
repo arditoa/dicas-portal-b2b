@@ -19,6 +19,8 @@ const nextConfig: NextConfig = {
       { source: '/cadastro', destination: `${portal}/cadastro/local`, permanent: false },
       // Festa compartilhada pelo app: o WhatsApp segue o redirecionamento e mostra o flyer (17/12/2026).
       { source: '/e/:id', destination: `${portal}/e/:id`, permanent: false },
+      // Casa e dia da agenda compartilhados pelo app (17/12/2026): /c/<id>?d=AAAA-MM-DD, com o flyer no WhatsApp.
+      { source: '/c/:id', destination: `${portal}/c/:id`, permanent: false },
       { source: '/cadastro-evento', destination: `${portal}/cadastro/evento`, permanent: false },
       // Evento 26/11: link curto para testar o app na versao web (usuario e parceiro).
       { source: '/testeagora', destination: process.env.NEXT_PUBLIC_URL_APP_WEB || 'https://dicas-lgbt-app-web.vercel.app', permanent: false },

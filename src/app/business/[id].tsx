@@ -4,6 +4,7 @@
 //   · botão fixo "Estou aqui" (termômetro + check-in + brinde de uma vez) com Como chegar e WhatsApp/Reserva.
 // Enquete da casa e avaliação do selo saíram daqui: seguem na Home (EnquetePendente / AvaliacaoSegurancaPendente)
 // até o cartão "Depois da visita" (B8). Versão anterior: _to_delete/antes-dez-2026/src__app__business__[id].tsx
+import { linkDoBar } from '../../lib/linkFesta';
 import BotaoPrincipal from '../../components/publico/BotaoPrincipal';
 import { useDenunciar } from '../../components/FolhaDenuncia';
 import FotoRedonda from '../../components/publico/FotoRedonda';
@@ -1460,7 +1461,7 @@ export default function BusinessDetailScreen() {
       <Pressable
         style={[styles.topoBtn, { top: insets.top + 8, right: 16 + 36 + 8 }]}
         hitSlop={4}
-        onPress={() => Share.share({ message: `${local.nome}${local.bairro ? ` · ${nomeBonito(local.bairro)}` : ''} — vi no app Dicas LGBT+ 🏳️‍🌈` }).catch(() => {})}
+        onPress={() => Share.share({ message: `${local.nome}${local.bairro ? ` · ${nomeBonito(local.bairro)}` : ''} — vi no app Dicas LGBT+ 🏳️‍🌈\n${linkDoBar(local.id)}` }).catch(() => {})}
         accessibilityRole="button"
         accessibilityLabel="Compartilhar"
       >
