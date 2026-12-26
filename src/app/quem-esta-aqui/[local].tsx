@@ -5,7 +5,7 @@ import { Feather } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Image, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Alert, Image, Linking, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, View, useWindowDimensions } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import TopoApp from '../../components/TopoApp';
@@ -90,16 +90,23 @@ export default function QuemEstaAqui() {
     return () => clearInterval(t);
   }, []));
 
+  // 26/12/2026 (Andrea: "Tirar selfie não funciona") — mesmo caminho do FotoUpload do app parceiro, que já funciona:
+  // pede a permissão certa, sem forçar a câmera frontal, e mostra o motivo real se algo falhar.
   const escolherFoto = async (camera: boolean) => {
     try {
-      const op = { mediaTypes: ['images'] as ImagePicker.MediaType[], allowsEditing: true, aspect: [4, 5] as [number, number], quality: 0.6 };
-      if (camera) {
-        const p = await ImagePicker.requestCameraPermissionsAsync();
-        if (!p.granted) return Alert.alert('Câmera', 'Libere a câmera nos Ajustes do celular, ou escolha da galeria.');
+      const perm = camera ? await ImagePicker.requestCameraPermissionsAsync() : await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        return Alert.alert(camera ? 'Câmera' : 'Fotos', camera ? 'Libere a câmera do Dicas LGBT+ nos Ajustes do celular.' : 'Libere o acesso às fotos nos Ajustes do celular.', [
+          { text: 'Agora não', style: 'cancel' },
+          { text: 'Abrir Ajustes', onPress: () => { Linking.openSettings().catch(() => {}); } },
+        ]);
       }
-      const r = camera ? await ImagePicker.launchCameraAsync({ ...op, cameraType: ImagePicker.CameraType.front }) : await ImagePicker.launchImageLibraryAsync(op);
+      const op: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], allowsEditing: true, aspect: [4, 5], quality: 0.6 };
+      const r = camera ? await ImagePicker.launchCameraAsync(op) : await ImagePicker.launchImageLibraryAsync(op);
       if (!r.canceled && r.assets?.[0]?.uri) setFotoUri(r.assets[0].uri);
-    } catch { Alert.alert('Foto', 'Não deu para abrir agora. Tente de novo.'); }
+    } catch (e: any) {
+      Alert.alert('Foto', `${camera ? 'A câmera não abriu' : 'A galeria não abriu'}: ${e?.message || 'tente de novo'}. Use a galeria ou o avatar enquanto isso.`);
+    }
   };
 
   const ligarModo = async () => {
