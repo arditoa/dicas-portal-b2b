@@ -52,7 +52,7 @@ export default function ConversaQuemEstaAqui() {
       <View style={s.cab}>
         {cx.url ? <Image source={{ uri: cx.url }} style={s.foto} /> : <View style={[s.foto, { backgroundColor: C.roxo, alignItems: 'center', justifyContent: 'center' }]}><Text style={{ fontSize: 18 }}>👋</Text></View>}
         <View style={{ flex: 1 }}>
-          <Text style={s.cabTit}>Conexão no {cx.casa}</Text>
+          <Text style={s.cabTit}>Match no {cx.casa}</Text>
           <Text style={s.cabSub}>{!cx.ativa ? 'Conversa encerrada' : cx.salva ? 'Contato salvo' : `Some em ${horasRestantes} h`}</Text>
         </View>
         <Pressable onPress={() => setMenu('opcoes')} style={s.mais} hitSlop={8} accessibilityRole="button" accessibilityLabel="Bloquear ou denunciar"><Feather name="more-horizontal" size={20} color="#FFF" /></Pressable>

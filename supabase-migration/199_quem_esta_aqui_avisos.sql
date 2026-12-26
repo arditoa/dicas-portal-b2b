@@ -4,6 +4,11 @@
 --    O texto nunca mostra o conteúdo nem quem mandou (tela bloqueada): só "Nova mensagem · <casa>".
 -- Seguro rodar mais de uma vez. Depende da 198.
 
+-- Vibe nova "Viemos em casal" (26/12, pedido da Andrea)
+alter table public.visivel_sessoes drop constraint if exists visivel_sessoes_vibe_check;
+alter table public.visivel_sessoes add constraint visivel_sessoes_vibe_check
+  check (vibe in ('dancar','curtindo','conhecer','solteira_aberta','com_amigas','casal'));
+
 alter table public.conexoes add column if not exists lida_a timestamptz;
 alter table public.conexoes add column if not exists lida_b timestamptz;
 
@@ -53,7 +58,7 @@ begin
                           and criada_em > coalesce(lida, '-infinity'::timestamptz));
   insert into conexao_mensagens(conexao_id, autor, texto) values (p_conexao, auth.uid(), t);
   if not ja_avisado then
-    perform _aviso_quem_esta_aqui(outro, 'Nova mensagem 💬', 'Quem está aqui · ' || coalesce((select nome from locais where id = c.local_id), 'Dicas LGBT+'),
+    perform _aviso_quem_esta_aqui(outro, 'Nova mensagem 💬', 'Você tem uma mensagem · ' || coalesce((select nome from locais where id = c.local_id), 'Dicas LGBT+'),
                                   '/quem-esta-aqui/conversa/' || p_conexao);
   end if;
 end $$;
@@ -79,7 +84,7 @@ begin
       values (alvo.id, me.id, alvo.user_id, me.user_id, me.local_id) returning id into v_cx;
       -- quem acenou primeiro fica sabendo pelo celular (quem acenou agora já vê a tela de conexão)
       select nome into v_casa from locais where id = me.local_id;
-      perform _aviso_quem_esta_aqui(alvo.user_id, 'Vocês se conectaram! 👋', 'Quem está aqui · ' || coalesce(v_casa, 'Dicas LGBT+'), '/quem-esta-aqui/conversa/' || v_cx);
+      perform _aviso_quem_esta_aqui(alvo.user_id, 'Alguém acenou de volta 👋', 'Abra o app · ' || coalesce(v_casa, 'Dicas LGBT+'), '/quem-esta-aqui/conversa/' || v_cx);
     end if;
     return jsonb_build_object('status', 'conexao', 'conexao_id', v_cx);
   end if;

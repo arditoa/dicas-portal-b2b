@@ -6,13 +6,14 @@ import { minhaPosicao } from './seguranca';
 
 export const VERSAO_TEXTO = 'v1-2026-12';
 export type FotoModo = 'foto' | 'so_conexao' | 'avatar';
-export type Vibe = 'dancar' | 'curtindo' | 'conhecer' | 'solteira_aberta' | 'com_amigas';
+export type Vibe = 'dancar' | 'curtindo' | 'conhecer' | 'solteira_aberta' | 'com_amigas' | 'casal';
 export const VIBES: { k: Vibe; t: string; e: string }[] = [
   { k: 'dancar', t: 'Quero dançar', e: '💃' },
   { k: 'curtindo', t: 'Só curtindo', e: '🍹' },
   { k: 'conhecer', t: 'Conhecer gente', e: '👋' },
   { k: 'solteira_aberta', t: 'Solteira(o) e aberta(o)', e: '💘' },
   { k: 'com_amigas', t: 'Com as amigas', e: '👯' },
+  { k: 'casal', t: 'Viemos em casal', e: '💑' },
 ];
 export const MOTIVOS: { k: string; t: string }[] = [
   { k: 'assedio', t: 'Assédio ou insistência' }, { k: 'foto_falsa', t: 'Foto falsa' }, { k: 'menor_de_idade', t: 'Parece menor de idade' },

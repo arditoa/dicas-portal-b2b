@@ -34,7 +34,8 @@ function Avatar({ id, emoji, tamanho, raio = 12 }: { id: string; emoji: string; 
 }
 
 const TEXTO_ACEITE = [
-  'Você aparece só para quem também ligou o Modo visível nesta casa, agora.',
+  'O Match LGBT é para amizade, turma ou paquera: a sua vibe mostra o que você procura hoje.',
+  'Você aparece só para quem também entrou no Match nesta casa, agora.',
   'Ninguém vê seu nome, sua idade ou seu perfil: só a foto que você escolher (ou um avatar) e a sua vibe.',
   'A pessoa só fica sabendo do seu aceno se acenar de volta. Aí abre uma conversa, que some em 24 h.',
   'Tudo some às 6h ou quando você toca em "Sumir agora". Você pode bloquear e denunciar com um toque.',
@@ -154,11 +155,11 @@ export default function QuemEstaAqui() {
   const alt = Math.round(lado * 1.25);
 
   if (!user) {
-    return <Tela insets={insets}><Vazio icone="user" titulo="Entre na sua conta" texto="Para ver quem está aqui, entre ou crie sua conta." /></Tela>;
+    return <Tela insets={insets}><Vazio icone="user" titulo="Entre na sua conta" texto="O Match LGBT é só para quem tem conta (18+). Entre ou crie a sua." /></Tela>;
   }
   if (!st) return <Tela insets={insets}><ActivityIndicator color={C.rosa} style={{ marginTop: 40 }} /></Tela>;
   if (!st.liberado) {
-    return <Tela insets={insets}><Vazio icone="clock" titulo="Em breve nesta casa" texto="O Quem está aqui agora ainda não foi ligado aqui." /></Tela>;
+    return <Tela insets={insets}><Vazio icone="clock" titulo="Em breve nesta casa" texto="O Match LGBT ainda não foi ligado aqui." /></Tela>;
   }
 
   // ── Ainda não está visível: o formulário ─────────────────────────────────────────────────────────────────────
@@ -167,7 +168,8 @@ export default function QuemEstaAqui() {
       <Tela insets={insets}>
         <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: insets.bottom + 40 }}>
           {st.equipe && <View style={s.teste}><Feather name="tool" size={13} color="#1A1300" /><Text style={s.testeTxt}>Modo de teste: só a equipe Dicas vê esta tela</Text></View>}
-          <Text style={s.titulo}>Quem está aqui agora</Text>
+          <Text style={s.titulo}>Match LGBT</Text>
+          <Text style={s.sub}>Amizade, turma ou paquera: você escolhe a sua vibe.</Text>
           <Text style={s.sub}>{casa ? `No ${casa}` : ''}{st.visiveis ? ` · ${st.visiveis} visíveis` : ''}</Text>
           {st.visivel_em_outra && <Text style={s.aviso}>Você está visível em outra casa. Ligar aqui desliga lá.</Text>}
 
@@ -215,7 +217,7 @@ export default function QuemEstaAqui() {
             </View>
           </View>
 
-          <BotaoPrincipal titulo="Ligar Modo visível" subtitulo="Você precisa estar na casa (localização ou check-in)" icone="eye" onPress={() => void ligarModo()} carregando={ligando} style={{ marginTop: 18 }} />
+          <BotaoPrincipal titulo="Entrar no Match" subtitulo="Você precisa estar na casa (localização ou check-in)" icone="eye" onPress={() => void ligarModo()} carregando={ligando} style={{ marginTop: 18 }} />
         </ScrollView>
       </Tela>
     );
@@ -229,7 +231,7 @@ export default function QuemEstaAqui() {
         <View style={s.faixa}>
           {minha?.url ? <Image source={{ uri: minha.url }} style={s.faixaFoto} /> : <Avatar id={st.minha_sessao} emoji={v?.e || '👋'} tamanho={{ w: 36, h: 36 }} raio={18} />}
           <View style={{ flex: 1 }}>
-            <Text style={s.faixaTit}>Você está visível{casa ? ` no ${casa}` : ''}</Text>
+            <Text style={s.faixaTit}>Você está no Match{casa ? ` · ${casa}` : ''}</Text>
             <Text style={s.faixaSub}>{v ? `${v.e} ${v.t}` : ''} · some às 6h</Text>
           </View>
           <Pressable onPress={sumir} style={s.sumir} accessibilityRole="button"><Text style={s.sumirTxt}>Sumir agora</Text></Pressable>
@@ -306,7 +308,7 @@ export default function QuemEstaAqui() {
         <View style={s.fundoCentro}>
           <View style={s.conexao}>
             <Text style={{ fontSize: 44 }}>👋</Text>
-            <Text style={s.conexaoTit}>Vocês se conectaram!</Text>
+            <Text style={s.conexaoTit}>Deu match! 👋</Text>
             <View style={s.conexaoFotos}>
               {minha?.url ? <Image source={{ uri: minha.url }} style={s.conexaoFoto} /> : <Avatar id={st.minha_sessao} emoji={v?.e || '👋'} tamanho={{ w: 72, h: 72 }} raio={36} />}
               {conexao?.outro.url ? <Image source={{ uri: conexao.outro.url }} style={s.conexaoFoto} /> : conexao ? <Avatar id={conexao.outro.sessao_id} emoji={vibeDe(conexao.outro.vibe).e} tamanho={{ w: 72, h: 72 }} raio={36} /> : null}

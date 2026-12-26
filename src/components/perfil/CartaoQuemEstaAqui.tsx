@@ -36,10 +36,10 @@ export default function CartaoQuemEstaAqui({ localId, userId, pedirLogin, style 
     <View style={[s.cartao, style]}>
       <View style={s.linha}>
         <View style={s.icone}><Feather name="users" size={18} color="#FFF" /></View>
-        <Text style={s.titulo} numberOfLines={1}>Quem está aqui agora</Text>
+        <Text style={s.titulo} numberOfLines={1}>Match LGBT</Text>
         <View style={s.emBreve}><Text style={s.emBreveTxt}>EM BREVE</Text></View>
       </View>
-      <Text style={s.texto}>Veja quem também está no rolê, só se você quiser aparecer.</Text>
+      <Text style={s.texto}>Amizade, turma ou paquera: veja quem também está no rolê, só se você quiser aparecer.</Text>
       <Pressable
         onPress={() => void avisar()}
         disabled={pediu || enviando}
@@ -107,18 +107,18 @@ function CartaoAoVivo({ localId, st, userId, pedirLogin }: { localId: string; st
     <View style={s.cartao}>
       <View style={s.linha}>
         <View style={[s.icone, { backgroundColor: C.rosa }]}><Feather name="users" size={18} color="#FFF" /></View>
-        <Text style={s.titulo} numberOfLines={1}>Quem está aqui agora</Text>
+        <Text style={s.titulo} numberOfLines={1}>Match LGBT</Text>
         {st.equipe && <View style={s.emBreve}><Text style={s.emBreveTxt}>TESTE</Text></View>}
       </View>
-      <Text style={s.texto}>{!userId ? 'Só para quem tem conta no Dicas LGBT+ (18+). Entre ou crie sua conta em poucos segundos para ver quem está aqui e aparecer, se quiser.' : st.minha_sessao ? `Você está visível. ${n > 1 ? `${n - 1} ${n - 1 === 1 ? 'pessoa' : 'pessoas'} também.` : 'Está chegando gente…'}` : n ? `${n} pessoas visíveis agora. Ligue o Modo visível para ver e acenar.` : 'Está chegando gente… Ligue o Modo visível para aparecer e acenar.'}</Text>
+      <Text style={s.texto}>{!userId ? 'Amizade, turma ou paquera. Só para quem tem conta no Dicas LGBT+ (18+): entre ou crie sua conta em poucos segundos para ver quem está aqui e aparecer, se quiser.' : st.minha_sessao ? `Você está visível. ${n > 1 ? `${n - 1} ${n - 1 === 1 ? 'pessoa' : 'pessoas'} também.` : 'Está chegando gente…'}` : n ? `${n} pessoas visíveis agora. Entre no Match para ver e acenar.` : 'Está chegando gente… Entre no Match para aparecer e acenar.'}</Text>
       <Pressable
         onPress={() => (userId ? router.push(`/quem-esta-aqui/${localId}` as any) : pedirLogin())}
         style={({ pressed }) => [s.botao, pressed && { opacity: 0.85 }]}
         accessibilityRole="button"
-        accessibilityLabel={!userId ? 'Entrar ou criar conta' : st.minha_sessao ? 'Ver quem está aqui' : 'Ligar o Modo visível'}
+        accessibilityLabel={!userId ? 'Entrar ou criar conta' : st.minha_sessao ? 'Abrir o Match' : 'Entrar no Match'}
       >
         <Feather name={!userId ? 'user' : st.minha_sessao ? 'eye' : 'eye-off'} size={15} color="#FFF" />
-        <Text style={s.botaoTxt}>{!userId ? 'Entrar ou criar conta' : st.minha_sessao ? 'Ver quem está aqui' : 'Ligar o Modo visível'}</Text>
+        <Text style={s.botaoTxt}>{!userId ? 'Entrar ou criar conta' : st.minha_sessao ? 'Abrir o Match' : 'Entrar no Match'}</Text>
       </Pressable>
     </View>
   );

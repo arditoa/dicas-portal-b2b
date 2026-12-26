@@ -1885,7 +1885,7 @@ export default function BusinessDetailScreen() {
             userId={user?.id ?? null}
             pedirLogin={() => exigirLogin('Crie sua conta ou entre para marcar que vai.')}
             aoAbrirVideo={(u) => (temVideoNativo && ehArquivoDeVideo(u) ? setVideoAberto(u) : void Linking.openURL(u))}
-            quem={comCheckin ? <AbaQuemEstaAqui localId={local.id} userId={user?.id ?? null} pedirLogin={() => exigirLogin(quemAoVivo ? 'Crie sua conta ou entre para ver quem está aqui.' : 'Crie sua conta ou entre para receber o aviso.')} /> : undefined}
+            quem={comCheckin ? <AbaQuemEstaAqui localId={local.id} userId={user?.id ?? null} pedirLogin={() => exigirLogin(quemAoVivo ? 'O Match LGBT é só para quem tem conta. Crie a sua ou entre.' : 'Crie sua conta ou entre para receber o aviso.')} /> : undefined}
             // Foto da galera (Premium/Fundador, a mesma regra de antes), como 1º quadrado tracejado da aba Fotos
             primeiroQuadradoFotos={premium ? (t) => <FotoDaGalera localId={local.id} nomeCasa={local.nome} miniatura tamanhoMini={t} /> : undefined}
           />
