@@ -8,6 +8,7 @@ import { AuthProvider } from '../lib/authContext';
 import { I18nProvider } from '../lib/i18n';
 import { ModoParceiroProvider } from '../lib/modoParceiro';
 import EntradaModoParceiro from '../components/EntradaModoParceiro';
+import AvisoMatch from '../components/AvisoMatch';
 import { configurarNotificacoes, ouvirToqueNaNotificacao } from '../lib/push';
 import { ligarAlertaNoNavegador } from '../lib/alertaWeb';
 import { AtualizacaoRapida } from '../lib/atualizacaoRapida';
@@ -52,6 +53,8 @@ export default function RootLayout() {
               <Stack.Screen name="parceiro" options={{ headerShown: false }} />
             </Stack>
             <AtualizacaoRapida />
+            {/* 26/12/2026 — mensagem nova do Match LGBT aparece em qualquer tela */}
+            <AvisoMatch />
           </ModoParceiroProvider>
         </AuthProvider>
       </I18nProvider>
