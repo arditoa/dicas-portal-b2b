@@ -61,6 +61,7 @@ import { abrirWhatsApp } from '../../utils/abrirWhatsApp';
 import AnelDegrade from '../../components/perfil/AnelDegrade';
 import CardapioConteudo from '../../components/CardapioConteudo';
 import { AbaQuemEstaAqui } from '../../components/perfil/CartaoQuemEstaAqui';
+import { statusDaCasa } from '../../lib/quemEstaAqui';
 import { CORES_PERFIL as CP } from '../../components/perfil/cores';
 import PlayerVideo from '../../components/perfil/PlayerVideo';
 import { ehArquivoDeVideo, temVideoNativo } from '../../lib/videoNativo';
@@ -366,6 +367,14 @@ export default function BusinessDetailScreen() {
   // ?cupom=<id>: veio da faixa de Ofertas da categoria → abre a lista de cupons e destaca esse cupom.
   const { id, cupom: cupomAlvo } = useLocalSearchParams<{ id: string; cupom?: string }>();
   const { user, session } = useAuth();
+  // 26/12/2026 — aba "Quem está aqui": "AO VIVO" quando o recurso está liberado nesta casa (ou para a equipe, em teste).
+  const [quemAoVivo, setQuemAoVivo] = useState(false);
+  useEffect(() => {
+    if (!id) return;
+    let vivo = true;
+    void statusDaCasa(String(id)).then((x) => { if (vivo) setQuemAoVivo(!!x.liberado); });
+    return () => { vivo = false; };
+  }, [id, user?.id]);
 
   const [loading, setLoading] = useState(true);
   const [local, setLocal] = useState<LocalRow | null>(null);
@@ -1863,7 +1872,7 @@ export default function BusinessDetailScreen() {
           </View>
 
           {/* 5. Feed com abas (a barra de abas fica presa no topo ao rolar) */}
-          {comAbas ? <AbasFeed abas={abas} aba={abaAtual} aoMudar={setAba} /> : <View />}
+          {comAbas ? <AbasFeed abas={abas} aba={abaAtual} aoMudar={setAba} quemAoVivo={quemAoVivo} /> : <View />}
           <ConteudoFeed
             aba={abaAtual}
             primeira={abas[0]}

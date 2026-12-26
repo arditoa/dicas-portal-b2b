@@ -33,7 +33,7 @@ export function abasDoPerfil(tipo: TipoPerfil, temCatalogo: boolean, comCheckin 
   return primeira ? [primeira, 'fotos'] : ['fotos'];
 }
 
-export function AbasFeed({ abas, aba, aoMudar }: { abas: Aba[]; aba: Aba; aoMudar: (a: Aba) => void }) {
+export function AbasFeed({ abas, aba, aoMudar, quemAoVivo }: { abas: Aba[]; aba: Aba; aoMudar: (a: Aba) => void; quemAoVivo?: boolean }) {
   // com 3 abas: rótulos curtos ("Fotos") e sem ícone, para caber o "Quem está aqui" com a etiqueta EM BREVE
   const tres = abas.length >= 3;
   return (
@@ -43,13 +43,13 @@ export function AbasFeed({ abas, aba, aoMudar }: { abas: Aba[]; aba: Aba; aoMuda
         const nome = a === 'fotos' && tres ? 'Fotos' : NOME_ABA[a];
         return (
           <Pressable key={a} onPress={() => aoMudar(a)} style={[s.aba, tres && s.abaTres, on && s.abaOn]} accessibilityRole="tab" accessibilityState={{ selected: on }}
-            accessibilityLabel={a === 'quem' ? 'Quem está aqui, em breve' : nome}>
+            accessibilityLabel={a === 'quem' && !quemAoVivo ? 'Quem está aqui, em breve' : nome}>
             {!tres && <Feather name={a === 'fotos' ? 'grid' : a === 'produtos' ? 'shopping-bag' : a === 'roteiros' ? 'map' : a === 'shows' ? 'mic' : 'calendar'} size={15} color={on ? C.texto : C.fraco} />}
             {/* 18/12 (Andrea): 3 abas do mesmo tamanho, texto centralizado; o "EM BREVE" fica pequeno, embaixo do nome.
                 Parte 2: quando o recurso for ligado, vira um contador rosa com o número de visíveis. */}
             <View style={s.abaMiolo}>
               <Text style={[s.abaTxt, on && { color: C.texto }]} numberOfLines={1}>{nome}</Text>
-              {a === 'quem' && <Text style={s.emBreveTxt}>EM BREVE</Text>}
+              {a === 'quem' && <Text style={[s.emBreveTxt, quemAoVivo && { color: C.verde }]}>{quemAoVivo ? 'AO VIVO' : 'EM BREVE'}</Text>}
             </View>
           </Pressable>
         );

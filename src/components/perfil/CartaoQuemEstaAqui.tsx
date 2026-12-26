@@ -5,7 +5,9 @@ import { Feather } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, StyleProp, StyleSheet, Text, View, ViewStyle, useWindowDimensions } from 'react-native';
 import Svg, { Circle, Defs, Ellipse, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg';
+import { useRouter } from 'expo-router';
 import { supabase } from '../../lib/supabase';
+import { Status, statusDaCasa } from '../../lib/quemEstaAqui';
 import { CORES_PERFIL as C } from './cores';
 
 export default function CartaoQuemEstaAqui({ localId, userId, pedirLogin, style }: { localId: string; userId: string | null; pedirLogin: () => void; style?: StyleProp<ViewStyle> }) {
@@ -96,9 +98,42 @@ function CartazDesfocado({ i, largura }: { i: number; largura: number }) {
   );
 }
 
+// 26/12/2026 — com o recurso liberado (casa ligada no Modo equipe, ou conta da equipe em teste), a aba vira o cartão
+// ao vivo: quantas pessoas estão visíveis e o botão para entrar (migração 198).
+function CartaoAoVivo({ localId, st, userId, pedirLogin }: { localId: string; st: Status; userId: string | null; pedirLogin: () => void }) {
+  const router = useRouter();
+  const n = st.visiveis || 0;
+  return (
+    <View style={s.cartao}>
+      <View style={s.linha}>
+        <View style={[s.icone, { backgroundColor: C.rosa }]}><Feather name="users" size={18} color="#FFF" /></View>
+        <Text style={s.titulo} numberOfLines={1}>Quem está aqui agora</Text>
+        {st.equipe && <View style={s.emBreve}><Text style={s.emBreveTxt}>TESTE</Text></View>}
+      </View>
+      <Text style={s.texto}>{st.minha_sessao ? `Você está visível. ${n > 1 ? `${n - 1} ${n - 1 === 1 ? 'pessoa' : 'pessoas'} também.` : 'Está chegando gente…'}` : n ? `${n} pessoas visíveis agora. Ligue o Modo visível para ver e acenar.` : 'Está chegando gente… Ligue o Modo visível para aparecer e acenar.'}</Text>
+      <Pressable
+        onPress={() => (userId ? router.push(`/quem-esta-aqui/${localId}` as any) : pedirLogin())}
+        style={({ pressed }) => [s.botao, pressed && { opacity: 0.85 }]}
+        accessibilityRole="button"
+        accessibilityLabel={st.minha_sessao ? 'Ver quem está aqui' : 'Ligar o Modo visível'}
+      >
+        <Feather name={st.minha_sessao ? 'eye' : 'eye-off'} size={15} color="#FFF" />
+        <Text style={s.botaoTxt}>{st.minha_sessao ? 'Ver quem está aqui' : 'Ligar o Modo visível'}</Text>
+      </Pressable>
+    </View>
+  );
+}
+
 export function AbaQuemEstaAqui({ localId, userId, pedirLogin }: { localId: string; userId: string | null; pedirLogin: () => void }) {
   const { width } = useWindowDimensions();
   const lado = Math.floor((width - 32 - 8) / 3);
+  const [st, setSt] = useState<Status | null>(null);
+  useEffect(() => {
+    let vivo = true;
+    void statusDaCasa(localId).then((x) => { if (vivo) setSt(x); });
+    return () => { vivo = false; };
+  }, [localId, userId]);
+  if (st?.liberado) return <CartaoAoVivo localId={localId} st={st} userId={userId} pedirLogin={pedirLogin} />;
   return (
     <View>
       <View style={s.grade} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
