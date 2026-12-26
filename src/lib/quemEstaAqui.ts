@@ -19,7 +19,7 @@ export const MOTIVOS: { k: string; t: string }[] = [
   { k: 'ofensa', t: 'Ofensa ou preconceito' }, { k: 'spam', t: 'Propaganda ou golpe' }, { k: 'outro', t: 'Outro motivo' },
 ];
 
-export type Status = { liberado: boolean; equipe?: boolean; visiveis?: number; minha_sessao?: string | null; visivel_em_outra?: boolean };
+export type Status = { liberado: boolean; precisaConta?: boolean; equipe?: boolean; visiveis?: number; minha_sessao?: string | null; visivel_em_outra?: boolean };
 export type Pessoa = { sessao_id: string; foto_path: string | null; vibe: Vibe; grupo: number; chegou_em: string; eu_acenei: boolean; conexao_id: string | null; url?: string | null };
 export type Conversa = { conexao_id: string; casa: string; foto_outro: string | null; ativa: boolean; expira_em: string; eu_salvei: boolean; salva: boolean };
 export type Mensagem = { id: string; minha: boolean; texto: string; criada_em: string };
@@ -31,9 +31,14 @@ const erro = (e: any, padrao: string) => {
 };
 
 export async function statusDaCasa(localId: string): Promise<Status> {
-  const { data, error } = await supabase.rpc('quem_esta_aqui_status', { p_local: localId });
-  if (error || !data) return { liberado: false };
-  return data as Status;
+  // 26/12/2026 — sem conta, a função do banco não responde: aí olha só se a casa está ligada e pede para entrar.
+  const { data: sessao } = await supabase.auth.getSession();
+  if (sessao.session) {
+    const { data, error } = await supabase.rpc('quem_esta_aqui_status', { p_local: localId });
+    if (!error && data) return data as Status;
+  }
+  const { data: l } = await (supabase.from('locais') as any).select('quem_esta_aqui_ativo').eq('id', localId).maybeSingle();
+  return l?.quem_esta_aqui_ativo ? { liberado: true, precisaConta: !sessao.session } : { liberado: false };
 }
 
 /** Sobe a foto (já reduzida) com nome aleatório e devolve o caminho no balde. */

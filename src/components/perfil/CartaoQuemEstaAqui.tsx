@@ -110,15 +110,15 @@ function CartaoAoVivo({ localId, st, userId, pedirLogin }: { localId: string; st
         <Text style={s.titulo} numberOfLines={1}>Quem está aqui agora</Text>
         {st.equipe && <View style={s.emBreve}><Text style={s.emBreveTxt}>TESTE</Text></View>}
       </View>
-      <Text style={s.texto}>{st.minha_sessao ? `Você está visível. ${n > 1 ? `${n - 1} ${n - 1 === 1 ? 'pessoa' : 'pessoas'} também.` : 'Está chegando gente…'}` : n ? `${n} pessoas visíveis agora. Ligue o Modo visível para ver e acenar.` : 'Está chegando gente… Ligue o Modo visível para aparecer e acenar.'}</Text>
+      <Text style={s.texto}>{!userId ? 'Só para quem tem conta no Dicas LGBT+ (18+). Entre ou crie sua conta em poucos segundos para ver quem está aqui e aparecer, se quiser.' : st.minha_sessao ? `Você está visível. ${n > 1 ? `${n - 1} ${n - 1 === 1 ? 'pessoa' : 'pessoas'} também.` : 'Está chegando gente…'}` : n ? `${n} pessoas visíveis agora. Ligue o Modo visível para ver e acenar.` : 'Está chegando gente… Ligue o Modo visível para aparecer e acenar.'}</Text>
       <Pressable
         onPress={() => (userId ? router.push(`/quem-esta-aqui/${localId}` as any) : pedirLogin())}
         style={({ pressed }) => [s.botao, pressed && { opacity: 0.85 }]}
         accessibilityRole="button"
-        accessibilityLabel={st.minha_sessao ? 'Ver quem está aqui' : 'Ligar o Modo visível'}
+        accessibilityLabel={!userId ? 'Entrar ou criar conta' : st.minha_sessao ? 'Ver quem está aqui' : 'Ligar o Modo visível'}
       >
-        <Feather name={st.minha_sessao ? 'eye' : 'eye-off'} size={15} color="#FFF" />
-        <Text style={s.botaoTxt}>{st.minha_sessao ? 'Ver quem está aqui' : 'Ligar o Modo visível'}</Text>
+        <Feather name={!userId ? 'user' : st.minha_sessao ? 'eye' : 'eye-off'} size={15} color="#FFF" />
+        <Text style={s.botaoTxt}>{!userId ? 'Entrar ou criar conta' : st.minha_sessao ? 'Ver quem está aqui' : 'Ligar o Modo visível'}</Text>
       </Pressable>
     </View>
   );
