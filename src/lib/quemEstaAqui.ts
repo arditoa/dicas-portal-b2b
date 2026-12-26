@@ -119,3 +119,13 @@ export async function denunciar(alvo: { sessao?: string; conexao?: string }, mot
 
 export const chegouAgora = (iso: string) => Date.now() - new Date(iso).getTime() < 15 * 60 * 1000;
 export const vibeDe = (k: string) => VIBES.find((v) => v.k === k) || VIBES[1];
+
+/** Conversas com mensagem que eu ainda não li (migração 199): { conexao_id: quantas }. */
+export async function novidades(): Promise<Record<string, number>> {
+  const { data, error } = await supabase.rpc('minhas_novidades');
+  if (error || !data) return {};
+  return Object.fromEntries((data as { conexao_id: string; novas: number }[]).map((x) => [x.conexao_id, x.novas]));
+}
+export async function marcarLida(conexaoId: string) {
+  await supabase.rpc('marcar_conversa_lida', { p_conexao: conexaoId });
+}

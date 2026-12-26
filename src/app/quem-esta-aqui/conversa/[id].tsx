@@ -7,7 +7,7 @@ import { ActivityIndicator, Alert, Image, KeyboardAvoidingView, Modal, Platform,
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import TopoApp from '../../../components/TopoApp';
 import { CORES_PERFIL as C } from '../../../components/perfil/cores';
-import { bloquear, conversa, Conversa, denunciar, enviar, mensagens, Mensagem, MOTIVOS, salvarContato } from '../../../lib/quemEstaAqui';
+import { bloquear, conversa, Conversa, denunciar, enviar, marcarLida, mensagens, Mensagem, MOTIVOS, salvarContato } from '../../../lib/quemEstaAqui';
 
 export default function ConversaQuemEstaAqui() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -24,7 +24,7 @@ export default function ConversaQuemEstaAqui() {
     if (!id) return;
     const c = await conversa(id);
     setCx(c);
-    if (c) { try { setMsgs(await mensagens(id)); } catch {} }
+    if (c) { try { setMsgs(await mensagens(id)); } catch {} void marcarLida(id); }
   }, [id]);
   useFocusEffect(useCallback(() => {
     void carregar();

@@ -14,7 +14,7 @@ import { CORES_PERFIL as C } from '../../components/perfil/cores';
 import { useAuth } from '../../lib/authContext';
 import { supabase } from '../../lib/supabase';
 import {
-  acenar, bloquear, chegouAgora, denunciar, FotoModo, ligar, listar, minhaFoto, MOTIVOS, Pessoa, Status, statusDaCasa, subirFoto, sumirAgora, Vibe, vibeDe, VIBES,
+  acenar, bloquear, chegouAgora, denunciar, FotoModo, ligar, listar, minhaFoto, MOTIVOS, novidades, Pessoa, Status, statusDaCasa, subirFoto, sumirAgora, Vibe, vibeDe, VIBES,
 } from '../../lib/quemEstaAqui';
 
 const DEGRADES: [string, string][] = [['#F0498F', '#8B5CF6'], ['#8B5CF6', '#22D3EE'], ['#F59E0B', '#F0498F'], ['#34D399', '#8B5CF6'], ['#6366F1', '#F0498F']];
@@ -53,6 +53,7 @@ export default function QuemEstaAqui() {
   const [minha, setMinha] = useState<{ modo: FotoModo; url: string | null; vibe: Vibe; grupo: number } | null>(null);
   const [ocupado, setOcupado] = useState<string | null>(null);
   const [conexao, setConexao] = useState<{ conexaoId: string; outro: Pessoa } | null>(null);
+  const [novas, setNovas] = useState<Record<string, number>>({}); // 26/12: mensagens não lidas por conversa
   const [opcoesDe, setOpcoesDe] = useState<Pessoa | null>(null);
   const [motivoDe, setMotivoDe] = useState<Pessoa | null>(null);
 
@@ -70,6 +71,7 @@ export default function QuemEstaAqui() {
     setSt(s);
     if (s.minha_sessao) {
       try { setPessoas(await listar(localId)); } catch { setPessoas([]); }
+      void novidades().then(setNovas);
       if (!minha) {
         const { data } = await (supabase.from('visivel_sessoes') as any).select('foto_modo, foto_path, vibe, grupo').eq('id', s.minha_sessao).maybeSingle();
         if (data) setMinha({ modo: data.foto_modo, url: await minhaFoto(data.foto_path), vibe: data.vibe, grupo: data.grupo });
@@ -86,7 +88,7 @@ export default function QuemEstaAqui() {
   carregarRef.current = carregar;
   useFocusEffect(useCallback(() => {
     void carregarRef.current();
-    const t = setInterval(() => void carregarRef.current(), 20000);
+    const t = setInterval(() => void carregarRef.current(), 8000);
     return () => clearInterval(t);
   }, []));
 
@@ -233,6 +235,19 @@ export default function QuemEstaAqui() {
           <Pressable onPress={sumir} style={s.sumir} accessibilityRole="button"><Text style={s.sumirTxt}>Sumir agora</Text></Pressable>
         </View>
 
+        {(() => {
+          // 26/12/2026 — mensagem nova: faixa rosa no topo; toque abre a conversa.
+          const ids = Object.keys(novas).filter((k) => novas[k] > 0);
+          if (!ids.length) return null;
+          const total = ids.reduce((n, k) => n + novas[k], 0);
+          return (
+            <Pressable onPress={() => router.push(`/quem-esta-aqui/conversa/${ids[0]}` as any)} style={s.novaMsg} accessibilityRole="button" accessibilityLabel="Abrir mensagem nova">
+              <Text style={{ fontSize: 18 }}>💬</Text>
+              <Text style={s.novaMsgTxt}>{total === 1 ? 'Chegou 1 mensagem nova' : `Chegaram ${total} mensagens novas`}</Text>
+              <Feather name="chevron-right" size={18} color="#FFF" />
+            </Pressable>
+          );
+        })()}
         <Text style={s.secao}>{pessoas === null ? 'Carregando…' : pessoas.length === 0 ? 'Ninguém visível ainda' : `${pessoas.length} ${pessoas.length === 1 ? 'pessoa visível' : 'pessoas visíveis'}`}</Text>
         {pessoas?.length === 0 && <Text style={s.dica}>Está chegando gente… A lista atualiza sozinha.</Text>}
         <View style={s.grade}>
@@ -249,7 +264,7 @@ export default function QuemEstaAqui() {
                 <Text style={s.cartaoSub}>{p.grupo > 1 ? `em ${p.grupo}` : 'sozinha(o)'}</Text>
                 {p.conexao_id ? (
                   <Pressable onPress={() => router.push(`/quem-esta-aqui/conversa/${p.conexao_id}` as any)} style={[s.acenar, s.conversar]} accessibilityRole="button">
-                    <Feather name="message-circle" size={15} color="#FFF" /><Text style={s.acenarTxt}>Conversar</Text>
+                    <Feather name="message-circle" size={15} color="#FFF" /><Text style={s.acenarTxt}>{novas[p.conexao_id] ? `Nova mensagem (${novas[p.conexao_id]})` : 'Conversar'}</Text>
                   </Pressable>
                 ) : p.eu_acenei ? (
                   <View style={[s.acenar, s.acenou]}><Text style={[s.acenarTxt, { color: C.detalhe }]}>Você acenou 👋</Text></View>
@@ -321,6 +336,8 @@ function Vazio({ icone, titulo, texto }: { icone: keyof typeof Feather.glyphMap;
 
 const s = StyleSheet.create({
   tela: { flex: 1, backgroundColor: C.fundo },
+  novaMsg: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 12, minHeight: 48, paddingHorizontal: 14, borderRadius: 14, backgroundColor: C.rosa },
+  novaMsgTxt: { flex: 1, color: '#FFF', fontSize: 15, fontWeight: '800' },
   teste: { flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', backgroundColor: C.amarelo, borderRadius: 8, paddingHorizontal: 9, paddingVertical: 4, marginTop: 4 },
   testeTxt: { color: '#1A1300', fontSize: 11.5, fontWeight: '800' },
   titulo: { color: C.texto, fontSize: 22, fontWeight: '800', marginTop: 10 },
