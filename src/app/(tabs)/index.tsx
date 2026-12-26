@@ -60,6 +60,7 @@ import FileiraCartazes, { Cartaz } from '../../components/publico/FileiraCartaze
 import FileiraBeneficios from '../../components/publico/FileiraBeneficios';
 import BannerExperiencias from '../../components/publico/BannerExperiencias';
 import FileiraEventos from '../../components/publico/FileiraEventos';
+import FileiraIngressos from '../../components/publico/FileiraIngressos';
 import CartoesEmAlta from '../../components/publico/CartoesEmAlta';
 import FaixaCarnaval from '../../components/publico/FaixaCarnaval';
 import CartaoCarnaval from '../../components/CartaoCarnaval';
@@ -1647,6 +1648,8 @@ export default function HomeScreen() {
         {/* 16/12/2026 — Eventos Recomendados: pagos primeiro, depois os escolhidos no Portal ADM, depois os próximos. */}
         <FileiraEventos cidade={local.cidade} jaEmHoje={idsEmHoje} onAbrir={(id) => router.push(`/evento/${id}` as any)}
           onVerTudo={() => router.push({ pathname: '/(tabs)/events', params: { quando: 'semana', t: String(Date.now()) } } as any)} />
+        {/* 26/12/2026 — Compre seu ingresso: festas com venda aberta pelo Dicas (só aparece com 1 ou mais). */}
+        <FileiraIngressos cidade={local.cidade} onAbrir={(id) => router.push(`/evento/${id}` as any)} onVerTudo={() => router.push('/compre-seu-ingresso' as any)} />
 
         {/* 09/12/2026 — modelo Netflix: Hoje e Em Alta em fileiras de cartazes (só aparecem com 3 ou mais), Experiências em banner. */}
         {/* Cidade pequena (até 20 lugares, lista "Em <cidade>" abaixo): as pílulas levariam a listas vazias, então o banner sai. */}

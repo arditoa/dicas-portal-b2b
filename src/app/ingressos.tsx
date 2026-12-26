@@ -169,7 +169,7 @@ export default function MeusIngressos() {
               <View style={s.vazio}>
                 <Feather name="credit-card" size={26} color={COR.fraco} />
                 <Text style={s.vazioTxt}>Nenhum ingresso por aqui ainda.</Text>
-                <Pressable onPress={() => router.push('/(tabs)/events' as any)} style={{ minHeight: 44, justifyContent: 'center' }} accessibilityRole="button"><Text style={s.link}>Ver festas</Text></Pressable>
+                <Pressable onPress={() => router.push('/compre-seu-ingresso' as any)} style={{ minHeight: 44, justifyContent: 'center' }} accessibilityRole="button"><Text style={s.link}>Compre seu ingresso</Text></Pressable>
               </View>
             )}
 

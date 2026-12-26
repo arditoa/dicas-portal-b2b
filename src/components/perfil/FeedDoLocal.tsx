@@ -22,7 +22,7 @@ export type TipoPerfil = 'bar' | 'festa' | 'loja' | 'servico' | 'saude' | 'turis
 export type Aba = 'agenda' | 'festas' | 'produtos' | 'roteiros' | 'shows' | 'quem' | 'fotos';
 export type Midia = { url: string; video: boolean; capa?: string | null };
 
-const NOME_ABA: Record<Aba, string> = { agenda: 'Agenda', festas: 'Festas', produtos: 'Produtos', roteiros: 'Roteiros', shows: 'Shows', quem: 'Quem está aqui', fotos: 'Fotos e vídeos' };
+const NOME_ABA: Record<Aba, string> = { agenda: 'Agenda', festas: 'Festas', produtos: 'Produtos', roteiros: 'Roteiros', shows: 'Shows', quem: 'Match LGBT', fotos: 'Fotos e vídeos' };
 
 /** Primeira aba de cada tipo (null = só Fotos e vídeos). Loja só tem Produtos com catálogo.
  *  18/12/2026 (ajuste): casas com check-in ganham a aba "Quem está aqui" no meio (Agenda · Quem está aqui · Fotos). */
@@ -43,7 +43,7 @@ export function AbasFeed({ abas, aba, aoMudar, quemAoVivo }: { abas: Aba[]; aba:
         const nome = a === 'fotos' && tres ? 'Fotos' : NOME_ABA[a];
         return (
           <Pressable key={a} onPress={() => aoMudar(a)} style={[s.aba, tres && s.abaTres, on && s.abaOn]} accessibilityRole="tab" accessibilityState={{ selected: on }}
-            accessibilityLabel={a === 'quem' && !quemAoVivo ? 'Quem está aqui, em breve' : nome}>
+            accessibilityLabel={a === 'quem' && !quemAoVivo ? 'Match LGBT, em breve' : nome}>
             {!tres && <Feather name={a === 'fotos' ? 'grid' : a === 'produtos' ? 'shopping-bag' : a === 'roteiros' ? 'map' : a === 'shows' ? 'mic' : 'calendar'} size={15} color={on ? C.texto : C.fraco} />}
             {/* 18/12 (Andrea): 3 abas do mesmo tamanho, texto centralizado; o "EM BREVE" fica pequeno, embaixo do nome.
                 Parte 2: quando o recurso for ligado, vira um contador rosa com o número de visíveis. */}
